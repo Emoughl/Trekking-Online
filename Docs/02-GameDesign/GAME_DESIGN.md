@@ -18,6 +18,19 @@
   - [Prototype Scope](#prototype-scope)
   - [Risks and Open Questions](#risks-and-open-questions)
   - [Validation Criteria](#validation-criteria)
+- [Player Movement & Traversal](#player-movement--traversal)
+  - [Product Owner Approved Decisions for Movement](#product-owner-approved-decisions-for-movement)
+  - [Movement Design Overview](#movement-design-overview)
+  - [Movement State Groups](#movement-state-groups)
+  - [Movement Factors](#movement-factors)
+  - [Terrain Surface Gameplay](#terrain-surface-gameplay)
+  - [Jumping and Falling](#jumping-and-falling)
+  - [Trekking Equipment](#trekking-equipment)
+  - [Hybrid Control and Movement Assistance](#hybrid-control-and-movement-assistance)
+  - [Integration with Approved Game Design](#integration-with-approved-game-design)
+  - [Initial Prototype Scope](#initial-prototype-scope)
+  - [Movement Risks and Open Questions](#movement-risks-and-open-questions)
+  - [Movement Validation Criteria](#movement-validation-criteria)
 - [Cơ chế và tiến trình](#cơ-chế-và-tiến-trình)
 - [Điều khiển và giao diện](#điều-khiển-và-giao-diện)
 
@@ -189,6 +202,203 @@ Các tiêu chí dưới đây dùng để định hướng playtest trong tươn
 - Các chỉ số sinh tồn thay đổi với nhịp phù hợp với hoạt động và điều kiện môi trường.
 - Người chơi có thể tiếp tục hành trình qua nhiều phiên chơi.
 - Có thể điều chỉnh tỷ lệ thời gian trong quá trình phát triển và playtest. Trải nghiệm thực tế ở 12x được dùng để đánh giá mức mặc định đề xuất và cân nhắc các tỷ lệ khác.
+
+## Player Movement & Traversal
+
+**Trạng thái phần: Approved v0.1**
+
+### Product Owner Approved Decisions for Movement
+
+| Hạng mục | Quyết định |
+| --- | --- |
+| Control Style | Hybrid – dễ điều khiển nhưng chuyển động chân thực |
+| Movement Stances | Đầy đủ, bao gồm cả bò và trườn khi cần thiết |
+| Jumping | Nhảy có giới hạn thực tế, phụ thuộc địa hình và thể trạng |
+| Climbing | Leo trèo chân thực, bao gồm leo núi bằng trang bị chuyên dụng |
+| Balance and Falling | Phụ thuộc địa hình, thời tiết, tốc độ, trang bị và thể trạng |
+| Backpack Weight | Ảnh hưởng tốc độ, thể lực, thăng bằng và khả năng leo trèo |
+| Water Traversal | Lội suối, bơi, dòng chảy và nguy cơ đuối nước |
+| Terrain Surfaces | Đặc tính riêng cho đất, đá, cỏ, bùn, tuyết, băng, cát và các bề mặt khác |
+| Trekking Equipment | Có công dụng thực tế tùy địa hình, kỹ năng và cách sử dụng |
+| Movement Assistance | Kết hợp thao tác thủ công và hỗ trợ thông minh, tránh thao tác rườm rà |
+
+Đây là các quyết định ở cấp thiết kế sản phẩm. Phạm vi bản thương mại đầu tiên vẫn là câu hỏi mở. Phạm vi thử nghiệm đầu tiên theo [Initial Prototype Scope](#initial-prototype-scope). Xem [DEC-003](../09-Decisions/DEC-003-PLAYER-MOVEMENT-TRAVERSAL.md) để tra cứu hồ sơ quyết định.
+
+### Movement Design Overview
+
+**Approved Design — Realistic Traversal Simulation.** *Easy to Control, Hard to Master.*
+
+Di chuyển là một phần cốt lõi của trekking. Người chơi dễ bắt đầu điều khiển và dần thành thạo việc đọc địa hình, chọn tư thế và đánh giá rủi ro. Chuyển động và phản hồi cần cho thấy vì sao bề mặt, thời tiết, thể trạng hoặc trang bị làm thay đổi lựa chọn. Hành động rủi ro có hệ quả phù hợp. Hỗ trợ thông minh giảm thao tác lặp và giữ quyền quyết định ở người chơi.
+
+### Movement State Groups
+
+**Approved Design** — Bốn nhóm mô tả hành vi ở cấp gameplay. Animation, tốc độ, input, điều kiện chuyển trạng thái và kiến trúc State Machine vẫn để ngỏ.
+
+#### Ground Movement
+
+| Trạng thái hoặc tư thế | Vai trò gameplay |
+| --- | --- |
+| Idle | Dừng di chuyển để quan sát hoặc cân nhắc hướng đi. |
+| Slow Walk | Tiến chậm khi cần quan sát bước đi hoặc kiểm soát hướng. |
+| Walk | Di chuyển ở nhịp thông thường trên đoạn đường phù hợp. |
+| Run | Tăng nhịp di chuyển khi người chơi muốn đi nhanh hơn. |
+| Sprint | Tăng tốc trong đoạn ngắn khi tình huống và thể trạng cho phép. |
+| Crouch | Hạ thấp người để di chuyển qua chỗ có khoảng trống hạn chế. |
+| Crawl | Bò bằng tay và gối qua chỗ cần tư thế thấp. |
+| Prone hoặc Belly Crawl | Nằm sấp hoặc trườn sát mặt đất khi cần khoảng trống thấp hơn. |
+
+#### Climbing and Obstacle Traversal
+
+| Hành động | Vai trò gameplay |
+| --- | --- |
+| Step Over | Bước qua vật cản thấp. |
+| Vault | Vượt qua vật cản khi có chỗ tiếp đất phù hợp. |
+| Mantle | Bám mép rồi đưa người lên bề mặt cao hơn. |
+| Scrambling | Dùng thêm tay để hỗ trợ di chuyển trên địa hình dốc hoặc gồ ghề. |
+| Rock Climbing | Leo trên địa hình đá có thử thách cao hơn so với đi bộ. |
+| Equipment-assisted Climbing | Leo địa hình cần trang bị chuyên dụng. |
+
+Khả năng thực hiện có thể phụ thuộc địa hình, độ cao và hình dạng vật cản, thể trạng, kỹ năng, trọng lượng hành trang, trang bị và điều kiện môi trường. Rope physics, IK, animation và cơ chế đặt điểm neo thuộc các quyết định thiết kế sau.
+
+#### Water Movement
+
+| Trạng thái hoặc tình huống | Vai trò gameplay |
+| --- | --- |
+| Wading | Lội qua nước khi còn có thể di chuyển với chân chạm đáy. |
+| Swimming | Di chuyển bằng cách bơi. |
+| Movement Against Current | Điều chỉnh hướng và nỗ lực để ứng phó với dòng chảy. |
+| Loss of Swimming Ability | Mất khả năng duy trì việc bơi khi điều kiện vượt quá khả năng hiện tại. |
+| Drowning Risk | Tình huống có nguy cơ đuối nước cần phản hồi rõ ràng. |
+
+Độ sâu, dòng chảy, thể trạng và hành trang có thể ảnh hưởng đến khả năng vượt nước. Ngưỡng độ sâu, tốc độ dòng chảy và quy tắc đuối nước vẫn để ngỏ.
+
+#### Unstable Movement
+
+Nhóm gồm **Loss of Balance** (mất thăng bằng), **Stumble** (loạng choạng), **Slip** (trượt chân), **Slide** (trượt dọc bề mặt), **Fall** (ngã hoặc rơi) và **Recovery** (lấy lại kiểm soát). Môi trường và tình trạng nhân vật có thể ảnh hưởng đến từng tình huống. Ragdoll, procedural animation và cách xử lý vật lý là các câu hỏi kỹ thuật.
+
+### Movement Factors
+
+**Approved Design** — Ảnh hưởng định tính để đánh giá trong playtest.
+
+| Yếu tố | Ảnh hưởng tiềm năng |
+| --- | --- |
+| Terrain Slope | Tốc độ, thể lực và khả năng giữ thăng bằng. |
+| Surface Type | Độ bám, độ ổn định và tốc độ. |
+| Weather | Độ bám và điều kiện di chuyển. |
+| Backpack Weight | Tốc độ, thể lực, thăng bằng và khả năng leo trèo. |
+| Stamina | Khả năng duy trì hoạt động. |
+| Injury | Khả năng thực hiện hành động. |
+| Equipment | Hỗ trợ di chuyển và giảm rủi ro tùy địa hình, kỹ năng và cách sử dụng. |
+| Player Skill | Kỹ năng thực tế của người chơi khi quan sát, chọn lộ trình và điều khiển. |
+| Character Experience | Tiến trình của nhân vật có thể hỗ trợ một số hành động. Phạm vi hỗ trợ vẫn để ngỏ. |
+
+Công thức, hệ số, xác suất và ngưỡng gameplay sẽ được xác định sau.
+
+### Terrain Surface Gameplay
+
+**Approved Design** — Đặc tính định tính cho các bề mặt tham chiếu. Danh sách có thể mở rộng theo địa hình cần thiết.
+
+| Bề mặt | Đặc tính định tính |
+| --- | --- |
+| Dirt | Bề mặt tiêu chuẩn, có thể giảm độ bám khi ướt. |
+| Rock | Độ ổn định thay đổi theo loại đá và điều kiện. |
+| Grass | Có thể che khuất vật cản và trơn khi ẩm. |
+| Mud | Có thể giảm tốc độ, tăng tiêu hao thể lực và nguy cơ trượt. |
+| Snow | Độ sâu và độ nén có thể ảnh hưởng việc di chuyển. |
+| Ice | Độ bám thấp. Trang bị phù hợp có vai trò quan trọng. |
+| Sand | Độ lún và độ dốc có thể ảnh hưởng tốc độ và thể lực. |
+
+Hệ số ma sát, tốc độ và mức tiêu hao thể lực vẫn để ngỏ.
+
+### Jumping and Falling
+
+**Approved Direction** — Nhảy có giới hạn thực tế, phụ thuộc địa hình và thể trạng. Mất thăng bằng và trượt ngã chịu ảnh hưởng của địa hình, thời tiết, tốc độ, trang bị và thể trạng.
+
+**Approved Design** — Nhảy dùng để vượt địa hình. Hành trang và chấn thương có thể ảnh hưởng khả năng nhảy. Rủi ro mất thăng bằng cần có tín hiệu dễ nhận biết. Trượt hoặc ngã có thể tạo hệ quả tùy tình huống. Khi điều kiện cho phép, người chơi có thể có cơ hội lấy lại kiểm soát. Độ cao và khoảng cách nhảy, fall damage, xác suất ngã và quy tắc phục hồi vẫn để ngỏ.
+
+### Trekking Equipment
+
+**Approved Design** — Các nhóm dưới đây minh họa vai trò trang bị theo địa hình, kỹ năng và cách sử dụng.
+
+| Nhóm trang bị | Vai trò gameplay |
+| --- | --- |
+| Trekking Poles | Hỗ trợ giữ thăng bằng và phân bổ sức lực trên địa hình phù hợp. |
+| Hiking Footwear | Hỗ trợ độ bám và ổn định khi di chuyển. |
+| Climbing Rope và Harness | Hỗ trợ leo trèo chuyên dụng và giảm một số rủi ro. |
+| Crampons và Ice Axe | Hỗ trợ độ bám hoặc vượt địa hình băng, tuyết phù hợp. |
+| Trang bị hỗ trợ khác | Cân nhắc theo môi trường và thử thách cụ thể. |
+
+Danh sách vật phẩm chính thức, công dụng cụ thể, chỉ số, giá bán, độ bền và điều kiện mở khóa vẫn để ngỏ.
+
+### Hybrid Control and Movement Assistance
+
+**Approved Direction** — Kết hợp thao tác thủ công và hỗ trợ thông minh để điều khiển dễ tiếp cận và chuyển động chân thực.
+
+**Approved Design** — Định hướng phân bổ thao tác để kiểm chứng.
+
+| Hành động | Định hướng điều khiển |
+| --- | --- |
+| Walking and Running | Chủ động. |
+| Small Obstacle Traversal | Có thể hỗ trợ tự động. |
+| Mantling | Chủ động kết hợp hỗ trợ. |
+| Technical Climbing | Chủ động. |
+| Balance | Kết hợp điều khiển và hỗ trợ. |
+| Rope Usage | Chủ động. |
+| Stance Transition | Chủ động hoặc hỗ trợ theo ngữ cảnh. |
+| Recovery | Phụ thuộc tình huống. |
+
+Hỗ trợ tập trung vào thao tác nhỏ, lặp lại và ít giá trị quyết định. Người chơi giữ quyền kiểm soát các thử thách chính và nhận phản hồi rõ khi hành động có rủi ro. Thiết kế cần xét khả năng tiếp cận và sự nhất quán giữa First-person và Third-person. Phím điều khiển, controller mapping, touch controls, giao diện và tùy chỉnh mức hỗ trợ vẫn để ngỏ.
+
+### Integration with Approved Game Design
+
+- [Moment-to-Moment Loop](#moment-to-moment-loop) liên kết việc đọc địa hình với chọn hành động, nhận phản hồi và thích nghi.
+- [Journey Loop](#journey-loop) đặt lựa chọn lộ trình, tư thế và trang bị trong bối cảnh chuẩn bị, sinh tồn và quyết định đi tiếp hoặc quay về.
+- [Long-term Progression Loop](#long-term-progression-loop) liên kết kỹ năng thực tế của người chơi, kinh nghiệm nhân vật và trang bị với hành trình khó hơn.
+- [Gameplay Principles](#gameplay-principles) định hướng các đánh đổi về an toàn và lộ trình (Survival First, Meaningful Decisions), hệ quả nhất quán và dễ hiểu (Realistic Consequences, Fair Difficulty), cùng mức hỗ trợ phù hợp cho thao tác lặp (Respect Player Time).
+
+[Configurable Time Scale](#configurable-world-time) vẫn là **Approved Decision** và 12x vẫn là mức mặc định **Proposed** cho World Clock. Theo [Proposed Time Separation](#proposed-time-separation), tốc độ di chuyển, vật lý và animation vận hành độc lập với hệ số World Time Scale. Cách tách thời gian vận hành vẫn ở trạng thái **Proposed**.
+
+### Initial Prototype Scope
+
+Theo [Initial Prototype trong Project Vision](../01-Vision/PROJECT_VISION.md#c-initial-prototype), phạm vi gồm một Unity Project, một nhân vật placeholder, một camera ban đầu và một địa hình nhỏ để kiểm thử điều khiển, di chuyển cơ bản, va chạm và trọng lực trên mặt bằng và đoạn dốc.
+
+Ngoài phạm vi prototype gồm bộ tư thế đầy đủ, nhảy và leo trèo nâng cao, hệ thống dây thừng, bơi và dòng chảy, thăng bằng và ngã nâng cao, mô phỏng trọng lượng hành trang và bề mặt, hệ thống trang bị, animation nâng cao, IK và Multiplayer.
+
+### Movement Risks and Open Questions
+
+#### Movement Risks
+
+- **Sản xuất.** Khối lượng triển khai có thể quá lớn với solo developer. Animation và 3D assets có chi phí sản xuất riêng, đặc biệt với leo trèo và dây thừng.
+- **Cảm giác điều khiển.** Độ chân thực có thể xung đột với phản hồi điều khiển. Chuyển trạng thái thiếu nhất quán, hỗ trợ tự động quá mức hoặc trượt ngã khó hiểu có thể làm giảm quyền kiểm soát và cảm giác công bằng.
+- **Góc nhìn.** Cần kiểm chứng camera clipping, motion sickness và sự nhất quán khi cân bằng First-person với Third-person.
+- **Địa hình, hiệu năng và nền tảng.** Va chạm hoặc vật lý có thể làm nhân vật mắc kẹt. Phần cứng thấp cần được kiểm tra hiệu năng. Điều khiển trên Mobile và đồng bộ Multiplayer có thêm độ phức tạp.
+- **QA.** Số tổ hợp giữa trạng thái, bề mặt, thời tiết và trang bị có thể làm tăng đáng kể khối lượng kiểm thử.
+
+#### Movement Open Questions
+
+| Hạng mục | Câu hỏi còn mở |
+| --- | --- |
+| Tốc độ, tư thế và giới hạn | Mỗi trạng thái có tốc độ nào? Điều kiện chuyển tư thế là gì? Giới hạn độ dốc và giới hạn nhảy được xác định thế nào? |
+| Thăng bằng và chấn thương | Cơ chế giữ thăng bằng và phục hồi hoạt động ra sao? Điều kiện nào dẫn tới trượt, ngã hoặc chấn thương? |
+| Bề mặt và hành trang | Làm sao xác định loại bề mặt địa hình? Hành trang ảnh hưởng định lượng thế nào? |
+| Leo trèo, vượt nước và trang bị | Cơ chế leo và dùng dây thừng hoạt động ra sao? Bơi, dòng chảy và đuối nước được xử lý thế nào? Công dụng cụ thể của từng trang bị là gì? |
+| Hỗ trợ và góc nhìn | Mức hỗ trợ tự động là bao nhiêu và người chơi có thể tùy chỉnh ra sao? Input Mapping trên PC và Mobile thế nào? First-person và Third-person khác nhau ở đâu? |
+| Tích hợp và phạm vi | Di chuyển tích hợp với Survival thế nào? Bản thương mại đầu tiên gồm những gì? Kiến trúc kỹ thuật và đồng bộ Multiplayer sẽ được quyết định ra sao? |
+
+### Movement Validation Criteria
+
+Các tiêu chí sau định hướng playtest trong tương lai.
+
+- Người chơi hiểu cách điều khiển và nhận được phản hồi phù hợp.
+- Các bề mặt cho cảm giác khác nhau, ảnh hưởng đến việc đọc địa hình và chọn lộ trình.
+- Mỗi tư thế di chuyển có mục đích gameplay rõ ràng.
+- Nhảy giữ cảm giác trekking chân thực và leo trèo tạo thử thách phù hợp.
+- Người chơi hiểu nguyên nhân và nhận ra tín hiệu khi trượt hoặc ngã.
+- Hành trang tạo sự đánh đổi dễ nhận thấy và trang bị phát huy công dụng phù hợp với tình huống.
+- Hỗ trợ thông minh giảm thao tác rườm rà và người chơi vẫn kiểm soát hành động quan trọng.
+- Lỗi va chạm hoặc chuyển trạng thái hiếm khi làm người chơi mắc kẹt.
+- Di chuyển phù hợp với cả First-person và Third-person.
+- Hiệu năng được kiểm chứng trên cấu hình mục tiêu sau khi cấu hình đó được xác định.
 
 ## Cơ chế và tiến trình
 
