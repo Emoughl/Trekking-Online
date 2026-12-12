@@ -14,7 +14,8 @@
 | --- | --- | --- | --- | --- | --- |
 | INIT-001 | Initialize Project Repository | P0 | Done | None | |
 | DESIGN-001 | Establish Project Vision | P0 | Done | INIT-001 | |
-| DESIGN-002 | Game Design Document | P0 | Ready | DESIGN-001 | |
+| DESIGN-002 | Game Design Document | P0 | In Progress | DESIGN-001 | |
+| DESIGN-002.01 | Core Gameplay Loop | P0 | Done | DESIGN-001 | Core Gameplay Loop v0.1 đã được Product Owner phê duyệt. Configurable Time Scale được xác nhận; tỷ lệ 12x chờ playtest. |
 
 ## Thứ tự ưu tiên
 
