@@ -1,0 +1,54 @@
+# Unity project generated data
+/Game/[Ll]ibrary/
+/Game/[Tt]emp/
+/Game/[Oo]bj/
+/Game/[Ll]ogs/
+/Game/[Uu]ser[Ss]ettings/
+/Game/[Mm]emoryCaptures/
+/Game/[Rr]ecordings/
+/Game/sysinfo.txt
+
+# Build outputs
+/[Bb]uild/
+/[Bb]uilds/
+/[Dd]ist/
+/[Aa]rtifacts/
+/Game/[Bb]uild/
+/Game/[Bb]uilds/
+/Game/[Dd]ist/
+/Game/[Aa]rtifacts/
+
+# Generated IDE files and local VS Code settings
+/Game/*.csproj
+/Game/*.sln
+/Game/*.slnx
+/Game/*.csproj.user
+/Game/*.suo
+.vs/
+.vscode/
+
+# macOS and local caches
+.DS_Store
+.AppleDouble
+.LSOverride
+.Spotlight-V100/
+.Trashes/
+._*
+.cache/
+npm-debug.log*
+
+# Local secrets and signing credentials
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+.aws/
+.npmrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.mobileprovision
