@@ -12,8 +12,17 @@ namespace TrekkingOnline.Prototype
         [MenuItem("Trekking Online/Build Movement Prototype (macOS Intel)")]
         public static void BuildMacIntel()
         {
-            const string output = "Builds/macOS/MovementPrototypeIntel.app";
-            const string scene = "Assets/Scenes/MovementPrototype.unity";
+            BuildSceneMacIntel("Assets/Scenes/MovementPrototype.unity", "Builds/macOS/MovementPrototypeIntel.app");
+        }
+
+        [MenuItem("Trekking Online/Build Valley Trail (macOS Intel)")]
+        public static void BuildValleyTrailMacIntel()
+        {
+            BuildSceneMacIntel("Assets/Scenes/ValleyTrail.unity", "Builds/macOS/ValleyTrailIntel.app");
+        }
+
+        private static void BuildSceneMacIntel(string scene, string output)
+        {
             Directory.CreateDirectory(Path.GetDirectoryName(output));
 
             OSArchitecture previousArchitecture = UserBuildSettings.architecture;
@@ -29,7 +38,7 @@ namespace TrekkingOnline.Prototype
 
                 if (report.summary.result != BuildResult.Succeeded)
                 {
-                    throw new InvalidOperationException($"macOS Intel build ended with {report.summary.result}.");
+                    throw new InvalidOperationException($"macOS Intel build for {scene} ended with {report.summary.result}.");
                 }
             }
             finally

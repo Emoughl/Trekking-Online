@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -5,19 +6,28 @@ namespace TrekkingOnline.Prototype
 {
     public sealed class PrototypeFieldMap : MonoBehaviour
     {
-        private static readonly Rect MapBounds = new(-18f, -17f, 52f, 48f);
+        private static readonly Rect DefaultMapBounds = new(-18f, -17f, 52f, 48f);
         private static readonly Color PanelColor = new(0.10f, 0.16f, 0.14f, 0.96f);
         private static readonly Color BrownTrail = new(0.79f, 0.44f, 0.20f);
         private static readonly Color BlueTrail = new(0.27f, 0.68f, 0.92f);
         private static readonly Color WalkedTrail = new(0.99f, 0.96f, 0.84f);
         private static readonly Color LookoutColor = new(1f, 0.79f, 0.25f);
+        private static readonly Color JunctionColor = new(0.92f, 0.88f, 0.72f);
         private static readonly Color PlayerColor = new(0.26f, 0.94f, 0.72f);
-        private const int MaxTracePoints = 512;
-        private const float TraceSampleDistance = 0.45f;
+        private const int MaxTracePoints = 2048;
 
         private readonly Queue<Vector2> trace = new();
+        private Rect mapBounds = DefaultMapBounds;
+        private Func<float, float, float> heightSampler = PrototypeLandscape.GroundHeight;
+        private Func<float, float, bool> waterSampler = DefaultWaterSampler;
+        private float reliefMinHeight = -4f;
+        private float reliefMaxHeight = 10f;
+        private float contourInterval = 1.5f;
+        private float traceSampleDistance = 0.45f;
+        private bool applyHillshade;
         private Vector3[] directTrail;
         private Vector3[] gentleTrail;
+        private Vector3? junctionPoint;
         private PrototypeWalker walker;
         private PrototypeOrbitCamera orbitCamera;
         private PrototypeRoute route;
@@ -27,6 +37,38 @@ namespace TrekkingOnline.Prototype
 
         public bool IsOpen { get; private set; }
         public int TracePointCount => trace.Count;
+        public Rect MapBounds => mapBounds;
+        public Vector3[] DirectTrail => directTrail;
+        public Vector3[] GentleTrail => gentleTrail;
+
+        public void ConfigureMap(
+            Rect bounds,
+            Func<float, float, float> sampleHeight,
+            float minHeight,
+            float maxHeight,
+            float contourStep,
+            Func<float, float, bool> sampleWater = null,
+            float sampleDistance = 0.45f)
+        {
+            mapBounds = bounds;
+            heightSampler = sampleHeight ?? PrototypeLandscape.GroundHeight;
+            waterSampler = sampleWater;
+            reliefMinHeight = minHeight;
+            reliefMaxHeight = Mathf.Max(minHeight + 1f, maxHeight);
+            contourInterval = Mathf.Max(0.25f, contourStep);
+            traceSampleDistance = Mathf.Max(0.15f, sampleDistance);
+            applyHillshade = sampleHeight != null;
+            if (reliefMap != null)
+            {
+                Destroy(reliefMap);
+                reliefMap = null;
+            }
+        }
+
+        public void SetJunction(Vector3 worldPoint)
+        {
+            junctionPoint = worldPoint;
+        }
 
         public void SetTrails(Vector3[] direct, Vector3[] gentle)
         {
@@ -51,7 +93,7 @@ namespace TrekkingOnline.Prototype
         private void LateUpdate()
         {
             Vector2 point = ToGroundPoint(walker.transform.position);
-            if (route.ReturnedToTrailhead || (point - lastTracePoint).sqrMagnitude < TraceSampleDistance * TraceSampleDistance)
+            if (route.ReturnedToTrailhead || (point - lastTracePoint).sqrMagnitude < traceSampleDistance * traceSampleDistance)
             {
                 return;
             }
@@ -79,12 +121,12 @@ namespace TrekkingOnline.Prototype
 
             const float gutter = 12f;
             float width = Mathf.Min(445f, Mathf.Min(Screen.width - 2f * gutter,
-                (Screen.height - 120f) * MapBounds.width / MapBounds.height));
+                (Screen.height - 120f) * mapBounds.width / mapBounds.height));
             if (width < 120f)
             {
                 return;
             }
-            float height = width * MapBounds.height / MapBounds.width;
+            float height = width * mapBounds.height / mapBounds.width;
             float left = Screen.width - width - gutter;
             Rect panel = new(left, gutter, width, height + 96f);
             int previousDepth = GUI.depth;
@@ -122,11 +164,15 @@ namespace TrekkingOnline.Prototype
             }
 
             DrawWaypoint(map, directTrail[0], "Trailhead", WalkedTrail);
+            if (junctionPoint.HasValue)
+            {
+                DrawWaypoint(map, junctionPoint.Value, "Fork", JunctionColor, 6f);
+            }
             DrawWaypoint(map, directTrail[^1], "Lookout", LookoutColor);
             GUI.Label(new Rect(12f, 8f, 40f, 23f), "N ↑");
 
             Vector2 position = ToGroundPoint(walker.transform.position);
-            if (!MapBounds.Contains(position))
+            if (!mapBounds.Contains(position))
             {
                 GUI.Label(new Rect(11f, map.height - 27f, map.width - 22f, 22f), "You are outside the map");
                 return;
@@ -142,7 +188,7 @@ namespace TrekkingOnline.Prototype
             DrawLine(tip, center + forward * 4f - side * 4f, 2f, PlayerColor);
         }
 
-        private static void DrawTrail(Rect map, Vector3[] trail, Color color, float thickness)
+        private void DrawTrail(Rect map, Vector3[] trail, Color color, float thickness)
         {
             for (int i = 1; i < trail.Length; i++)
             {
@@ -150,11 +196,15 @@ namespace TrekkingOnline.Prototype
             }
         }
 
-        private static void DrawWaypoint(Rect map, Vector3 worldPoint, string label, Color color)
+        private void DrawWaypoint(Rect map, Vector3 worldPoint, string label, Color color, float markerSize = 8f)
         {
             Vector2 point = Project(ToGroundPoint(worldPoint), map);
-            DrawRect(new Rect(point.x - 4f, point.y - 4f, 8f, 8f), color);
-            GUI.Label(new Rect(point.x - 72f, point.y - 11f, 68f, 22f), label);
+            float half = markerSize * 0.5f;
+            DrawRect(new Rect(point.x - half, point.y - half, markerSize, markerSize), color);
+            float labelX = point.x >= 76f ? point.x - 72f : point.x + half + 4f;
+            labelX = Mathf.Clamp(labelX, 4f, Mathf.Max(4f, map.width - 70f));
+            float labelY = Mathf.Clamp(point.y - 11f, 2f, Mathf.Max(2f, map.height - 22f));
+            GUI.Label(new Rect(labelX, labelY, 68f, 22f), label);
         }
 
         private static void DrawLegend(float x, float y, Color color, string label)
@@ -180,36 +230,56 @@ namespace TrekkingOnline.Prototype
             GUI.color = previous;
         }
 
-        private static Vector2 Project(Vector2 position, Rect rect)
+        private Vector2 Project(Vector2 position, Rect rect)
         {
             return new Vector2(
-                rect.x + (position.x - MapBounds.xMin) / MapBounds.width * rect.width,
-                rect.y + (MapBounds.yMax - position.y) / MapBounds.height * rect.height);
+                rect.x + (position.x - mapBounds.xMin) / mapBounds.width * rect.width,
+                rect.y + (mapBounds.yMax - position.y) / mapBounds.height * rect.height);
         }
 
         private static Vector2 ToGroundPoint(Vector3 position) => new(position.x, position.z);
 
-        private static Texture2D CreateReliefMap()
+        private static bool DefaultWaterSampler(float x, float z)
         {
-            const int size = 128;
+            return Mathf.Abs(x - PrototypeLandscape.CreekX(z)) <= 2.2f;
+        }
+
+        private Texture2D CreateReliefMap()
+        {
+            int size = applyHillshade ? 160 : 128;
             var pixels = new Color32[size * size];
             var low = new Color(0.14f, 0.26f, 0.23f);
             var high = new Color(0.37f, 0.47f, 0.32f);
-            var contour = new Color(0.45f, 0.54f, 0.39f);
+            var contour = new Color(0.47f, 0.56f, 0.41f);
             var water = new Color(0.20f, 0.43f, 0.54f);
+            float sampleStepX = mapBounds.width / size;
+            float sampleStepZ = mapBounds.height / size;
             for (int row = 0; row < size; row++)
             {
-                float z = Mathf.Lerp(MapBounds.yMin, MapBounds.yMax, (row + 0.5f) / size);
+                float z = Mathf.Lerp(mapBounds.yMin, mapBounds.yMax, (row + 0.5f) / size);
                 for (int column = 0; column < size; column++)
                 {
-                    float x = Mathf.Lerp(MapBounds.xMin, MapBounds.xMax, (column + 0.5f) / size);
-                    float height = PrototypeLandscape.GroundHeight(x, z);
-                    Color color = Color.Lerp(low, high, Mathf.InverseLerp(-4f, 10f, height));
-                    if (height > -2.7f && Mathf.Repeat(height, 1.5f) < 0.12f)
+                    float x = Mathf.Lerp(mapBounds.xMin, mapBounds.xMax, (column + 0.5f) / size);
+                    float height = heightSampler(x, z);
+                    Color color = Color.Lerp(low, high, Mathf.InverseLerp(reliefMinHeight, reliefMaxHeight, height));
+                    if (applyHillshade)
                     {
-                        color = contour;
+                        float dx = (heightSampler(x + sampleStepX, z) - heightSampler(x - sampleStepX, z)) / (2f * sampleStepX);
+                        float dz = (heightSampler(x, z + sampleStepZ) - heightSampler(x, z - sampleStepZ)) / (2f * sampleStepZ);
+                        Vector3 normal = new Vector3(-dx, 1f, -dz).normalized;
+                        float shade = Mathf.Clamp(Vector3.Dot(normal, new Vector3(-0.45f, 0.78f, 0.43f).normalized), 0.62f, 1.18f);
+                        color = new Color(
+                            Mathf.Clamp01(color.r * shade),
+                            Mathf.Clamp01(color.g * shade),
+                            Mathf.Clamp01(color.b * shade),
+                            1f);
                     }
-                    if (Mathf.Abs(x - PrototypeLandscape.CreekX(z)) <= 2.2f)
+                    float contourBand = Mathf.Max(0.10f, contourInterval * 0.08f);
+                    if (height > reliefMinHeight + 1.3f && Mathf.Repeat(height - reliefMinHeight, contourInterval) < contourBand)
+                    {
+                        color = Color.Lerp(color, contour, 0.65f);
+                    }
+                    if (waterSampler != null && waterSampler(x, z))
                     {
                         color = water;
                     }

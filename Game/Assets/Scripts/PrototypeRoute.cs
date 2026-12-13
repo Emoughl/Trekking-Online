@@ -25,6 +25,9 @@ namespace TrekkingOnline.Prototype
         private Bounds destination;
         private Bounds directSection;
         private Bounds gentleSection;
+        private Vector3[] directCorridor;
+        private Vector3[] gentleCorridor;
+        private float corridorHalfWidth;
         private Vector3 previousPosition;
         private double? startedAt;
         private string previousResult;
@@ -47,13 +50,28 @@ namespace TrekkingOnline.Prototype
         {
             directSection = direct;
             gentleSection = gentle;
+            directCorridor = null;
+            gentleCorridor = null;
+        }
+
+        public void SetTrailCorridors(Vector3[] directPoints, Vector3[] gentlePoints, float halfWidth)
+        {
+            directCorridor = directPoints;
+            gentleCorridor = gentlePoints;
+            corridorHalfWidth = Mathf.Max(0.5f, halfWidth);
         }
 
         public void Initialize(PrototypeWalker player, Vector3 trailheadCenter, Vector3 destinationCenter)
         {
+            Initialize(player, trailheadCenter, destinationCenter, 1.2f, 0.8f);
+        }
+
+        public void Initialize(PrototypeWalker player, Vector3 trailheadCenter, Vector3 destinationCenter,
+            float arrivalHalfExtent, float arrivalHeight)
+        {
             walker = player;
-            trailhead = CreateArrivalBounds(trailheadCenter);
-            destination = CreateArrivalBounds(destinationCenter);
+            trailhead = CreateArrivalBounds(trailheadCenter, arrivalHalfExtent, arrivalHeight);
+            destination = CreateArrivalBounds(destinationCenter, arrivalHalfExtent, arrivalHeight);
             walker.Respawned += ResetRoute;
             ResetRoute();
         }
@@ -178,11 +196,50 @@ namespace TrekkingOnline.Prototype
 
         private Trail TrailAt(Vector3 position)
         {
+            if (directCorridor != null || gentleCorridor != null)
+            {
+                if (IsWithinCorridor(position, directCorridor, corridorHalfWidth))
+                {
+                    return Trail.Direct;
+                }
+                return IsWithinCorridor(position, gentleCorridor, corridorHalfWidth) ? Trail.Gentle : Trail.None;
+            }
             if (directSection.Contains(position))
             {
                 return Trail.Direct;
             }
             return gentleSection.Contains(position) ? Trail.Gentle : Trail.None;
+        }
+
+        private static bool IsWithinCorridor(Vector3 position, Vector3[] points, float halfWidth)
+        {
+            if (points == null || points.Length < 2)
+            {
+                return false;
+            }
+
+            float maxDistanceSqr = halfWidth * halfWidth;
+            Vector2 p = new(position.x, position.z);
+            for (int i = 1; i < points.Length; i++)
+            {
+                Vector3 a3 = points[i - 1];
+                Vector3 b3 = points[i];
+                Vector2 a = new(a3.x, a3.z);
+                Vector2 b = new(b3.x, b3.z);
+                Vector2 ab = b - a;
+                float lengthSqr = ab.sqrMagnitude;
+                float t = lengthSqr > 0.0001f ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / lengthSqr) : 0f;
+                Vector2 closest = a + ab * t;
+                if ((p - closest).sqrMagnitude <= maxDistanceSqr)
+                {
+                    float segmentY = Mathf.Lerp(a3.y, b3.y, t);
+                    if (Mathf.Abs(position.y - segmentY) <= 3.5f)
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
 
         private void RecordCompletedJourney()
@@ -211,9 +268,10 @@ namespace TrekkingOnline.Prototype
             };
         }
 
-        private static Bounds CreateArrivalBounds(Vector3 groundCenter)
+        private static Bounds CreateArrivalBounds(Vector3 groundCenter, float halfExtent, float height)
         {
-            return new Bounds(groundCenter + Vector3.up * 0.2f, new Vector3(2.4f, 0.8f, 2.4f));
+            return new Bounds(groundCenter + Vector3.up * (height * 0.25f),
+                new Vector3(halfExtent * 2f, height, halfExtent * 2f));
         }
 
         private static string FormatResult(double elapsedSeconds, float horizontalDistance)
