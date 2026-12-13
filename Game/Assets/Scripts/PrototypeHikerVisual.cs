@@ -18,13 +18,32 @@ namespace TrekkingOnline.Prototype
         private Transform leftLeg;
         private Transform rightLeg;
         private Material material;
+        private bool usesCustomModel;
         private float stridePhase;
         private float idleTime;
         private float walkBlend;
+        private float exertionLevel;
+        private float restBlend;
+        private bool isResting;
 
-        public void Initialize(Material sharedMaterial)
+        public void Initialize(Material sharedMaterial, GameObject customModelPrefab = null)
         {
             material = sharedMaterial;
+            if (customModelPrefab != null)
+            {
+                GameObject model = Instantiate(customModelPrefab, transform);
+                model.name = "Custom Hiker Model";
+                model.transform.localPosition = Vector3.zero;
+                model.transform.localRotation = Quaternion.identity;
+                foreach (Collider col in model.GetComponentsInChildren<Collider>(true))
+                {
+                    col.enabled = false;
+                    Destroy(col);
+                }
+                usesCustomModel = true;
+                return;
+            }
+
             upperBody = CreateJoint("Upper Body", transform, Vector3.up * 0.88f);
             CreatePart("Jacket", upperBody, new Vector3(0f, 0.27f, 0f), new Vector3(0.55f, 0.55f, 0.32f), Jacket);
             CreatePart("Head", upperBody, new Vector3(0f, 0.72f, 0.03f), new Vector3(0.30f, 0.31f, 0.28f), Skin);
@@ -37,6 +56,12 @@ namespace TrekkingOnline.Prototype
             rightArm = CreateArm("Right Arm", 0.34f);
             leftLeg = CreateLeg("Left Leg", -0.15f);
             rightLeg = CreateLeg("Right Leg", 0.15f);
+        }
+
+        public void SetExertion(float fatigueRatio, float staminaRatio, bool resting)
+        {
+            exertionLevel = Mathf.Clamp01(Mathf.Max(fatigueRatio, 1f - staminaRatio));
+            isResting = resting;
         }
 
         public void ApplyMotion(Vector3 displacement, bool grounded, float deltaTime)
@@ -53,7 +78,11 @@ namespace TrekkingOnline.Prototype
 
             idleTime += deltaTime;
             walkBlend = Mathf.MoveTowards(walkBlend, walking ? 1f : 0f, deltaTime * 10f);
-            ApplyPose();
+            restBlend = Mathf.MoveTowards(restBlend, isResting && !walking ? 1f : 0f, deltaTime * 5f);
+            if (!usesCustomModel)
+            {
+                ApplyPose();
+            }
         }
 
         public void ResetPose()
@@ -62,18 +91,29 @@ namespace TrekkingOnline.Prototype
             walkBlend = 0f;
             idleTime = 0f;
             stridePhase = 0f;
-            ApplyPose();
+            exertionLevel = 0f;
+            restBlend = 0f;
+            isResting = false;
+            if (!usesCustomModel)
+            {
+                ApplyPose();
+            }
         }
 
         private void ApplyPose()
         {
             float step = Mathf.Sin(stridePhase * Mathf.PI * 2f) * walkBlend;
-            leftLeg.localRotation = Quaternion.Euler(step * 33f, 0f, 0f);
-            rightLeg.localRotation = Quaternion.Euler(-step * 33f, 0f, 0f);
-            leftArm.localRotation = Quaternion.Euler(-step * 25f, 0f, 0f);
-            rightArm.localRotation = Quaternion.Euler(step * 25f, 0f, 0f);
-            float bob = Mathf.Abs(step) * 0.025f + Mathf.Sin(idleTime * 2f) * 0.009f * (1f - walkBlend);
-            upperBody.localPosition = Vector3.up * (0.88f + bob);
+            float leanForward = exertionLevel * 10f * walkBlend + restBlend * 14f;
+            leftLeg.localRotation = Quaternion.Euler(step * 33f - restBlend * 32f, 0f, 0f);
+            rightLeg.localRotation = Quaternion.Euler(-step * 33f - restBlend * 32f, 0f, 0f);
+            leftArm.localRotation = Quaternion.Euler(-step * 25f + restBlend * 18f, 0f, 0f);
+            rightArm.localRotation = Quaternion.Euler(step * 25f + restBlend * 18f, 0f, 0f);
+
+            float breathSpeed = Mathf.Lerp(2f, 4.6f, exertionLevel);
+            float breathAmp = Mathf.Lerp(0.009f, 0.024f, exertionLevel);
+            float bob = Mathf.Abs(step) * 0.025f + Mathf.Sin(idleTime * breathSpeed) * breathAmp * (1f - walkBlend);
+            upperBody.localPosition = Vector3.up * (0.88f - restBlend * 0.16f + bob);
+            upperBody.localRotation = Quaternion.Euler(leanForward, 0f, 0f);
         }
 
         private Transform CreateArm(string label, float x)

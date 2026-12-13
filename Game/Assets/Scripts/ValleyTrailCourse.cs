@@ -5,6 +5,7 @@ namespace TrekkingOnline.Prototype
 {
     public sealed class ValleyTrailCourse : MonoBehaviour
     {
+        [Header("Scene References")]
         [SerializeField] private Terrain valleyTerrain;
         [SerializeField] private Material hikerMaterial;
         [SerializeField] private Transform trailheadPoint;
@@ -12,11 +13,22 @@ namespace TrekkingOnline.Prototype
         [SerializeField] private Transform lookoutPoint;
         [SerializeField] private Transform[] directWaypoints;
         [SerializeField] private Transform[] gentleWaypoints;
+
+        [Header("Optional Custom 3D Model (.glb / Prefab)")]
+        [SerializeField] private GameObject customHikerModelPrefab;
+
+        [Header("Trail & Map Tuning")]
         [SerializeField] private float trailCorridorHalfWidth = 4.6f;
+        [SerializeField] private float onTrailSurfaceHalfWidth = 3.6f;
         [SerializeField] private float arrivalHalfExtent = 1.6f;
         [SerializeField] private float arrivalHeight = 1.4f;
         [SerializeField] private float mapPadding = 22f;
         [SerializeField] private float creekHalfWidth = 3.0f;
+
+        private Vector3 resolvedTrailhead;
+        private Vector3 resolvedLookout;
+        private Vector3[] resolvedDirectTrail;
+        private Vector3[] resolvedGentleTrail;
 
         public Terrain ValleyTerrain => valleyTerrain;
 
@@ -31,36 +43,44 @@ namespace TrekkingOnline.Prototype
                 valleyTerrain = FindFirstObjectByType<Terrain>();
             }
 
-            Vector3 trailhead = SnapToTerrain(trailheadPoint != null ? trailheadPoint.position : new Vector3(0f, 4f, -34f));
+            resolvedTrailhead = SnapToTerrain(trailheadPoint != null ? trailheadPoint.position : new Vector3(0f, 4f, -34f));
             Vector3 junction = SnapToTerrain(junctionPoint != null ? junctionPoint.position : new Vector3(0f, 4.5f, -18f));
-            Vector3 lookout = SnapToTerrain(lookoutPoint != null ? lookoutPoint.position : new Vector3(0f, 18f, 32f));
+            resolvedLookout = SnapToTerrain(lookoutPoint != null ? lookoutPoint.position : new Vector3(0f, 18f, 32f));
 
-            Vector3[] directTrail = ResolveTrailPoints(directWaypoints, trailhead, lookout);
-            Vector3[] gentleTrail = ResolveTrailPoints(gentleWaypoints, trailhead, lookout);
+            resolvedDirectTrail = ResolveTrailPoints(directWaypoints, resolvedTrailhead, resolvedLookout);
+            resolvedGentleTrail = ResolveTrailPoints(gentleWaypoints, resolvedTrailhead, resolvedLookout);
 
             PrototypeRoute route = gameObject.AddComponent<PrototypeRoute>();
             PrototypeFieldMap fieldMap = gameObject.AddComponent<PrototypeFieldMap>();
 
             route.SetTrailCorridors(
-                ExtractMiddleSection(directTrail),
-                ExtractMiddleSection(gentleTrail),
+                ExtractMiddleSection(resolvedDirectTrail),
+                ExtractMiddleSection(resolvedGentleTrail),
                 trailCorridorHalfWidth);
 
-            ConfigureFieldMap(fieldMap, directTrail, gentleTrail, junction);
+            ConfigureFieldMap(fieldMap, resolvedDirectTrail, resolvedGentleTrail, junction);
 
-            PrototypeWalker player = PrototypeRig.SpawnPlayer(trailhead, hikerMaterial);
-            route.Initialize(player, trailhead, lookout, arrivalHalfExtent, arrivalHeight);
+            PrototypeWalker player = PrototypeRig.SpawnPlayer(resolvedTrailhead, hikerMaterial, customHikerModelPrefab);
+            player.ConfigureTrekkingMode(true, SampleSurface);
+            route.Initialize(player, resolvedTrailhead, resolvedLookout, arrivalHalfExtent, arrivalHeight);
 
             PrototypeOrbitCamera orbitCamera = PrototypeRig.CreateFollowCamera(
                 player.transform,
                 farClipPlane: 280f,
                 fogStartDistance: 65f,
                 fogEndDistance: 240f);
+            PrototypeHikerVisual hikerVisual = player.GetComponentInChildren<PrototypeHikerVisual>();
+            orbitCamera.ConfigureValleyCamera(hikerVisual != null ? hikerVisual.gameObject : null, enableSmoothing: true);
             player.SetOrbitCamera(orbitCamera);
             fieldMap.Initialize(player, orbitCamera, route);
 
+            PrototypeSurvival survival = gameObject.AddComponent<PrototypeSurvival>();
+            survival.Initialize(player, orbitCamera, IsAtRestSpot, IsAtWaterSource);
+            player.SetSurvival(survival);
+
             PrototypeControls controls = gameObject.AddComponent<PrototypeControls>();
             controls.Initialize(player, fieldMap);
+            controls.EnableExtendedControls(orbitCamera, survival);
             player.SetControls(controls);
 
             EnsureSunLight();
@@ -73,6 +93,45 @@ namespace TrekkingOnline.Prototype
                 return 0f;
             }
             return valleyTerrain.SampleHeight(new Vector3(x, 0f, z)) + valleyTerrain.transform.position.y;
+        }
+
+        private PrototypeWalker.SurfaceInfo SampleSurface(Vector3 worldPosition)
+        {
+            if (HorizontalDistance(worldPosition, resolvedTrailhead) <= 7.5f)
+            {
+                return new PrototypeWalker.SurfaceInfo("Trailhead", 1f, 0.9f, isOffTrail: false);
+            }
+            if (HorizontalDistance(worldPosition, resolvedLookout) <= 6.8f)
+            {
+                return new PrototypeWalker.SurfaceInfo("Lookout", 1f, 0.9f, isOffTrail: false);
+            }
+
+            float directDist = DistanceToPolylineXZ(worldPosition, resolvedDirectTrail);
+            float gentleDist = DistanceToPolylineXZ(worldPosition, resolvedGentleTrail);
+            if (directDist <= onTrailSurfaceHalfWidth || gentleDist <= onTrailSurfaceHalfWidth)
+            {
+                return directDist <= gentleDist
+                    ? new PrototypeWalker.SurfaceInfo("Direct Dirt", 1f, 1f, isOffTrail: false)
+                    : new PrototypeWalker.SurfaceInfo("Gentle Gravel", 1f, 1f, isOffTrail: false);
+            }
+
+            string offTrailLabel = worldPosition.y > 21f ? "Alpine Rock" : "Off-trail Meadow";
+            return new PrototypeWalker.SurfaceInfo(offTrailLabel, 0.84f, 1.25f, isOffTrail: true);
+        }
+
+        private bool IsAtRestSpot(Vector3 worldPosition)
+        {
+            return HorizontalDistance(worldPosition, resolvedTrailhead) <= 8.5f
+                || HorizontalDistance(worldPosition, resolvedLookout) <= 8.0f;
+        }
+
+        private bool IsAtWaterSource(Vector3 worldPosition)
+        {
+            if (HorizontalDistance(worldPosition, resolvedTrailhead) <= 8.5f)
+            {
+                return true;
+            }
+            return Mathf.Abs(worldPosition.x - CreekCenterX(worldPosition.z)) <= 6.5f;
         }
 
         private Vector3 SnapToTerrain(Vector3 position)
@@ -194,6 +253,39 @@ namespace TrekkingOnline.Prototype
                 return false;
             }
             return SampleGroundHeight(x, z) <= CreekWaterY(z) + 0.35f;
+        }
+
+        private static float HorizontalDistance(Vector3 a, Vector3 b)
+        {
+            float dx = a.x - b.x;
+            float dz = a.z - b.z;
+            return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+
+        private static float DistanceToPolylineXZ(Vector3 position, Vector3[] points)
+        {
+            if (points == null || points.Length < 2)
+            {
+                return float.PositiveInfinity;
+            }
+
+            float bestSqr = float.PositiveInfinity;
+            Vector2 p = new(position.x, position.z);
+            for (int i = 1; i < points.Length; i++)
+            {
+                Vector2 a = new(points[i - 1].x, points[i - 1].z);
+                Vector2 b = new(points[i].x, points[i].z);
+                Vector2 ab = b - a;
+                float lenSqr = ab.sqrMagnitude;
+                float t = lenSqr > 0.0001f ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / lenSqr) : 0f;
+                Vector2 closest = a + ab * t;
+                float distSqr = (p - closest).sqrMagnitude;
+                if (distSqr < bestSqr)
+                {
+                    bestSqr = distSqr;
+                }
+            }
+            return Mathf.Sqrt(bestSqr);
         }
 
         private static void ExpandBounds(Vector3[] points, ref float minX, ref float maxX, ref float minZ, ref float maxZ)

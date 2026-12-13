@@ -424,7 +424,7 @@ Các tiêu chí sau định hướng playtest trong tương lai.
 
 ## Survival & Character Condition
 
-**Trạng thái phần: Pending Product Owner Review**
+**Trạng thái phần: Approved v0.1**
 
 ### Product Owner Approved Decisions for Survival
 

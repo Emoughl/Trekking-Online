@@ -1,6 +1,6 @@
 # DEC-004 — Survival & Character Condition
 
-**Trạng thái hồ sơ: Draft v0.1 – Pending Product Owner Review**
+**Trạng thái hồ sơ: Accepted v0.1**
 
 ## Bối cảnh
 

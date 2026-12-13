@@ -7,12 +7,18 @@ namespace TrekkingOnline.Prototype
     [DefaultExecutionOrder(-20)]
     public sealed class PrototypeControls : MonoBehaviour
     {
-        private const float Width = 120f;
+        private const float DefaultButtonWidth = 120f;
+        private const float CompactButtonWidth = 104f;
         private const float Height = 32f;
         private const float Margin = 12f;
+        private const float Gap = 6f;
 
         private PrototypeWalker walker;
         private PrototypeFieldMap fieldMap;
+        private PrototypeOrbitCamera orbitCamera;
+        private PrototypeSurvival survival;
+        private bool extendedControls;
+
         private Keyboard activeKeyboard;
         private string keyboardLayout;
         private KeyControl mapKey;
@@ -21,13 +27,26 @@ namespace TrekkingOnline.Prototype
         private KeyControl backwardKey;
         private KeyControl leftKey;
         private KeyControl rightKey;
+        private KeyControl viewKey;
+        private KeyControl restKey;
+        private KeyControl drinkKey;
+        private KeyControl conditionKey;
 
         public Vector2 Movement { get; private set; }
+        public bool RunHeld { get; private set; }
+        public bool SlowWalkHeld { get; private set; }
 
         public void Initialize(PrototypeWalker player, PrototypeFieldMap map)
         {
             walker = player;
             fieldMap = map;
+        }
+
+        public void EnableExtendedControls(PrototypeOrbitCamera camera, PrototypeSurvival survivalSystem)
+        {
+            orbitCamera = camera;
+            survival = survivalSystem;
+            extendedControls = true;
         }
 
         private void Update()
@@ -42,20 +61,62 @@ namespace TrekkingOnline.Prototype
 
             bool mapShortcut = keyboard != null && (mapKey.wasPressedThisFrame || keyboard.tabKey.wasPressedThisFrame);
             bool resetShortcut = keyboard != null && (resetKey.wasPressedThisFrame || keyboard.backspaceKey.wasPressedThisFrame);
-            if (mapShortcut || (clicked && MapButton.Contains(pointer)))
+            if (mapShortcut || (clicked && ButtonRect(0).Contains(pointer)))
             {
                 fieldMap.Toggle();
-                Movement = Vector2.zero;
+                ClearMotionInputs();
                 return;
             }
-            if (resetShortcut || (clicked && ResetButton.Contains(pointer)))
+            if (resetShortcut || (clicked && ButtonRect(1).Contains(pointer)))
             {
                 walker.ResetPosition();
-                Movement = Vector2.zero;
+                ClearMotionInputs();
                 return;
             }
 
-            Movement = keyboard == null ? Vector2.zero : ReadMovement(keyboard);
+            if (extendedControls)
+            {
+                bool viewShortcut = keyboard != null && viewKey != null && viewKey.wasPressedThisFrame;
+                if (orbitCamera != null && (viewShortcut || (clicked && ButtonRect(2).Contains(pointer))))
+                {
+                    orbitCamera.TogglePerspective();
+                }
+
+                bool restShortcut = keyboard != null && restKey != null && restKey.wasPressedThisFrame;
+                if (survival != null && (restShortcut || (clicked && ButtonRect(3).Contains(pointer))))
+                {
+                    survival.ToggleRest();
+                }
+
+                bool drinkShortcut = keyboard != null && drinkKey != null && drinkKey.wasPressedThisFrame;
+                if (survival != null && (drinkShortcut || (clicked && ButtonRect(4).Contains(pointer))))
+                {
+                    survival.DrinkOrRefill();
+                }
+
+                bool conditionShortcut = keyboard != null && conditionKey != null && conditionKey.wasPressedThisFrame;
+                if (survival != null && (conditionShortcut || (clicked && ButtonRect(5).Contains(pointer))))
+                {
+                    survival.ToggleConditionPanel();
+                }
+            }
+
+            if (keyboard == null)
+            {
+                ClearMotionInputs();
+                return;
+            }
+
+            Movement = ReadMovement(keyboard);
+            RunHeld = extendedControls && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed);
+            SlowWalkHeld = extendedControls && (keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed);
+        }
+
+        private void ClearMotionInputs()
+        {
+            Movement = Vector2.zero;
+            RunHeld = false;
+            SlowWalkHeld = false;
         }
 
         private void RefreshBindings(Keyboard keyboard)
@@ -78,6 +139,10 @@ namespace TrekkingOnline.Prototype
             backwardKey = keyboard.FindKeyOnCurrentKeyboardLayout("s") ?? keyboard.sKey;
             leftKey = keyboard.FindKeyOnCurrentKeyboardLayout("a") ?? keyboard.aKey;
             rightKey = keyboard.FindKeyOnCurrentKeyboardLayout("d") ?? keyboard.dKey;
+            viewKey = keyboard.FindKeyOnCurrentKeyboardLayout("v") ?? keyboard.vKey;
+            restKey = keyboard.FindKeyOnCurrentKeyboardLayout("e") ?? keyboard.eKey;
+            drinkKey = keyboard.FindKeyOnCurrentKeyboardLayout("f") ?? keyboard.fKey;
+            conditionKey = keyboard.FindKeyOnCurrentKeyboardLayout("c") ?? keyboard.cKey;
         }
 
         private Vector2 ReadMovement(Keyboard keyboard)
@@ -96,11 +161,22 @@ namespace TrekkingOnline.Prototype
 
         private bool IsMovementKeyDown(KeyControl key)
         {
-            return key != mapKey && key != resetKey && key.isPressed;
+            if (key == null || key == mapKey || key == resetKey)
+            {
+                return false;
+            }
+            if (extendedControls && (key == viewKey || key == restKey || key == drinkKey || key == conditionKey))
+            {
+                return false;
+            }
+            return key.isPressed;
         }
 
-        private static Rect MapButton => new(Margin, Screen.height - Height - Margin, Width, Height);
-        private static Rect ResetButton => new(Margin + Width + 6f, Screen.height - Height - Margin, Width, Height);
+        private Rect ButtonRect(int index)
+        {
+            float width = extendedControls ? CompactButtonWidth : DefaultButtonWidth;
+            return new Rect(Margin + index * (width + Gap), Screen.height - Height - Margin, width, Height);
+        }
 
         private void OnGUI()
         {
@@ -108,8 +184,26 @@ namespace TrekkingOnline.Prototype
             {
                 return;
             }
-            GUI.Box(MapButton, fieldMap.IsOpen ? "Close map  M / Tab" : "Map  M / Tab", GUI.skin.button);
-            GUI.Box(ResetButton, "Reset  R", GUI.skin.button);
+
+            GUI.Box(ButtonRect(0), fieldMap.IsOpen ? "Close map  M" : (extendedControls ? "Map  M / Tab" : "Map  M / Tab"), GUI.skin.button);
+            GUI.Box(ButtonRect(1), "Reset  R", GUI.skin.button);
+
+            if (!extendedControls)
+            {
+                return;
+            }
+
+            if (orbitCamera != null)
+            {
+                GUI.Box(ButtonRect(2), orbitCamera.IsFirstPerson ? "3rd View  V" : "1st View  V", GUI.skin.button);
+            }
+            if (survival != null)
+            {
+                GUI.Box(ButtonRect(3), survival.IsResting ? "Stand  E" : "Rest  E", GUI.skin.button);
+                string drinkLabel = survival.CanRefillWater ? "Refill  F" : $"Drink ({survival.WaterSips}) F";
+                GUI.Box(ButtonRect(4), drinkLabel, GUI.skin.button);
+                GUI.Box(ButtonRect(5), survival.IsConditionPanelOpen ? "Hide  C" : "Status  C", GUI.skin.button);
+            }
         }
     }
 }

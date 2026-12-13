@@ -6,7 +6,10 @@ namespace TrekkingOnline.Prototype
     {
         private const float WalkableSlopeLimit = 45f;
 
-        public static PrototypeWalker SpawnPlayer(Vector3 groundPosition, Material hikerMaterial)
+        public static PrototypeWalker SpawnPlayer(
+            Vector3 groundPosition,
+            Material hikerMaterial,
+            GameObject customHikerModelPrefab = null)
         {
             var playerObject = new GameObject("Placeholder Player");
             // Keep the player collider out of the camera's obstruction query.
@@ -26,7 +29,7 @@ namespace TrekkingOnline.Prototype
             hikerObject.transform.SetParent(player, false);
             hikerObject.transform.localPosition = Vector3.down * 0.1f;
             PrototypeHikerVisual hiker = hikerObject.AddComponent<PrototypeHikerVisual>();
-            hiker.Initialize(hikerMaterial);
+            hiker.Initialize(hikerMaterial, customHikerModelPrefab);
 
             PrototypeWalker walker = playerObject.AddComponent<PrototypeWalker>();
             walker.SetVisual(hiker);

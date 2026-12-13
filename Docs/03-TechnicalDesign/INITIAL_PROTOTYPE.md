@@ -74,9 +74,63 @@ Play Mode headless đã xác nhận một lượt lên lối xanh, quay về b�
 
 Bài kiểm tra chuẩn bị và ghi nhận hành trình đã xác nhận kế hoạch khác lối đi thực tế, lối về có thể khác lối đi, và kết quả của hai lối được giữ sau hai chuyến khứ hồi hoàn thành.
 
+## Cung trekking 3D đầu tiên (ValleyTrail)
+
+Scene `Assets/Scenes/ValleyTrail.unity` là cung trekking 3D đầu tiên trên địa hình thung lũng thô dùng Unity Terrain. `MovementPrototype.unity` được giữ làm scene kiểm tra hồi quy cho điều khiển, giới hạn dốc và va chạm.
+
+Mở thư mục `Game/` bằng Unity 6000.6.10f1, mở `Assets/Scenes/ValleyTrail.unity` rồi vào Play Mode. Điều khiển cơ bản giống `MovementPrototype` và bổ sung thêm nhịp đi, chuyển góc nhìn và sinh tồn cơ bản:
+
+- **Di chuyển và nhịp đi**: `WASD` hoặc mũi tên để đi bộ, giữ **Shift** để chạy nhanh hơn, giữ **Ctrl** để đi chậm giữ sức. Độ dốc làm chậm tốc độ leo (đoạn dốc ~22° chậm rõ rệt so với đoạn thoải ~11°), đi lệch khỏi đường mòn (`Off-trail Meadow` / `Alpine Rock`) đi chậm hơn và tốn sức hơn.
+- **Camera**: giữ chuột phải rê chuột để xoay, bấm **V** hoặc nút **1st/3rd View** để đổi giữa góc nhìn thứ ba (làm mượt theo địa hình) và góc nhìn thứ nhất.
+- **Hành trình và bản đồ**: bấm **1** / **2** ở ô trắng để chọn kế hoạch lối nâu / xanh, **M**, **Tab** hoặc nút **Map** để bật bản đồ, **R**, **Backspace** hoặc nút **Reset** để về điểm xuất phát và đặt lại cả tuyến, dấu đường lẫn chỉ số sinh tồn.
+- **Sinh tồn cơ bản (Stamina / Fatigue / Hydration / Rest)**:
+  - Leo dốc và chạy làm giảm **Stamina** và tích lũy **Fatigue**; Fatigue kéo trần hồi tối đa của Stamina xuống (`EffectiveMaxStamina`) để phân biệt rõ mệt tức thời và mệt tích lũy. Khi Stamina thấp, nhân vật ngừng chạy nhanh và đi chậm lại nhưng vẫn giữ quyền điều khiển.
+  - Bấm **E** hoặc nút **Rest** để nghỉ (tự hủy khi bấm di chuyển); nghỉ cạnh nhà nghỉ xuất phát hoặc sàn ngắm cảnh hồi nhanh hơn.
+  - Nhân vật mang bình nước 3 ngụm; bấm **F** hoặc nút **Drink / Refill** để uống (+32% Hydration) hoặc lấy đầy bình khi đứng gần nhà nghỉ xuất phát hoặc dòng suối phía đông. Thiếu nước làm chậm tốc độ hồi Stamina.
+  - HUD gồm 3 lớp: thanh gọn ở góc dưới phải (kèm cảnh báo chữ và thông số bề mặt/độ dốc), biểu hiện nhịp thở/tư thế nghỉ trên nhân vật, và bảng chi tiết mở bằng **C** hoặc nút **Status**.
+  - Có sẵn slot `Custom Hiker Model Prefab` trên component `ValleyTrailCourse` để gắn model nhân vật `.glb` sau này. Quy cách các file `.glb` được ghi trong [ASSET_REGISTRY.md](../04-ArtDirection/ASSET_REGISTRY.md).
+
+Khởi hành từ ô trắng cạnh nhà nghỉ, đi theo đoạn đường chung tới cột biển ở ngã rẽ. Lối nâu rẽ trái lên sườn núi, dài khoảng 71 m với độ dốc địa hình tối đa khoảng 22°. Lối xanh vòng sang phải về phía suối rồi ôm vai núi, dài khoảng 116 m với độ dốc tối đa khoảng 11°. Hai lối gặp nhau ở ô vàng cạnh sàn ngắm cảnh. Cột biển trên đỉnh chỉ hướng cả hai lối về. Dọc lối nâu có một cột biển, dọc lối xanh có hai cột biển ở khúc quanh ven suối và vai núi. Mặt đất của lối nâu dùng lớp đất nâu, lối xanh dùng lớp sỏi xanh để người chơi nhận ra chỗ rẽ.
+
+### Chỉnh scene trong Unity
+
+- Chọn `Valley Terrain` để chỉnh độ cao và lớp bề mặt bằng công cụ Terrain.
+- Chỉnh trực tiếp hai prefab `Trailhead Shelter` và `Lookout Platform` trong nhóm `Landmarks`, hoặc dời các cột trong nhóm `Signposts`.
+- Dời các điểm trong `Waypoints` để thay đổi tuyến trên bản đồ và vùng ghi nhận lối đi. Khi vào Play Mode, các điểm được hạ xuống mặt Terrain.
+- Chọn **Trekking Online → Rebuild Valley Trail Scene** để dựng lại scene, Terrain và asset cảnh quan từ script. Lệnh này ghi đè các chỉnh sửa thủ công trong scene và trong `Assets/Environment/ValleyTrail/`.
+
+Bản đồ lấy độ cao từ Terrain để vẽ bóng địa hình, đường đồng mức và suối. Tuyến nâu, tuyến xanh và điểm ngã rẽ `Fork` lấy từ `Waypoints`. Đường trắng ghi lại hướng đi thực tế và được đặt lại khi reset.
+
+### Kết quả kiểm tra ValleyTrail
+
+Play Mode headless bằng bàn phím ảo đã xác nhận:
+
+- Đổi góc nhìn thứ ba / thứ nhất bằng **V** (ẩn mesh nhân vật khi vào 1P, đặt camera đúng tầm mắt), bật/tắt bảng chi tiết bằng **C**, bật/tắt bản đồ bằng **M** (không làm nhân vật đi ngang) và **Tab**.
+- Nhịp đi hoạt động đúng: chạy (`Shift+W` đạt 5,8 m/s), đi chậm (`Ctrl+W` còn 2,2 m/s), và nhận diện đúng bề mặt khi bước lệch khỏi đường mòn (`Off-trail Meadow`).
+- Chuyến 1 đi lối nâu (68,4 m, 21,8 s, độ dốc mẫu tối đa 25,1°, hệ số tốc độ giảm còn 0,59): tới đỉnh còn 38,8% Stamina, 10,1% Fatigue, 90,6% Hydration. Nghỉ bằng **E** ở đỉnh ngắm cảnh hồi Stamina 38,8% → 92,6% và Fatigue 10,1% → 0%. Uống nước bằng **F** hồi Hydration lên 100% (còn 2/3 ngụm). Về lối xanh hoàn thành khứ hồi 180,5 m / 52,2 s, lấy đầy bình nước bằng **F** ở nhà nghỉ về 3/3 ngụm, và **R** đặt lại toàn bộ tuyến, dấu đường lẫn chỉ số sinh tồn.
+- Chuyến 2 đi lối xanh (110,6 m, 31,7 s): tới đỉnh còn 62,5% Stamina và 6,5% Fatigue (tiêu hao ít thể lực và mệt mỏi hơn rõ rệt so với lối nâu dốc), rồi về lối nâu hoàn thành khứ hồi 180,5 m / 49,9 s. **Backspace** đặt lại chuyến đi và dấu đường.
+- Trên `MovementPrototype.unity`, không gắn `PrototypeSurvival`, `MapBounds` giữ nguyên, nhân vật vẫn khứ hồi qua dốc nâu 22°, **R** đặt lại chuyến đi và dốc 60° vẫn chặn nhân vật ở `y = 0,08 m`.
+
+Bài kiểm tra tự động đi thẳng giữa các điểm `Waypoints` và đặt hướng camera bằng script. Cảm giác điều khiển, hình ảnh và phím trên bàn phím vật lý vẫn cần kiểm tra trực tiếp.
+
 ## Bản chạy thử macOS Intel
 
-Trong Unity, chọn **Trekking Online → Build Movement Prototype (macOS Intel)**. Để build bằng Terminal, đóng Unity Editor của project rồi chạy lệnh sau từ thư mục gốc của repository. [Thiết lập build macOS trong Unity 6000.6](https://docs.unity.com/en-us/engine/6000.6/manual/platform-specific/apple-mac/macos-delivery/macosbuildsettings)
+Trong Unity, chọn **Trekking Online → Build Valley Trail (macOS Intel)** cho `ValleyTrail.unity`, hoặc **Trekking Online → Build Movement Prototype (macOS Intel)** cho scene kiểm tra hồi quy. Để build bằng Terminal, đóng Unity Editor của project rồi chạy lệnh tương ứng từ thư mục gốc của repository. [Thiết lập build macOS trong Unity 6000.6](https://docs.unity.com/en-us/engine/6000.6/manual/platform-specific/apple-mac/macos-delivery/macosbuildsettings)
+
+```bash
+mkdir -p Game/Builds/macOS &&
+"/Applications/Unity/Hub/Editor/6000.6.10f1/Unity.app/Contents/MacOS/Unity" \
+  -batchmode -nographics -quit -projectPath "$PWD/Game" \
+  -buildTarget StandaloneOSX \
+  -executeMethod TrekkingOnline.Prototype.PrototypeBuild.BuildValleyTrailMacIntel \
+  -logFile "$PWD/Game/Builds/macOS/build-valley-intel.log"
+```
+
+Mở `Game/Builds/macOS/ValleyTrailIntel.app` để thử. Lần build đầu sau khi thêm Terrain mất khoảng 6 phút trên máy phát triển vì Unity biên dịch shader Terrain của URP.
+
+Đã xác minh `ValleyTrailIntel.app` là executable `x86_64`, khởi động trên Intel UHD Graphics 630, tạo cửa sổ Metal 960×540 và nạp scene. Bài kiểm tra chỉ chạy vài giây để xác nhận khởi động.
+
+Lệnh build `MovementPrototypeIntel.app`:
 
 ```bash
 mkdir -p Game/Builds/macOS &&
@@ -89,4 +143,4 @@ mkdir -p Game/Builds/macOS &&
 
 Mở `Game/Builds/macOS/MovementPrototypeIntel.app` để thử bằng checklist ở trên. Log của lệnh batch nằm tại `Game/Builds/macOS/build-intel.log`. Git bỏ qua thư mục `Game/Builds/`.
 
-Đã xác minh executable `x86_64` khởi động trên máy phát triển và tạo cửa sổ Metal ở độ phân giải 960×540. Bài kiểm tra này xác nhận khởi động. Dùng checklist để đánh giá thao tác và hình ảnh trong bản chạy độc lập.
+Đã build lại và xác minh cả hai bản `ValleyTrailIntel.app` và `MovementPrototypeIntel.app` đều là executable `x86_64`, khởi động sạch trên Intel UHD Graphics 630 với cửa sổ Metal 960×540 và không có lỗi trong player log. Bài kiểm tra chỉ chạy vài giây để xác nhận khởi động; hình ảnh thực tế, cảm giác điều khiển và phím **M** / **R** trên bàn phím vật lý vẫn cần kiểm tra trực tiếp trong bản chạy độc lập.
