@@ -22,6 +22,14 @@ Khi quay về, HUD hiện lối đi, lối về và tổng kết khứ hồi. K�
 
 Hai lối đi nằm trong một thung lũng low-poly với rặng núi ở xa, suối ở bên phải và các cụm thông. Quan sát thung lũng từ ô vàng hoặc giữ chuột phải để nhìn quanh. Núi, suối và rừng là cảnh nền tạo bằng mesh. Phần địa hình tương tác của prototype là hai lối đi, các ô đánh dấu và bãi thử va chạm.
 
+## Bản đồ định hướng
+
+Bấm **M** để mở hoặc đóng bản đồ trong lúc đi bộ. Phía trên bản đồ là hướng bắc. Mũi tên xanh lá chỉ vị trí và hướng nhìn cùng camera. Hai tuyến nâu và xanh dương nối điểm xuất phát với điểm ngắm cảnh. Lối dự kiến đã chọn bằng **1** hoặc **2** có nét đậm hơn.
+
+Đường trắng ghi lại hướng bạn thực sự di chuyển. Bản đồ đánh dấu suối, cao độ cảnh nền và mục tiêu hiện tại. Khi tới điểm ngắm cảnh, mục tiêu đổi về ô trắng. Bấm **R** để bắt đầu hành trình mới và làm mới dấu đường.
+
+Play Mode headless đã xác nhận phím **M** mở và đóng bản đồ, dấu đường được ghi khi đang di chuyển và **R** đặt lại dấu về điểm xuất phát.
+
 | Ca kiểm tra | Kết quả mong đợi |
 | --- | --- |
 | Đi trên nền bằng, đổi hướng rồi nhả phím | Nhân vật quay theo hướng di chuyển, tay chân vung theo nhịp bước và trở về dáng đứng khi dừng. |

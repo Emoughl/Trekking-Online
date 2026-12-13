@@ -54,7 +54,7 @@ namespace TrekkingOnline.Prototype
             return new Vector3(x, GroundHeight(x, z), z);
         }
 
-        private static float GroundHeight(float x, float z)
+        internal static float GroundHeight(float x, float z)
         {
             float distanceFromCourse = Mathf.Max(Mathf.Abs(x) - 13f, Mathf.Abs(z - 1f) - 17f);
             float relief = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(distanceFromCourse / 15f));
@@ -77,7 +77,7 @@ namespace TrekkingOnline.Prototype
             return height * Mathf.Exp(-(nx * nx + nz * nz));
         }
 
-        private static float CreekX(float z) => 25f + 4f * Mathf.Sin(z * 0.045f);
+        internal static float CreekX(float z) => 25f + 4f * Mathf.Sin(z * 0.045f);
 
         private static float CreekHeight(float z) => -4.15f + 0.016f * z;
 

@@ -17,7 +17,8 @@ namespace TrekkingOnline.Prototype
         private void Awake()
         {
             PrototypeRoute route = gameObject.AddComponent<PrototypeRoute>();
-            Vector3 destination = BuildCourse(route);
+            PrototypeFieldMap fieldMap = gameObject.AddComponent<PrototypeFieldMap>();
+            Vector3 destination = BuildCourse(route, fieldMap);
             PrototypeLandscape.Build(transform, courseMaterial);
             PrototypeWalker player = SpawnPlayer();
             route.Initialize(player, Trailhead, destination);
@@ -38,6 +39,7 @@ namespace TrekkingOnline.Prototype
             PrototypeOrbitCamera orbitCamera = cameraObject.AddComponent<PrototypeOrbitCamera>();
             orbitCamera.Initialize(player.transform);
             player.SetOrbitCamera(orbitCamera);
+            fieldMap.Initialize(player, orbitCamera, route);
 
             var lightObject = new GameObject("Sun");
             lightObject.transform.rotation = Quaternion.Euler(48f, -30f, 0f);
@@ -48,7 +50,7 @@ namespace TrekkingOnline.Prototype
             RenderSettings.sun = sun;
         }
 
-        private Vector3 BuildCourse(PrototypeRoute route)
+        private Vector3 BuildCourse(PrototypeRoute route, PrototypeFieldMap fieldMap)
         {
             CreateBlock("Flat Ground", new Vector3(0f, -0.25f, -4f),
                 new Vector3(14f, 0.5f, 12f), Quaternion.identity, new Color(0.27f, 0.45f, 0.32f));
@@ -89,6 +91,11 @@ namespace TrekkingOnline.Prototype
                 new Vector3(28f, 0.5f, 36f), Quaternion.identity, new Color(0.22f, 0.25f, 0.30f));
 
             Vector3 destination = rampEnd + Vector3.forward * 3f;
+            Vector3 connectorCenter = gentleEnd + Vector3.forward * (connectorDepth * 0.5f);
+            fieldMap.SetTrails(
+                new[] { Trailhead, directStart, rampEnd, destination },
+                new[] { Trailhead, new Vector3(gentleStart.x, 0f, -0.5f), gentleStart, gentleEnd,
+                    connectorCenter, new Vector3(destination.x, destination.y, connectorCenter.z), destination });
             CreateBlock("Golden Lookout Marker", destination + Vector3.up * 0.015f,
                 new Vector3(2.4f, 0.02f, 2.4f), Quaternion.identity, new Color(0.97f, 0.75f, 0.19f), solid: false);
             return destination;
