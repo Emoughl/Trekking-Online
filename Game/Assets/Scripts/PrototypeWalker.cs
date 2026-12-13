@@ -10,8 +10,14 @@ namespace TrekkingOnline.Prototype
         [SerializeField, Min(0f)] private float groundStickSpeed = 2f;
 
         private CharacterController controller;
+        private PrototypeOrbitCamera orbitCamera;
         private Vector3 spawnPosition;
         private float verticalVelocity;
+
+        public void SetOrbitCamera(PrototypeOrbitCamera camera)
+        {
+            orbitCamera = camera;
+        }
 
         private void Awake()
         {
@@ -36,7 +42,9 @@ namespace TrekkingOnline.Prototype
             }
 
             verticalVelocity += Physics.gravity.y * deltaTime;
-            Vector3 velocity = new(input.x * walkSpeed, verticalVelocity, input.y * walkSpeed);
+            Quaternion heading = orbitCamera != null ? orbitCamera.Heading : Quaternion.identity;
+            Vector3 velocity = heading * new Vector3(input.x, 0f, input.y) * walkSpeed;
+            velocity.y = verticalVelocity;
             CollisionFlags collisions = controller.Move(velocity * deltaTime);
             if ((collisions & CollisionFlags.Below) != 0 && verticalVelocity < 0f)
             {
@@ -65,6 +73,10 @@ namespace TrekkingOnline.Prototype
             transform.position = spawnPosition;
             verticalVelocity = 0f;
             controller.enabled = true;
+            if (orbitCamera != null)
+            {
+                orbitCamera.Recenter();
+            }
         }
     }
 }

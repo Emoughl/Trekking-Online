@@ -4,26 +4,22 @@ namespace TrekkingOnline.Prototype
 {
     public sealed class MovementCourse : MonoBehaviour
     {
-        private static readonly Vector3 CameraOffset = new(0f, 5.5f, -8f);
-        private static readonly Quaternion CameraAngle = Quaternion.Euler(30f, 0f, 0f);
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
 
         [SerializeField] private Material courseMaterial;
 
-        private Transform player;
-        private Transform followCamera;
-
         private void Awake()
         {
             BuildCourse();
-            SpawnPlayer();
+            PrototypeWalker player = SpawnPlayer();
 
             var cameraObject = new GameObject("Follow Camera");
             cameraObject.tag = "MainCamera";
             cameraObject.AddComponent<Camera>();
             cameraObject.AddComponent<AudioListener>();
-            followCamera = cameraObject.transform;
-            UpdateCamera();
+            PrototypeOrbitCamera orbitCamera = cameraObject.AddComponent<PrototypeOrbitCamera>();
+            orbitCamera.Initialize(player.transform);
+            player.SetOrbitCamera(orbitCamera);
 
             var lightObject = new GameObject("Sun");
             lightObject.transform.rotation = Quaternion.Euler(48f, -30f, 0f);
@@ -32,11 +28,6 @@ namespace TrekkingOnline.Prototype
             sun.intensity = 1.2f;
             sun.shadows = LightShadows.Soft;
             RenderSettings.sun = sun;
-        }
-
-        private void LateUpdate()
-        {
-            UpdateCamera();
         }
 
         private void BuildCourse()
@@ -62,10 +53,12 @@ namespace TrekkingOnline.Prototype
                 new Vector3(28f, 0.5f, 36f), Quaternion.identity, new Color(0.22f, 0.25f, 0.30f));
         }
 
-        private void SpawnPlayer()
+        private PrototypeWalker SpawnPlayer()
         {
             var playerObject = new GameObject("Placeholder Player");
-            player = playerObject.transform;
+            // Keep the player collider out of the camera's obstruction query.
+            playerObject.layer = LayerMask.NameToLayer("Ignore Raycast");
+            Transform player = playerObject.transform;
             player.position = new Vector3(0f, 0.1f, -6f);
 
             CharacterController controller = playerObject.AddComponent<CharacterController>();
@@ -84,12 +77,7 @@ namespace TrekkingOnline.Prototype
             visualCollider.enabled = false;
             Destroy(visualCollider);
             SetColor(body, new Color(0.97f, 0.68f, 0.24f));
-            playerObject.AddComponent<PrototypeWalker>();
-        }
-
-        private void UpdateCamera()
-        {
-            followCamera.SetPositionAndRotation(player.position + CameraOffset, CameraAngle);
+            return playerObject.AddComponent<PrototypeWalker>();
         }
 
         private void CreateBlock(string label, Vector3 position, Vector3 scale, Quaternion rotation, Color color)
