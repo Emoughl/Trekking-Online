@@ -94,6 +94,11 @@ namespace TrekkingOnline.Prototype
             Material hikerMaterial = AssetDatabase.LoadAssetAtPath<Material>(
                 AssetDatabase.GUIDToAssetPath(CourseMaterialGuid));
 
+            ReimportGlbIfNeeded(HikerGlbPath);
+            ReimportGlbIfNeeded(ShelterGlbPath);
+            ReimportGlbIfNeeded(LookoutGlbPath);
+            ReimportGlbIfNeeded(SignpostGlbPath);
+
             GameObject hikerGlb = AssetDatabase.LoadAssetAtPath<GameObject>(HikerGlbPath);
             GameObject signpostGlb = AssetDatabase.LoadAssetAtPath<GameObject>(SignpostGlbPath);
             string activeShelterPrefab = EnsureGlbLandmarkPrefab(
@@ -681,6 +686,29 @@ namespace TrekkingOnline.Prototype
                 BoardMaterial = boardMat;
                 ArrowMaterial = arrowMat;
             }
+        }
+
+        private static void ReimportGlbIfNeeded(string glbPath)
+        {
+            if (!File.Exists(Path.Combine(Application.dataPath, glbPath["Assets/".Length..])))
+            {
+                return;
+            }
+            AssetDatabase.ImportAsset(glbPath, ImportAssetOptions.ForceUpdate);
+            UnityEngine.Object[] subAssets = AssetDatabase.LoadAllAssetsAtPath(glbPath);
+            int textureCount = 0;
+            int materialCount = 0;
+            foreach (UnityEngine.Object obj in subAssets)
+            {
+                if (obj is Texture2D) textureCount++;
+                if (obj is Material mat)
+                {
+                    materialCount++;
+                    Texture baseTex = mat.HasProperty("baseColorTexture") ? mat.GetTexture("baseColorTexture") : mat.mainTexture;
+                    Debug.Log($"[ValleyTrailSceneBuilder] GLB {glbPath}: mat='{mat.name}', baseColorTexture={(baseTex != null ? $"{baseTex.name} ({baseTex.width}x{baseTex.height})" : "NULL")}");
+                }
+            }
+            Debug.Log($"[ValleyTrailSceneBuilder] GLB {glbPath}: materials={materialCount}, textures={textureCount}");
         }
 
         private static string EnsureGlbLandmarkPrefab(
