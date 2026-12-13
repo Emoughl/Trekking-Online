@@ -8,12 +8,15 @@ Mở thư mục `Game/` bằng Unity 6000.6.10f1. Mở scene `Assets/Scenes/Move
 
 Chọn dốc nâu 22° ở giữa để đi thẳng tới ô vàng, hoặc dốc xanh 16° bên phải để đi thoải hơn rồi rẽ trái ở đoạn nối trên cao. Hai đường có cùng độ cao đích. Khi nhân vật tới ô vàng, góc trên bên trái hiện `Lookout reached`. Bấm R để thử đường còn lại.
 
+HUD đo thời gian từ bước di chuyển đầu tiên tới đích và cộng quãng đường nhân vật thực sự đi được theo phương ngang. Kết quả dừng tại ô vàng. Bấm R để bắt đầu lượt mới và đưa kết quả vừa hoàn thành xuống dòng `Previous walk` để so sánh.
+
 | Ca kiểm tra | Kết quả mong đợi |
 | --- | --- |
 | Đi trên nền bằng, đổi hướng rồi nhả phím | Nhân vật quay theo hướng di chuyển, tay chân vung theo nhịp bước và trở về dáng đứng khi dừng. |
 | Bấm R rồi giữ W thẳng vào dốc nâu 22°, sau đó đi ngược lại | Capsule lên tới nền cao và xuống dốc về nền bằng. |
 | Bấm R, đi ngang sang phải để thẳng hàng với dốc xanh 16°, đi lên rồi rẽ trái ở đoạn nối | Nhân vật qua đoạn nối và có thể tới cùng ô vàng bằng lối thoải. |
 | Bước vào ô vàng trên nền cao, rời ô rồi bấm R | Thông báo tới đích giữ nguyên khi rời ô và trở về chỉ dẫn ban đầu khi reset. |
+| Đứng yên lúc xuất phát, đi tới đích, rồi bấm R | Đồng hồ bắt đầu khi nhân vật di chuyển. Thời gian và quãng đường chốt ở đích. Lượt mới hiện số đo từ 0 và giữ kết quả lượt hoàn thành gần nhất bên dưới. |
 | Bấm R, đi ngang sang trái để thẳng hàng với dốc tím 60° rồi giữ W | Capsule tới chân dốc và bị chặn khi cố đi lên. |
 | Đi thẳng vào tường cuối đường | Tường chặn nhân vật. Animation đi bộ dừng khi nhân vật đứng yên. |
 | Bước qua mép bên của nền cao | Capsule rơi xuống nền thấp và dừng khi chạm nền. |
@@ -36,6 +39,8 @@ Bài kiểm tra nhân vật xác nhận tay chân trở về tư thế nghỉ kh
 Play Mode headless đã xác nhận tới đích trên nền cao, giữ trạng thái khi rời đích và mở lại lượt thử khi reset. Vị trí ngay dưới ô vàng trên nền thấp chưa đủ để hoàn thành tuyến.
 
 Play Mode headless đã kiểm tra cả đường nâu trực tiếp lẫn đường xanh qua đoạn nối, với cùng một điểm hoàn thành.
+
+Trong lượt thử tự động, đường xanh ghi nhận quãng đường và thời gian lớn hơn đường nâu. Các số đo giữ nguyên sau khi tới đích và về 0 khi reset.
 
 ## Bản chạy thử macOS Intel
 
