@@ -6,10 +6,13 @@ Kiểm chứng điều khiển và di chuyển trên địa hình với một nh
 
 Mở thư mục `Game/` bằng Unity 6000.6.10f1. Mở scene `Assets/Scenes/MovementPrototype.unity` rồi vào Play Mode. Scene tạo đường thử, nhân vật trekking low-poly và camera khi bắt đầu chạy. Giữ chuột phải và rê chuột để xoay camera. Dùng WASD hoặc phím mũi tên để đi theo hướng nhìn. Bấm R để đưa nhân vật và góc nhìn về vị trí ban đầu.
 
+Đi theo dốc nâu tới ô vàng trên nền cao. Khi nhân vật tới ô, góc trên bên trái hiện `Lookout reached`. Bấm R để bắt đầu lượt thử mới.
+
 | Ca kiểm tra | Kết quả mong đợi |
 | --- | --- |
 | Đi trên nền bằng, đổi hướng rồi nhả phím | Nhân vật quay theo hướng di chuyển, tay chân vung theo nhịp bước và trở về dáng đứng khi dừng. |
 | Bấm R rồi giữ W thẳng vào dốc nâu 22°, sau đó đi ngược lại | Capsule lên tới nền cao và xuống dốc về nền bằng. |
+| Bước vào ô vàng trên nền cao, rời ô rồi bấm R | Thông báo tới đích giữ nguyên khi rời ô và trở về chỉ dẫn ban đầu khi reset. |
 | Bấm R, đi ngang sang trái để thẳng hàng với dốc tím 60° rồi giữ W | Capsule tới chân dốc và bị chặn khi cố đi lên. |
 | Đi thẳng vào tường cuối đường | Tường chặn nhân vật. Animation đi bộ dừng khi nhân vật đứng yên. |
 | Bước qua mép bên của nền cao | Capsule rơi xuống nền thấp và dừng khi chạm nền. |
@@ -28,6 +31,8 @@ Bài kiểm tra camera bằng bàn phím và chuột ảo cũng xác nhận came
 Play Mode headless đã xác nhận capsule lên được dốc 22°, dừng ở chân dốc 60° khi giữ W và có thể lùi về nền bằng.
 
 Bài kiểm tra nhân vật xác nhận tay chân trở về tư thế nghỉ khi bị tường chặn, chân đổi góc theo bước đi và thân xoay theo hướng di chuyển.
+
+Play Mode headless đã xác nhận tới đích trên nền cao, giữ trạng thái khi rời đích và mở lại lượt thử khi reset. Vị trí ngay dưới ô vàng trên nền thấp chưa đủ để hoàn thành tuyến.
 
 ## Bản chạy thử macOS Intel
 

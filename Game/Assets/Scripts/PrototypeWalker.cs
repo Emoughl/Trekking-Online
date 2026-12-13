@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -14,6 +15,8 @@ namespace TrekkingOnline.Prototype
         private PrototypeHikerVisual visual;
         private Vector3 spawnPosition;
         private float verticalVelocity;
+
+        public event Action Respawned;
 
         public void SetOrbitCamera(PrototypeOrbitCamera camera)
         {
@@ -94,6 +97,7 @@ namespace TrekkingOnline.Prototype
             {
                 orbitCamera.Recenter();
             }
+            Respawned?.Invoke();
         }
     }
 }

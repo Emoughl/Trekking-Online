@@ -11,8 +11,9 @@ namespace TrekkingOnline.Prototype
 
         private void Awake()
         {
-            BuildCourse();
+            Vector3 destination = BuildCourse();
             PrototypeWalker player = SpawnPlayer();
+            gameObject.AddComponent<PrototypeRoute>().Initialize(player, destination);
 
             var cameraObject = new GameObject("Follow Camera");
             cameraObject.tag = "MainCamera";
@@ -31,7 +32,7 @@ namespace TrekkingOnline.Prototype
             RenderSettings.sun = sun;
         }
 
-        private void BuildCourse()
+        private Vector3 BuildCourse()
         {
             CreateBlock("Flat Ground", new Vector3(0f, -0.25f, -4f),
                 new Vector3(14f, 0.5f, 12f), Quaternion.identity, new Color(0.27f, 0.45f, 0.32f));
@@ -46,6 +47,11 @@ namespace TrekkingOnline.Prototype
                 new Vector3(6f, 1.5f, 0.4f), Quaternion.identity, new Color(0.65f, 0.26f, 0.20f));
             CreateBlock("Lower Floor", new Vector3(0f, -3.25f, 1f),
                 new Vector3(28f, 0.5f, 36f), Quaternion.identity, new Color(0.22f, 0.25f, 0.30f));
+
+            Vector3 destination = rampEnd + Vector3.forward * 3f;
+            CreateBlock("Golden Lookout Marker", destination + Vector3.up * 0.015f,
+                new Vector3(2.4f, 0.02f, 2.4f), Quaternion.identity, new Color(0.97f, 0.75f, 0.19f), solid: false);
+            return destination;
         }
 
         private Vector3 CreateRamp(string label, Vector3 start, float width, float length, float angle, Color color)
@@ -85,13 +91,19 @@ namespace TrekkingOnline.Prototype
             return walker;
         }
 
-        private void CreateBlock(string label, Vector3 position, Vector3 scale, Quaternion rotation, Color color)
+        private void CreateBlock(string label, Vector3 position, Vector3 scale, Quaternion rotation, Color color, bool solid = true)
         {
             GameObject block = GameObject.CreatePrimitive(PrimitiveType.Cube);
             block.name = label;
             block.transform.SetParent(transform, false);
             block.transform.SetPositionAndRotation(position, rotation);
             block.transform.localScale = scale;
+            if (!solid)
+            {
+                Collider collider = block.GetComponent<Collider>();
+                collider.enabled = false;
+                Destroy(collider);
+            }
             SetColor(block, color);
         }
 
