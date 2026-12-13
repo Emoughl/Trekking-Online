@@ -16,9 +16,10 @@ namespace TrekkingOnline.Prototype
 
         private void Awake()
         {
-            Vector3 destination = BuildCourse();
+            PrototypeRoute route = gameObject.AddComponent<PrototypeRoute>();
+            Vector3 destination = BuildCourse(route);
             PrototypeWalker player = SpawnPlayer();
-            gameObject.AddComponent<PrototypeRoute>().Initialize(player, Trailhead, destination);
+            route.Initialize(player, Trailhead, destination);
 
             var cameraObject = new GameObject("Follow Camera");
             cameraObject.tag = "MainCamera";
@@ -37,20 +38,25 @@ namespace TrekkingOnline.Prototype
             RenderSettings.sun = sun;
         }
 
-        private Vector3 BuildCourse()
+        private Vector3 BuildCourse(PrototypeRoute route)
         {
             CreateBlock("Flat Ground", new Vector3(0f, -0.25f, -4f),
                 new Vector3(14f, 0.5f, 12f), Quaternion.identity, new Color(0.27f, 0.45f, 0.32f));
             CreateBlock("White Trailhead Marker", Trailhead + Vector3.up * 0.015f,
                 new Vector3(2.4f, 0.02f, 2.4f), Quaternion.identity, TrailArrowColor, solid: false);
 
-            Vector3 rampEnd = CreateRamp("Direct Trail (22°)", new Vector3(0f, 0f, 2f),
+            Vector3 directStart = new(0f, 0f, 2f);
+            Vector3 gentleStart = new(5.1f, 0f, 2f);
+            Vector3 rampEnd = CreateRamp("Direct Trail (22°)", directStart,
                 6f, 8f, 22f, DirectTrailColor);
             const float gentleAngle = 16f;
             const float connectorDepth = 1.3f;
             float gentleLength = rampEnd.y / Mathf.Sin(gentleAngle * Mathf.Deg2Rad);
-            Vector3 gentleEnd = CreateRamp("Gentle Trail (16°)", new Vector3(5.1f, 0f, 2f),
+            Vector3 gentleEnd = CreateRamp("Gentle Trail (16°)", gentleStart,
                 3.2f, gentleLength, gentleAngle, GentleTrailColor);
+            route.SetTrailSections(
+                new Bounds(Vector3.Lerp(directStart, rampEnd, 0.5f), new Vector3(6f, 1.6f, 1.6f)),
+                new Bounds(Vector3.Lerp(gentleStart, gentleEnd, 0.5f), new Vector3(3.2f, 1.6f, 1.6f)));
             CreateBlock("Gentle Trail Connector", new Vector3(4.8f, rampEnd.y - 0.25f, gentleEnd.z + connectorDepth * 0.5f),
                 new Vector3(3.8f, 0.5f, connectorDepth), Quaternion.identity, GentleTrailColor);
 

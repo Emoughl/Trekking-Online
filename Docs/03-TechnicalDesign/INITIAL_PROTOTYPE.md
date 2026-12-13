@@ -12,6 +12,12 @@ Cột biển trước chân dốc có mũi tên nâu chỉ thẳng và mũi tên
 
 HUD chốt thời gian và quãng đường theo phương ngang của chặng đi ở ô vàng. Khi trở về ô trắng, dòng `Round trip` hiện tổng kết hai chặng. Bấm R để bắt đầu lượt mới và đưa số đo chặng đi vừa hoàn thành xuống dòng `Previous outbound` để so sánh.
 
+## Chuẩn bị, đi và xem kết quả
+
+Ở ô trắng, bấm **1** để dự kiến đi lối nâu hoặc **2** để dự kiến đi lối xanh. Bạn có thể khởi hành ngay với `Free choice`. HUD giữ lựa chọn lúc xuất phát làm kế hoạch và ghi lối thực tế khi nhân vật băng qua đoạn giữa mỗi dốc. Bạn có thể đổi lối trong chuyến đi. Khi qua cả hai dốc trong cùng một chặng, HUD ghi `Brown and blue`.
+
+Khi quay về, HUD hiện lối đi, lối về và tổng kết khứ hồi. Kết quả chặng đi mới nhất của từng lối được giữ trong phiên chơi sau khi hoàn thành cả chuyến. Bấm **R** để thử chuyến mới và xem kết quả gần nhất. Đây là luồng chuyến trekking ngắn để kiểm chứng việc chọn đường.
+
 | Ca kiểm tra | Kết quả mong đợi |
 | --- | --- |
 | Đi trên nền bằng, đổi hướng rồi nhả phím | Nhân vật quay theo hướng di chuyển, tay chân vung theo nhịp bước và trở về dáng đứng khi dừng. |
@@ -20,6 +26,8 @@ HUD chốt thời gian và quãng đường theo phương ngang của chặng đ
 | Tới cột biển trước chân dốc và cột biển trên lối xanh | Mũi tên chỉ thẳng, chỉ phải và chỉ trái khớp với các hướng đi trong cảnh. |
 | Bước vào ô vàng trên nền cao, rời ô rồi bấm R | Thông báo tới đích giữ nguyên khi rời ô và trở về chỉ dẫn ban đầu khi reset. |
 | Tới ô vàng rồi đi bộ về ô trắng | Chuyến đi hoàn thành tại ô trắng. HUD giữ số đo chặng đi và thêm tổng thời gian, quãng đường khứ hồi. |
+| Bấm 2 ở ô trắng, đi lối nâu và quay về | HUD ghi kế hoạch lối xanh, lối đi thực tế là nâu và kết quả của lượt nâu. |
+| Hoàn thành thêm lượt đi lối xanh rồi bấm R | HUD giữ kết quả riêng của hai lối trong phiên chơi. |
 | Đứng yên lúc xuất phát, đi tới đích, rồi bấm R | Đồng hồ bắt đầu khi nhân vật di chuyển. Thời gian và quãng đường chốt ở đích. Lượt mới hiện số đo từ 0 và giữ kết quả lượt hoàn thành gần nhất bên dưới. |
 | Bấm R, đi ngang sang trái để thẳng hàng với dốc tím 60° rồi giữ W | Capsule tới chân dốc và bị chặn khi cố đi lên. |
 | Đi thẳng vào tường cuối đường | Tường chặn nhân vật. Animation đi bộ dừng khi nhân vật đứng yên. |
@@ -47,6 +55,8 @@ Play Mode headless đã kiểm tra cả đường nâu trực tiếp lẫn đư�
 Trong lượt thử tự động, đường xanh ghi nhận quãng đường và thời gian lớn hơn đường nâu. Các số đo giữ nguyên sau khi tới đích và về 0 khi reset.
 
 Play Mode headless đã xác nhận một lượt lên lối xanh, quay về bằng lối nâu và hoàn thành tại ô trắng. Tổng khứ hồi bao gồm cả hai chặng và được xóa khi reset.
+
+Bài kiểm tra chuẩn bị và ghi nhận hành trình đã xác nhận kế hoạch khác lối đi thực tế, lối về có thể khác lối đi, và kết quả của hai lối được giữ sau hai chuyến khứ hồi hoàn thành.
 
 ## Bản chạy thử macOS Intel
 
