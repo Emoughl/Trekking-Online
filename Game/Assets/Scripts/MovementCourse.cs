@@ -18,12 +18,22 @@ namespace TrekkingOnline.Prototype
         {
             PrototypeRoute route = gameObject.AddComponent<PrototypeRoute>();
             Vector3 destination = BuildCourse(route);
+            PrototypeLandscape.Build(transform, courseMaterial);
             PrototypeWalker player = SpawnPlayer();
             route.Initialize(player, Trailhead, destination);
 
             var cameraObject = new GameObject("Follow Camera");
             cameraObject.tag = "MainCamera";
-            cameraObject.AddComponent<Camera>();
+            Camera camera = cameraObject.AddComponent<Camera>();
+            Color haze = new(0.68f, 0.76f, 0.78f);
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = haze;
+            camera.farClipPlane = 155f;
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = haze;
+            RenderSettings.fogStartDistance = 35f;
+            RenderSettings.fogEndDistance = 145f;
             cameraObject.AddComponent<AudioListener>();
             PrototypeOrbitCamera orbitCamera = cameraObject.AddComponent<PrototypeOrbitCamera>();
             orbitCamera.Initialize(player.transform);

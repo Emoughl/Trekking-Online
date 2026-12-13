@@ -18,6 +18,10 @@ HUD chốt thời gian và quãng đường theo phương ngang của chặng đ
 
 Khi quay về, HUD hiện lối đi, lối về và tổng kết khứ hồi. Kết quả chặng đi mới nhất của từng lối được giữ trong phiên chơi sau khi hoàn thành cả chuyến. Bấm **R** để thử chuyến mới và xem kết quả gần nhất. Đây là luồng chuyến trekking ngắn để kiểm chứng việc chọn đường.
 
+## Cảnh quan thung lũng
+
+Hai lối đi nằm trong một thung lũng low-poly với rặng núi ở xa, suối ở bên phải và các cụm thông. Quan sát thung lũng từ ô vàng hoặc giữ chuột phải để nhìn quanh. Núi, suối và rừng là cảnh nền tạo bằng mesh. Phần địa hình tương tác của prototype là hai lối đi, các ô đánh dấu và bãi thử va chạm.
+
 | Ca kiểm tra | Kết quả mong đợi |
 | --- | --- |
 | Đi trên nền bằng, đổi hướng rồi nhả phím | Nhân vật quay theo hướng di chuyển, tay chân vung theo nhịp bước và trở về dáng đứng khi dừng. |
