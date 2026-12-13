@@ -6,12 +6,13 @@ Kiểm chứng điều khiển và di chuyển trên địa hình với một nh
 
 Mở thư mục `Game/` bằng Unity 6000.6.10f1. Mở scene `Assets/Scenes/MovementPrototype.unity` rồi vào Play Mode. Scene tạo đường thử, nhân vật trekking low-poly và camera khi bắt đầu chạy. Giữ chuột phải và rê chuột để xoay camera. Dùng WASD hoặc phím mũi tên để đi theo hướng nhìn. Bấm R để đưa nhân vật và góc nhìn về vị trí ban đầu.
 
-Đi theo dốc nâu tới ô vàng trên nền cao. Khi nhân vật tới ô, góc trên bên trái hiện `Lookout reached`. Bấm R để bắt đầu lượt thử mới.
+Chọn dốc nâu 22° ở giữa để đi thẳng tới ô vàng, hoặc dốc xanh 16° bên phải để đi thoải hơn rồi rẽ trái ở đoạn nối trên cao. Hai đường có cùng độ cao đích. Khi nhân vật tới ô vàng, góc trên bên trái hiện `Lookout reached`. Bấm R để thử đường còn lại.
 
 | Ca kiểm tra | Kết quả mong đợi |
 | --- | --- |
 | Đi trên nền bằng, đổi hướng rồi nhả phím | Nhân vật quay theo hướng di chuyển, tay chân vung theo nhịp bước và trở về dáng đứng khi dừng. |
 | Bấm R rồi giữ W thẳng vào dốc nâu 22°, sau đó đi ngược lại | Capsule lên tới nền cao và xuống dốc về nền bằng. |
+| Bấm R, đi ngang sang phải để thẳng hàng với dốc xanh 16°, đi lên rồi rẽ trái ở đoạn nối | Nhân vật qua đoạn nối và có thể tới cùng ô vàng bằng lối thoải. |
 | Bước vào ô vàng trên nền cao, rời ô rồi bấm R | Thông báo tới đích giữ nguyên khi rời ô và trở về chỉ dẫn ban đầu khi reset. |
 | Bấm R, đi ngang sang trái để thẳng hàng với dốc tím 60° rồi giữ W | Capsule tới chân dốc và bị chặn khi cố đi lên. |
 | Đi thẳng vào tường cuối đường | Tường chặn nhân vật. Animation đi bộ dừng khi nhân vật đứng yên. |
@@ -20,7 +21,7 @@ Mở thư mục `Game/` bằng Unity 6000.6.10f1. Mở scene `Assets/Scenes/Move
 | Xoay camera về phía có tường nằm sau capsule | Camera tiến lại gần capsule. Khi đường nhìn thông thoáng, camera trở về khoảng cách ban đầu. |
 | Bấm R hoặc rơi khỏi đường thử | Capsule về điểm xuất phát. Camera trở về hướng nhìn ban đầu và tiếp tục bám theo. |
 
-Prototype dùng Unity URP, Input System và CharacterController. Camera góc nhìn thứ ba, tốc độ đi, hai góc dốc và giới hạn 45° là giá trị tạm để thử nghiệm. Script áp dụng trọng lực riêng vì CharacterController.Move chỉ xử lý chuyển động và va chạm theo độ dịch chuyển được truyền vào. [Unity Scripting API](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/CharacterController.Move.html)
+Prototype dùng Unity URP, Input System và CharacterController. Camera góc nhìn thứ ba, tốc độ đi, các góc dốc và giới hạn 45° là giá trị tạm để thử nghiệm. Script áp dụng trọng lực riêng vì CharacterController.Move chỉ xử lý chuyển động và va chạm theo độ dịch chuyển được truyền vào. [Unity Scripting API](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/CharacterController.Move.html)
 
 Tay và chân vung theo quãng đường CharacterController thực sự đi được. Khi đứng yên, thân trên có nhịp thở nhẹ. Hình khối của nhân vật dùng cho hiển thị, còn capsule của CharacterController xử lý va chạm.
 
@@ -33,6 +34,8 @@ Play Mode headless đã xác nhận capsule lên được dốc 22°, dừng ở
 Bài kiểm tra nhân vật xác nhận tay chân trở về tư thế nghỉ khi bị tường chặn, chân đổi góc theo bước đi và thân xoay theo hướng di chuyển.
 
 Play Mode headless đã xác nhận tới đích trên nền cao, giữ trạng thái khi rời đích và mở lại lượt thử khi reset. Vị trí ngay dưới ô vàng trên nền thấp chưa đủ để hoàn thành tuyến.
+
+Play Mode headless đã kiểm tra cả đường nâu trực tiếp lẫn đường xanh qua đoạn nối, với cùng một điểm hoàn thành.
 
 ## Bản chạy thử macOS Intel
 

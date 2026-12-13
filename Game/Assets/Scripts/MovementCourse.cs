@@ -37,8 +37,17 @@ namespace TrekkingOnline.Prototype
             CreateBlock("Flat Ground", new Vector3(0f, -0.25f, -4f),
                 new Vector3(14f, 0.5f, 12f), Quaternion.identity, new Color(0.27f, 0.45f, 0.32f));
 
-            Vector3 rampEnd = CreateRamp("Walkable Ramp (22°)", new Vector3(0f, 0f, 2f),
+            Vector3 rampEnd = CreateRamp("Direct Trail (22°)", new Vector3(0f, 0f, 2f),
                 6f, 8f, 22f, new Color(0.68f, 0.52f, 0.27f));
+            const float gentleAngle = 16f;
+            const float connectorDepth = 1.3f;
+            Color gentleTrail = new(0.22f, 0.53f, 0.64f);
+            float gentleLength = rampEnd.y / Mathf.Sin(gentleAngle * Mathf.Deg2Rad);
+            Vector3 gentleEnd = CreateRamp("Gentle Trail (16°)", new Vector3(5.1f, 0f, 2f),
+                3.2f, gentleLength, gentleAngle, gentleTrail);
+            CreateBlock("Gentle Trail Connector", new Vector3(4.8f, rampEnd.y - 0.25f, gentleEnd.z + connectorDepth * 0.5f),
+                new Vector3(3.8f, 0.5f, connectorDepth), Quaternion.identity, gentleTrail);
+
             CreateRamp("Steep Ramp (60°)", new Vector3(-5f, 0f, 2f),
                 3f, 5f, 60f, new Color(0.48f, 0.27f, 0.59f));
             CreateBlock("Upper Landing", rampEnd + new Vector3(0f, -0.25f, 3f),

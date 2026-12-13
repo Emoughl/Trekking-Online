@@ -4,7 +4,7 @@ namespace TrekkingOnline.Prototype
 {
     public sealed class PrototypeRoute : MonoBehaviour
     {
-        private const string GoalText = "Walk up the brown ramp to the golden marker.";
+        private const string GoalText = "Take the brown or blue trail to the golden marker.";
         private const string CompleteText = "Lookout reached. Press R to walk the route again.";
         private const string ControlsText = "WASD / arrows   Right-drag camera   R reset";
 
