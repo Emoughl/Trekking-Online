@@ -24,3 +24,20 @@ Play Mode headless đã xác nhận một camera, di chuyển trên nền bằng
 Bài kiểm tra camera bằng bàn phím và chuột ảo cũng xác nhận camera xoay 90 độ, phím W đi theo hướng mới, camera tiến lại gần khi gặp tường và trở về khoảng cách cũ khi hết vật cản. Phím R đưa camera về hướng ban đầu.
 
 Play Mode headless đã xác nhận capsule lên được dốc 22°, dừng ở chân dốc 60° khi giữ W và có thể lùi về nền bằng.
+
+## Bản chạy thử macOS Intel
+
+Trong Unity, chọn **Trekking Online → Build Movement Prototype (macOS Intel)**. Để build bằng Terminal, đóng Unity Editor của project rồi chạy lệnh sau từ thư mục gốc của repository. [Thiết lập build macOS trong Unity 6000.6](https://docs.unity.com/en-us/engine/6000.6/manual/platform-specific/apple-mac/macos-delivery/macosbuildsettings)
+
+```bash
+mkdir -p Game/Builds/macOS &&
+"/Applications/Unity/Hub/Editor/6000.6.10f1/Unity.app/Contents/MacOS/Unity" \
+  -batchmode -nographics -quit -projectPath "$PWD/Game" \
+  -buildTarget StandaloneOSX \
+  -executeMethod TrekkingOnline.Prototype.PrototypeBuild.BuildMacIntel \
+  -logFile "$PWD/Game/Builds/macOS/build-intel.log"
+```
+
+Mở `Game/Builds/macOS/MovementPrototypeIntel.app` để thử bằng checklist ở trên. Log của lệnh batch nằm tại `Game/Builds/macOS/build-intel.log`. Git bỏ qua thư mục `Game/Builds/`.
+
+Đã xác minh executable `x86_64` khởi động trên máy phát triển và tạo cửa sổ Metal ở độ phân giải 960×540. Bài kiểm tra này xác nhận khởi động. Dùng checklist để đánh giá thao tác và hình ảnh trong bản chạy độc lập.
