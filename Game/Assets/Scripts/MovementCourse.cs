@@ -74,15 +74,15 @@ namespace TrekkingOnline.Prototype
             controller.stepOffset = 0.25f;
             controller.minMoveDistance = 0f;
 
-            GameObject body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            body.name = "Capsule";
-            body.transform.SetParent(player, false);
-            body.transform.localPosition = controller.center;
-            Collider visualCollider = body.GetComponent<Collider>();
-            visualCollider.enabled = false;
-            Destroy(visualCollider);
-            SetColor(body, new Color(0.97f, 0.68f, 0.24f));
-            return playerObject.AddComponent<PrototypeWalker>();
+            var hikerObject = new GameObject("Hiker Visual");
+            hikerObject.transform.SetParent(player, false);
+            hikerObject.transform.localPosition = Vector3.down * 0.1f;
+            PrototypeHikerVisual hiker = hikerObject.AddComponent<PrototypeHikerVisual>();
+            hiker.Initialize(courseMaterial);
+
+            PrototypeWalker walker = playerObject.AddComponent<PrototypeWalker>();
+            walker.SetVisual(hiker);
+            return walker;
         }
 
         private void CreateBlock(string label, Vector3 position, Vector3 scale, Quaternion rotation, Color color)
