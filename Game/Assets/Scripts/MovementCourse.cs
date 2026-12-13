@@ -5,6 +5,7 @@ namespace TrekkingOnline.Prototype
     public sealed class MovementCourse : MonoBehaviour
     {
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
+        private const float WalkableSlopeLimit = 45f;
 
         [SerializeField] private Material courseMaterial;
 
@@ -33,24 +34,28 @@ namespace TrekkingOnline.Prototype
         private void BuildCourse()
         {
             CreateBlock("Flat Ground", new Vector3(0f, -0.25f, -4f),
-                new Vector3(10f, 0.5f, 12f), Quaternion.identity, new Color(0.27f, 0.45f, 0.32f));
+                new Vector3(14f, 0.5f, 12f), Quaternion.identity, new Color(0.27f, 0.45f, 0.32f));
 
-            const float rampLength = 8f;
-            const float rampThickness = 0.5f;
-            Quaternion slope = Quaternion.Euler(-22f, 0f, 0f);
-            Vector3 rampStart = new(0f, 0f, 2f);
-            Vector3 rampSpan = slope * Vector3.forward * rampLength;
-            Vector3 rampCenter = rampStart + rampSpan * 0.5f - slope * Vector3.up * (rampThickness * 0.5f);
-            CreateBlock("Ramp", rampCenter, new Vector3(6f, rampThickness, rampLength),
-                slope, new Color(0.68f, 0.52f, 0.27f));
-
-            Vector3 rampEnd = rampStart + rampSpan;
+            Vector3 rampEnd = CreateRamp("Walkable Ramp (22°)", new Vector3(0f, 0f, 2f),
+                6f, 8f, 22f, new Color(0.68f, 0.52f, 0.27f));
+            CreateRamp("Steep Ramp (60°)", new Vector3(-5f, 0f, 2f),
+                3f, 5f, 60f, new Color(0.48f, 0.27f, 0.59f));
             CreateBlock("Upper Landing", rampEnd + new Vector3(0f, -0.25f, 3f),
                 new Vector3(6f, 0.5f, 6f), Quaternion.identity, new Color(0.32f, 0.47f, 0.59f));
             CreateBlock("Collision Wall", rampEnd + new Vector3(0f, 0.75f, 5.8f),
                 new Vector3(6f, 1.5f, 0.4f), Quaternion.identity, new Color(0.65f, 0.26f, 0.20f));
             CreateBlock("Lower Floor", new Vector3(0f, -3.25f, 1f),
                 new Vector3(28f, 0.5f, 36f), Quaternion.identity, new Color(0.22f, 0.25f, 0.30f));
+        }
+
+        private Vector3 CreateRamp(string label, Vector3 start, float width, float length, float angle, Color color)
+        {
+            const float thickness = 0.5f;
+            Quaternion slope = Quaternion.Euler(-angle, 0f, 0f);
+            Vector3 span = slope * Vector3.forward * length;
+            Vector3 center = start + span * 0.5f - slope * Vector3.up * (thickness * 0.5f);
+            CreateBlock(label, center, new Vector3(width, thickness, length), slope, color);
+            return start + span;
         }
 
         private PrototypeWalker SpawnPlayer()
@@ -65,7 +70,7 @@ namespace TrekkingOnline.Prototype
             controller.center = Vector3.up;
             controller.height = 2f;
             controller.radius = 0.5f;
-            controller.slopeLimit = 45f;
+            controller.slopeLimit = WalkableSlopeLimit;
             controller.stepOffset = 0.25f;
             controller.minMoveDistance = 0f;
 
