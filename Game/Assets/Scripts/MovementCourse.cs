@@ -6,6 +6,10 @@ namespace TrekkingOnline.Prototype
     {
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         private const float WalkableSlopeLimit = 45f;
+        private static readonly Color DirectTrailColor = new(0.68f, 0.52f, 0.27f);
+        private static readonly Color GentleTrailColor = new(0.22f, 0.53f, 0.64f);
+        private static readonly Color TrailPostColor = new(0.24f, 0.18f, 0.13f);
+        private static readonly Color TrailArrowColor = new(0.99f, 0.96f, 0.85f);
 
         [SerializeField] private Material courseMaterial;
 
@@ -38,15 +42,23 @@ namespace TrekkingOnline.Prototype
                 new Vector3(14f, 0.5f, 12f), Quaternion.identity, new Color(0.27f, 0.45f, 0.32f));
 
             Vector3 rampEnd = CreateRamp("Direct Trail (22°)", new Vector3(0f, 0f, 2f),
-                6f, 8f, 22f, new Color(0.68f, 0.52f, 0.27f));
+                6f, 8f, 22f, DirectTrailColor);
             const float gentleAngle = 16f;
             const float connectorDepth = 1.3f;
-            Color gentleTrail = new(0.22f, 0.53f, 0.64f);
             float gentleLength = rampEnd.y / Mathf.Sin(gentleAngle * Mathf.Deg2Rad);
             Vector3 gentleEnd = CreateRamp("Gentle Trail (16°)", new Vector3(5.1f, 0f, 2f),
-                3.2f, gentleLength, gentleAngle, gentleTrail);
+                3.2f, gentleLength, gentleAngle, GentleTrailColor);
             CreateBlock("Gentle Trail Connector", new Vector3(4.8f, rampEnd.y - 0.25f, gentleEnd.z + connectorDepth * 0.5f),
-                new Vector3(3.8f, 0.5f, connectorDepth), Quaternion.identity, gentleTrail);
+                new Vector3(3.8f, 0.5f, connectorDepth), Quaternion.identity, GentleTrailColor);
+
+            Vector3 junction = new(2.95f, 0f, -0.5f);
+            CreateTrailPost("Trail Junction Post", junction);
+            CreateArrowBoard("Direct Trail Sign", junction + Vector3.up * 1.77f, Vector3.up, DirectTrailColor);
+            CreateArrowBoard("Gentle Trail Sign", junction + Vector3.up * 1.22f, Vector3.right, GentleTrailColor);
+
+            Vector3 turn = gentleEnd + Vector3.forward * (connectorDepth - 0.12f);
+            CreateTrailPost("Lookout Turn Post", turn);
+            CreateArrowBoard("Lookout Turn Sign", turn + Vector3.up * 1.77f, Vector3.left, GentleTrailColor);
 
             CreateRamp("Steep Ramp (60°)", new Vector3(-5f, 0f, 2f),
                 3f, 5f, 60f, new Color(0.48f, 0.27f, 0.59f));
@@ -61,6 +73,34 @@ namespace TrekkingOnline.Prototype
             CreateBlock("Golden Lookout Marker", destination + Vector3.up * 0.015f,
                 new Vector3(2.4f, 0.02f, 2.4f), Quaternion.identity, new Color(0.97f, 0.75f, 0.19f), solid: false);
             return destination;
+        }
+
+        private void CreateTrailPost(string label, Vector3 groundPosition)
+        {
+            CreateBlock(label, groundPosition + Vector3.up * 0.95f,
+                new Vector3(0.12f, 1.9f, 0.12f), Quaternion.identity, TrailPostColor, solid: false);
+        }
+
+        private void CreateArrowBoard(string label, Vector3 position, Vector3 direction, Color color)
+        {
+            CreateBlock(label, position + Vector3.back * 0.08f,
+                new Vector3(0.85f, 0.48f, 0.1f), Quaternion.identity, color, solid: false);
+
+            Vector3 center = position + Vector3.back * 0.14f;
+            Vector3 tip = center + direction * 0.17f;
+            Vector3 wing = Vector3.Cross(direction, Vector3.forward) * 0.105f;
+            Vector3 shoulder = tip - direction * 0.105f;
+            CreateArrowStroke(label + " Shaft", center - direction * 0.17f, tip);
+            CreateArrowStroke(label + " Wing A", shoulder + wing, tip);
+            CreateArrowStroke(label + " Wing B", shoulder - wing, tip);
+        }
+
+        private void CreateArrowStroke(string label, Vector3 start, Vector3 end)
+        {
+            Vector3 segment = end - start;
+            CreateBlock(label, (start + end) * 0.5f,
+                new Vector3(segment.magnitude + 0.035f, 0.045f, 0.025f),
+                Quaternion.FromToRotation(Vector3.right, segment), TrailArrowColor, solid: false);
         }
 
         private Vector3 CreateRamp(string label, Vector3 start, float width, float length, float angle, Color color)
