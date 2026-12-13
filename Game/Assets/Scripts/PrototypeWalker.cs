@@ -1,6 +1,5 @@
 using System;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace TrekkingOnline.Prototype
 {
@@ -13,8 +12,10 @@ namespace TrekkingOnline.Prototype
         private CharacterController controller;
         private PrototypeOrbitCamera orbitCamera;
         private PrototypeHikerVisual visual;
+        private PrototypeControls controls;
         private Vector3 spawnPosition;
         private float verticalVelocity;
+        private int resetFrame = -1;
 
         public event Action Respawned;
 
@@ -28,6 +29,11 @@ namespace TrekkingOnline.Prototype
             visual = hiker;
         }
 
+        public void SetControls(PrototypeControls input)
+        {
+            controls = input;
+        }
+
         private void Awake()
         {
             controller = GetComponent<CharacterController>();
@@ -36,14 +42,17 @@ namespace TrekkingOnline.Prototype
 
         private void Update()
         {
-            Keyboard keyboard = Keyboard.current;
-            if ((keyboard != null && keyboard.rKey.wasPressedThisFrame) || transform.position.y < -12f)
+            if (resetFrame == Time.frameCount)
+            {
+                return;
+            }
+            if (transform.position.y < -12f)
             {
                 ResetPosition();
                 return;
             }
 
-            Vector2 input = ReadMovement(keyboard);
+            Vector2 input = controls != null ? controls.Movement : Vector2.zero;
             float deltaTime = Time.deltaTime;
             if (controller.isGrounded && verticalVelocity < 0f)
             {
@@ -68,23 +77,9 @@ namespace TrekkingOnline.Prototype
             }
         }
 
-        private static Vector2 ReadMovement(Keyboard keyboard)
+        public void ResetPosition()
         {
-            if (keyboard == null)
-            {
-                return Vector2.zero;
-            }
-
-            bool right = keyboard.dKey.isPressed || keyboard.rightArrowKey.isPressed;
-            bool left = keyboard.aKey.isPressed || keyboard.leftArrowKey.isPressed;
-            bool forward = keyboard.wKey.isPressed || keyboard.upArrowKey.isPressed;
-            bool backward = keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed;
-            Vector2 input = new((right ? 1 : 0) - (left ? 1 : 0), (forward ? 1 : 0) - (backward ? 1 : 0));
-            return Vector2.ClampMagnitude(input, 1f);
-        }
-
-        private void ResetPosition()
-        {
+            resetFrame = Time.frameCount;
             controller.enabled = false;
             transform.position = spawnPosition;
             verticalVelocity = 0f;

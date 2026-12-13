@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace TrekkingOnline.Prototype
 {
@@ -44,13 +43,9 @@ namespace TrekkingOnline.Prototype
             ResetTrace();
         }
 
-        private void Update()
+        public void Toggle()
         {
-            Keyboard keyboard = Keyboard.current;
-            if (keyboard != null && keyboard.mKey.wasPressedThisFrame)
-            {
-                IsOpen = !IsOpen;
-            }
+            IsOpen = !IsOpen;
         }
 
         private void LateUpdate()

@@ -13,6 +13,8 @@ namespace TrekkingOnline.Prototype
         private static readonly Vector3 Trailhead = new(0f, 0f, -6f);
 
         [SerializeField] private Material courseMaterial;
+        [SerializeField] private GameObject trailheadShelter;
+        [SerializeField] private GameObject lookoutPlatform;
 
         private void Awake()
         {
@@ -40,6 +42,9 @@ namespace TrekkingOnline.Prototype
             orbitCamera.Initialize(player.transform);
             player.SetOrbitCamera(orbitCamera);
             fieldMap.Initialize(player, orbitCamera, route);
+            PrototypeControls controls = gameObject.AddComponent<PrototypeControls>();
+            controls.Initialize(player, fieldMap);
+            player.SetControls(controls);
 
             var lightObject = new GameObject("Sun");
             lightObject.transform.rotation = Quaternion.Euler(48f, -30f, 0f);
@@ -91,6 +96,14 @@ namespace TrekkingOnline.Prototype
                 new Vector3(28f, 0.5f, 36f), Quaternion.identity, new Color(0.22f, 0.25f, 0.30f));
 
             Vector3 destination = rampEnd + Vector3.forward * 3f;
+            if (trailheadShelter != null)
+            {
+                Instantiate(trailheadShelter, Trailhead + new Vector3(-4.5f, 0f, -2.4f), Quaternion.identity, transform);
+            }
+            if (lookoutPlatform != null)
+            {
+                Instantiate(lookoutPlatform, destination + new Vector3(-2.05f, 0f, 0.25f), Quaternion.identity, transform);
+            }
             Vector3 connectorCenter = gentleEnd + Vector3.forward * (connectorDepth * 0.5f);
             fieldMap.SetTrails(
                 new[] { Trailhead, directStart, rampEnd, destination },

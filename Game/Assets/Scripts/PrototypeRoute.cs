@@ -18,7 +18,7 @@ namespace TrekkingOnline.Prototype
         private const string GoalText = "Walk to the golden lookout marker.";
         private const string ReturnText = "Lookout reached. Return to the white trailhead marker.";
         private const string CompleteText = "Round trip complete. Press R for another walk.";
-        private const string ControlsText = "WASD / arrows   Right-drag camera   M map   R reset";
+        private const string ControlsText = "WASD / arrows   Right-drag camera";
 
         private PrototypeWalker walker;
         private Bounds trailhead;

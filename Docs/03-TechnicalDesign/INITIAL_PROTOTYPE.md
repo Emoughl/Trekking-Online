@@ -4,7 +4,7 @@
 
 Kiểm chứng điều khiển và di chuyển trên địa hình với một nhân vật placeholder, một camera, va chạm và trọng lực. Phạm vi bám theo Project Vision. [Initial Prototype trong Project Vision](../01-Vision/PROJECT_VISION.md#c-initial-prototype)
 
-Mở thư mục `Game/` bằng Unity 6000.6.10f1. Mở scene `Assets/Scenes/MovementPrototype.unity` rồi vào Play Mode. Scene tạo đường thử, nhân vật trekking low-poly và camera khi bắt đầu chạy. Giữ chuột phải và rê chuột để xoay camera. Dùng WASD hoặc phím mũi tên để đi theo hướng nhìn. Bấm R để đưa nhân vật và góc nhìn về vị trí ban đầu.
+Mở thư mục `Game/` bằng Unity 6000.6.10f1. Mở scene `Assets/Scenes/MovementPrototype.unity` rồi vào Play Mode. Scene tạo đường thử, nhân vật trekking low-poly và camera khi bắt đầu chạy. Giữ chuột phải và rê chuột để xoay camera. Dùng WASD hoặc phím mũi tên để đi theo hướng nhìn. Bấm **R**, **Backspace** hoặc nút **Reset** ở góc dưới trái để về điểm xuất phát.
 
 Khởi hành từ ô trắng. Chọn dốc nâu 22° ở giữa để đi thẳng tới ô vàng, hoặc dốc xanh 16° bên phải để đi thoải hơn rồi rẽ trái ở đoạn nối trên cao. Khi tới ô vàng, HUD hiện `Lookout reached`. Đi bộ quay lại ô trắng bằng một trong hai lối để hoàn thành chuyến đi. Bấm R để bắt đầu lượt mới.
 
@@ -22,13 +22,17 @@ Khi quay về, HUD hiện lối đi, lối về và tổng kết khứ hồi. K�
 
 Hai lối đi nằm trong một thung lũng low-poly với rặng núi ở xa, suối ở bên phải và các cụm thông. Quan sát thung lũng từ ô vàng hoặc giữ chuột phải để nhìn quanh. Núi, suối và rừng là cảnh nền tạo bằng mesh. Phần địa hình tương tác của prototype là hai lối đi, các ô đánh dấu và bãi thử va chạm.
 
+Nhà nghỉ ở điểm xuất phát và sàn gỗ ở điểm ngắm cảnh là hai prefab 3D trong `Game/Assets/Environment/`. Mở trực tiếp prefab trong Unity để chỉnh mái, cột, sàn, ghế hoặc lan can. Cột, sàn và lan can dùng collider. Các phần trang trí dùng mesh hiển thị.
+
 ## Bản đồ định hướng
 
-Bấm **M** để mở hoặc đóng bản đồ trong lúc đi bộ. Phía trên bản đồ là hướng bắc. Mũi tên xanh lá chỉ vị trí và hướng nhìn cùng camera. Hai tuyến nâu và xanh dương nối điểm xuất phát với điểm ngắm cảnh. Lối dự kiến đã chọn bằng **1** hoặc **2** có nét đậm hơn.
+Bấm **M**, **Tab** hoặc nút **Map** ở góc dưới trái để mở hoặc đóng bản đồ. Phía trên bản đồ là hướng bắc. Mũi tên xanh lá chỉ vị trí và hướng nhìn cùng camera. Hai tuyến nâu và xanh dương nối điểm xuất phát với điểm ngắm cảnh. Lối dự kiến đã chọn bằng **1** hoặc **2** có nét đậm hơn.
 
 Đường trắng ghi lại hướng bạn thực sự di chuyển. Bản đồ đánh dấu suối, cao độ cảnh nền và mục tiêu hiện tại. Khi tới điểm ngắm cảnh, mục tiêu đổi về ô trắng. Bấm **R** để bắt đầu hành trình mới và làm mới dấu đường.
 
 Play Mode headless đã xác nhận phím **M** mở và đóng bản đồ, dấu đường được ghi khi đang di chuyển và **R** đặt lại dấu về điểm xuất phát.
+
+Play Mode cũng đã xác nhận **Tab**, **Backspace** và hai nút **Map** / **Reset** hoạt động qua bàn phím, chuột ảo. Các phím bản đồ và reset được xử lý riêng với lệnh di chuyển.
 
 | Ca kiểm tra | Kết quả mong đợi |
 | --- | --- |
