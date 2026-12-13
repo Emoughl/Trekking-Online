@@ -20,6 +20,12 @@ namespace TrekkingOnline.Prototype
         private const string RocksMeshPath = AssetRoot + "/ValleyRocks.asset";
         private const string ShelterPrefabPath = "Assets/Environment/TrailheadShelter.prefab";
         private const string LookoutPrefabPath = "Assets/Environment/LookoutPlatform.prefab";
+        private const string ValleyShelterPrefabPath = AssetRoot + "/ValleyTrailheadShelter.prefab";
+        private const string ValleyLookoutPrefabPath = AssetRoot + "/ValleyLookoutPlatform.prefab";
+        private const string HikerGlbPath = "Assets/Art/Models/hiker_trekker.glb";
+        private const string ShelterGlbPath = "Assets/Art/Models/trailhead_shelter.glb";
+        private const string LookoutGlbPath = "Assets/Art/Models/lookout_platform.glb";
+        private const string SignpostGlbPath = "Assets/Art/Models/trail_signpost.glb";
         private const string TimberMaterialPath = "Assets/Environment/Timber.mat";
         private const string GraniteMaterialPath = "Assets/Environment/Granite.mat";
         private const string CourseMaterialGuid = "31321ba15b8f8eb4c954353edc038b1d";
@@ -88,6 +94,13 @@ namespace TrekkingOnline.Prototype
             Material hikerMaterial = AssetDatabase.LoadAssetAtPath<Material>(
                 AssetDatabase.GUIDToAssetPath(CourseMaterialGuid));
 
+            GameObject hikerGlb = AssetDatabase.LoadAssetAtPath<GameObject>(HikerGlbPath);
+            GameObject signpostGlb = AssetDatabase.LoadAssetAtPath<GameObject>(SignpostGlbPath);
+            string activeShelterPrefab = EnsureGlbLandmarkPrefab(
+                ShelterGlbPath, ValleyShelterPrefabPath, ShelterPrefabPath, "ValleyTrailheadShelter", isShelter: true);
+            string activeLookoutPrefab = EnsureGlbLandmarkPrefab(
+                LookoutGlbPath, ValleyLookoutPrefabPath, LookoutPrefabPath, "ValleyLookoutPlatform", isShelter: false);
+
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
@@ -126,12 +139,12 @@ namespace TrekkingOnline.Prototype
             sun.shadows = LightShadows.Soft;
             RenderSettings.sun = sun;
 
-            // Place existing environment prefabs as editable scene instances
+            // Place landmark prefabs (GLB-backed when available, otherwise prototype prefabs)
             var landmarksRoot = new GameObject("Landmarks");
             landmarksRoot.transform.SetParent(root.transform, false);
-            PlacePrefab(ShelterPrefabPath, "Trailhead Shelter", landmarksRoot.transform,
-                OnGround(new Vector3(-5.0f, 0f, -35.8f)), Quaternion.Euler(0f, 18f, 0f));
-            PlacePrefab(LookoutPrefabPath, "Lookout Platform", landmarksRoot.transform,
+            PlacePrefab(activeShelterPrefab, "Trailhead Shelter", landmarksRoot.transform,
+                OnGround(new Vector3(-5.2f, 0f, -35.8f)), Quaternion.Euler(0f, 18f, 0f));
+            PlacePrefab(activeLookoutPrefab, "Lookout Platform", landmarksRoot.transform,
                 OnGround(new Vector3(3.0f, 0f, 29.2f)), Quaternion.Euler(0f, 155f, 0f));
 
             // Trailhead and lookout ground markers
@@ -171,35 +184,35 @@ namespace TrekkingOnline.Prototype
             signpostsRoot.transform.SetParent(root.transform, false);
 
             Vector3 junctionSignPos = OnGround(new Vector3(3.1f, 0f, -16.4f));
-            CreateSignpost("Junction Signpost", signpostsRoot.transform, junctionSignPos, timberMat, new[]
+            CreateSignpost("Junction Signpost", signpostsRoot.transform, junctionSignPos, timberMat, signpostGlb, new[]
             {
                 new SignBoardSpec("Direct Steep Sign", 1.82f, DirectControlPoints[2] - junctionSignPos, directSignMat, arrowMat),
-                new SignBoardSpec("Gentle Long Sign", 1.24f, GentleControlPoints[2] - junctionSignPos, gentleSignMat, arrowMat)
+                new SignBoardSpec("Gentle Long Sign", 1.18f, GentleControlPoints[2] - junctionSignPos, gentleSignMat, arrowMat)
             });
 
             Vector3 directMidSignPos = OnGround(new Vector3(-12.2f, 0f, 2.5f));
-            CreateSignpost("Direct Ridge Signpost", signpostsRoot.transform, directMidSignPos, timberMat, new[]
+            CreateSignpost("Direct Ridge Signpost", signpostsRoot.transform, directMidSignPos, timberMat, signpostGlb, new[]
             {
                 new SignBoardSpec("Direct Lookout Sign", 1.72f, DirectControlPoints[4] - directMidSignPos, directSignMat, arrowMat)
             });
 
             Vector3 gentleCreekSignPos = OnGround(new Vector3(30.4f, 0f, -5.8f));
-            CreateSignpost("Gentle Creek Signpost", signpostsRoot.transform, gentleCreekSignPos, timberMat, new[]
+            CreateSignpost("Gentle Creek Signpost", signpostsRoot.transform, gentleCreekSignPos, timberMat, signpostGlb, new[]
             {
                 new SignBoardSpec("Gentle Traverse Sign", 1.72f, GentleControlPoints[4] - gentleCreekSignPos, gentleSignMat, arrowMat)
             });
 
             Vector3 gentleShoulderSignPos = OnGround(new Vector3(32.5f, 0f, 29.8f));
-            CreateSignpost("Gentle Shoulder Signpost", signpostsRoot.transform, gentleShoulderSignPos, timberMat, new[]
+            CreateSignpost("Gentle Shoulder Signpost", signpostsRoot.transform, gentleShoulderSignPos, timberMat, signpostGlb, new[]
             {
                 new SignBoardSpec("Gentle Lookout Sign", 1.72f, GentleControlPoints[6] - gentleShoulderSignPos, gentleSignMat, arrowMat)
             });
 
             Vector3 lookoutReturnSignPos = OnGround(new Vector3(-3.3f, 0f, 28.4f));
-            CreateSignpost("Lookout Return Signpost", signpostsRoot.transform, lookoutReturnSignPos, timberMat, new[]
+            CreateSignpost("Lookout Return Signpost", signpostsRoot.transform, lookoutReturnSignPos, timberMat, signpostGlb, new[]
             {
                 new SignBoardSpec("Return Direct Sign", 1.82f, DirectControlPoints[5] - lookoutReturnSignPos, directSignMat, arrowMat),
-                new SignBoardSpec("Return Gentle Sign", 1.24f, GentleControlPoints[7] - lookoutReturnSignPos, gentleSignMat, arrowMat)
+                new SignBoardSpec("Return Gentle Sign", 1.18f, GentleControlPoints[7] - lookoutReturnSignPos, gentleSignMat, arrowMat)
             });
 
             // Scenery: creek water ribbon, valley pine clusters, and trail-side boulders
@@ -221,6 +234,7 @@ namespace TrekkingOnline.Prototype
             SerializedObject serializedCourse = new(course);
             serializedCourse.FindProperty("valleyTerrain").objectReferenceValue = terrain;
             serializedCourse.FindProperty("hikerMaterial").objectReferenceValue = hikerMaterial;
+            serializedCourse.FindProperty("customHikerModelPrefab").objectReferenceValue = hikerGlb;
             serializedCourse.FindProperty("trailheadPoint").objectReferenceValue = trailheadT;
             serializedCourse.FindProperty("junctionPoint").objectReferenceValue = junctionT;
             serializedCourse.FindProperty("lookoutPoint").objectReferenceValue = lookoutT;
@@ -669,16 +683,107 @@ namespace TrekkingOnline.Prototype
             }
         }
 
+        private static string EnsureGlbLandmarkPrefab(
+            string glbPath,
+            string targetPrefabPath,
+            string fallbackPrefabPath,
+            string rootName,
+            bool isShelter)
+        {
+            GameObject glb = AssetDatabase.LoadAssetAtPath<GameObject>(glbPath);
+            if (glb == null)
+            {
+                return fallbackPrefabPath;
+            }
+
+            var root = new GameObject(rootName);
+            GameObject visual = (GameObject)PrefabUtility.InstantiatePrefab(glb);
+            visual.name = "Model";
+            visual.transform.SetParent(root.transform, false);
+            visual.transform.localPosition = Vector3.zero;
+            visual.transform.localRotation = Quaternion.identity;
+
+            var colliders = new GameObject("Colliders");
+            colliders.transform.SetParent(root.transform, false);
+            if (isShelter)
+            {
+                // Matches trailhead_shelter.glb (3.56 x 2.63 x 2.71 m, open front +Z).
+                AddBoxCollider(colliders.transform, "Deck Floor", new Vector3(0f, 0.11f, 0f), new Vector3(3.40f, 0.22f, 2.50f));
+                AddBoxCollider(colliders.transform, "Back Wall", new Vector3(0f, 1.24f, -1.16f), new Vector3(3.30f, 2.15f, 0.22f));
+                AddBoxCollider(colliders.transform, "Post Front Left", new Vector3(-1.46f, 1.24f, 1.06f), new Vector3(0.22f, 2.15f, 0.22f));
+                AddBoxCollider(colliders.transform, "Post Front Right", new Vector3(1.46f, 1.24f, 1.06f), new Vector3(0.22f, 2.15f, 0.22f));
+                AddBoxCollider(colliders.transform, "Post Rear Left", new Vector3(-1.46f, 1.24f, -1.06f), new Vector3(0.22f, 2.15f, 0.22f));
+                AddBoxCollider(colliders.transform, "Post Rear Right", new Vector3(1.46f, 1.24f, -1.06f), new Vector3(0.22f, 2.15f, 0.22f));
+            }
+            else
+            {
+                // Matches lookout_platform.glb (2.48 x 1.38 x 1.98 m, open entry -Z, viewing rail +Z).
+                AddBoxCollider(colliders.transform, "Deck Floor", new Vector3(0f, 0.08f, 0f), new Vector3(2.38f, 0.16f, 1.88f));
+                AddBoxCollider(colliders.transform, "Front Viewing Rail", new Vector3(0f, 0.68f, 0.88f), new Vector3(2.38f, 1.05f, 0.18f));
+                AddBoxCollider(colliders.transform, "Left Guard Rail", new Vector3(-1.14f, 0.62f, 0.12f), new Vector3(0.16f, 0.92f, 1.44f));
+                AddBoxCollider(colliders.transform, "Right Guard Rail", new Vector3(1.14f, 0.62f, 0.12f), new Vector3(0.16f, 0.92f, 1.44f));
+            }
+
+            PrefabUtility.SaveAsPrefabAsset(root, targetPrefabPath);
+            UnityEngine.Object.DestroyImmediate(root);
+            return targetPrefabPath;
+        }
+
+        private static void AddBoxCollider(Transform parent, string name, Vector3 center, Vector3 size)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = center;
+            BoxCollider box = go.AddComponent<BoxCollider>();
+            box.size = size;
+        }
+
         private static void CreateSignpost(
             string name,
             Transform parent,
             Vector3 groundPos,
             Material postMaterial,
+            GameObject signpostGlb,
             SignBoardSpec[] boards)
         {
             var postRoot = new GameObject(name);
             postRoot.transform.SetParent(parent, false);
             postRoot.transform.position = groundPos;
+
+            if (signpostGlb != null && boards.Length > 0)
+            {
+                Vector3 primaryDir = new(boards[0].PointDirection.x, 0f, boards[0].PointDirection.z);
+                if (primaryDir.sqrMagnitude < 0.001f)
+                {
+                    primaryDir = Vector3.forward;
+                }
+                primaryDir.Normalize();
+
+                GameObject model = (GameObject)PrefabUtility.InstantiatePrefab(signpostGlb);
+                model.name = "Signpost Model";
+                model.transform.SetParent(postRoot.transform, false);
+                model.transform.localPosition = Vector3.zero;
+                // trail_signpost.glb arrow points along local -X after glTFast import.
+                model.transform.localRotation = Quaternion.FromToRotation(Vector3.left, primaryDir);
+
+                AddBoxCollider(postRoot.transform, "Post Collider", Vector3.up * 1.08f, new Vector3(0.20f, 2.15f, 0.20f));
+
+                // Colored trail blaze band right under the GLB arrow so brown vs blue route reads at a glance.
+                GameObject blaze = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                blaze.name = "Primary Trail Blaze";
+                blaze.transform.SetParent(postRoot.transform, false);
+                blaze.transform.localPosition = Vector3.up * 1.54f;
+                blaze.transform.localScale = new Vector3(0.21f, 0.14f, 0.21f);
+                UnityEngine.Object.DestroyImmediate(blaze.GetComponent<Collider>());
+                blaze.GetComponent<Renderer>().sharedMaterial = boards[0].BoardMaterial;
+
+                // Secondary directional board for two-way fork / return signposts.
+                for (int i = 1; i < boards.Length; i++)
+                {
+                    CreateDirectionalBoard(postRoot.transform, boards[i]);
+                }
+                return;
+            }
 
             GameObject post = GameObject.CreatePrimitive(PrimitiveType.Cube);
             post.name = "Post";
@@ -689,41 +794,46 @@ namespace TrekkingOnline.Prototype
 
             foreach (SignBoardSpec spec in boards)
             {
-                Vector3 dir = new(spec.PointDirection.x, 0f, spec.PointDirection.z);
-                if (dir.sqrMagnitude < 0.001f)
-                {
-                    dir = Vector3.forward;
-                }
-                dir.Normalize();
-
-                var boardRoot = new GameObject(spec.Name);
-                boardRoot.transform.SetParent(postRoot.transform, false);
-                boardRoot.transform.localPosition = Vector3.up * spec.Height;
-                // Board points along its local +X axis toward dir.
-                boardRoot.transform.localRotation = Quaternion.FromToRotation(Vector3.right, dir);
-
-                GameObject plank = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                plank.name = "Board";
-                plank.transform.SetParent(boardRoot.transform, false);
-                plank.transform.localPosition = new Vector3(0.42f, 0f, 0f);
-                plank.transform.localScale = new Vector3(0.95f, 0.36f, 0.09f);
-                UnityEngine.Object.DestroyImmediate(plank.GetComponent<Collider>());
-                plank.GetComponent<Renderer>().sharedMaterial = spec.BoardMaterial;
-
-                // Pointed tip cap rotated 45 deg at the end of the board for clear 3D arrow silhouette.
-                GameObject tip = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                tip.name = "Pointer Tip";
-                tip.transform.SetParent(boardRoot.transform, false);
-                tip.transform.localPosition = new Vector3(0.89f, 0f, 0f);
-                tip.transform.localRotation = Quaternion.Euler(0f, 0f, 45f);
-                tip.transform.localScale = new Vector3(0.255f, 0.255f, 0.088f);
-                UnityEngine.Object.DestroyImmediate(tip.GetComponent<Collider>());
-                tip.GetComponent<Renderer>().sharedMaterial = spec.BoardMaterial;
-
-                // Crisp white arrows on BOTH faces (+Z and -Z) so the board reads clearly from either side.
-                CreateBoardChevron(boardRoot.transform, +0.052f, spec.ArrowMaterial);
-                CreateBoardChevron(boardRoot.transform, -0.052f, spec.ArrowMaterial);
+                CreateDirectionalBoard(postRoot.transform, spec);
             }
+        }
+
+        private static void CreateDirectionalBoard(Transform postRoot, SignBoardSpec spec)
+        {
+            Vector3 dir = new(spec.PointDirection.x, 0f, spec.PointDirection.z);
+            if (dir.sqrMagnitude < 0.001f)
+            {
+                dir = Vector3.forward;
+            }
+            dir.Normalize();
+
+            var boardRoot = new GameObject(spec.Name);
+            boardRoot.transform.SetParent(postRoot, false);
+            boardRoot.transform.localPosition = Vector3.up * spec.Height;
+            // Board points along its local +X axis toward dir.
+            boardRoot.transform.localRotation = Quaternion.FromToRotation(Vector3.right, dir);
+
+            GameObject plank = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            plank.name = "Board";
+            plank.transform.SetParent(boardRoot.transform, false);
+            plank.transform.localPosition = new Vector3(0.42f, 0f, 0f);
+            plank.transform.localScale = new Vector3(0.95f, 0.36f, 0.09f);
+            UnityEngine.Object.DestroyImmediate(plank.GetComponent<Collider>());
+            plank.GetComponent<Renderer>().sharedMaterial = spec.BoardMaterial;
+
+            // Pointed tip cap rotated 45 deg at the end of the board for clear 3D arrow silhouette.
+            GameObject tip = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            tip.name = "Pointer Tip";
+            tip.transform.SetParent(boardRoot.transform, false);
+            tip.transform.localPosition = new Vector3(0.89f, 0f, 0f);
+            tip.transform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            tip.transform.localScale = new Vector3(0.255f, 0.255f, 0.088f);
+            UnityEngine.Object.DestroyImmediate(tip.GetComponent<Collider>());
+            tip.GetComponent<Renderer>().sharedMaterial = spec.BoardMaterial;
+
+            // Crisp white arrows on BOTH faces (+Z and -Z) so the board reads clearly from either side.
+            CreateBoardChevron(boardRoot.transform, +0.052f, spec.ArrowMaterial);
+            CreateBoardChevron(boardRoot.transform, -0.052f, spec.ArrowMaterial);
         }
 
         private static void CreateBoardChevron(Transform boardRoot, float zOffset, Material arrowMat)

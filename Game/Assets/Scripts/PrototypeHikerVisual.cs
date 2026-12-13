@@ -17,8 +17,35 @@ namespace TrekkingOnline.Prototype
         private Transform rightArm;
         private Transform leftLeg;
         private Transform rightLeg;
-        private Material material;
+
         private bool usesCustomModel;
+        private bool hasRigBones;
+        private Transform rigHips;
+        private Transform rigSpine;
+        private Transform rigChest;
+        private Transform rigLeftUpperArm;
+        private Transform rigLeftLowerArm;
+        private Transform rigRightUpperArm;
+        private Transform rigRightLowerArm;
+        private Transform rigLeftUpperLeg;
+        private Transform rigLeftLowerLeg;
+        private Transform rigRightUpperLeg;
+        private Transform rigRightLowerLeg;
+
+        private Vector3 restHipsPos;
+        private Quaternion restHipsRot;
+        private Quaternion restSpineRot;
+        private Quaternion restChestRot;
+        private Quaternion restLeftUpperArmRot;
+        private Quaternion restLeftLowerArmRot;
+        private Quaternion restRightUpperArmRot;
+        private Quaternion restRightLowerArmRot;
+        private Quaternion restLeftUpperLegRot;
+        private Quaternion restLeftLowerLegRot;
+        private Quaternion restRightUpperLegRot;
+        private Quaternion restRightLowerLegRot;
+
+        private Material material;
         private float stridePhase;
         private float idleTime;
         private float walkBlend;
@@ -41,6 +68,7 @@ namespace TrekkingOnline.Prototype
                     Destroy(col);
                 }
                 usesCustomModel = true;
+                BindRigBones(model.transform);
                 return;
             }
 
@@ -56,6 +84,53 @@ namespace TrekkingOnline.Prototype
             rightArm = CreateArm("Right Arm", 0.34f);
             leftLeg = CreateLeg("Left Leg", -0.15f);
             rightLeg = CreateLeg("Right Leg", 0.15f);
+        }
+
+        private void BindRigBones(Transform root)
+        {
+            rigHips = FindBone(root, "Hips");
+            rigSpine = FindBone(root, "Spine");
+            rigChest = FindBone(root, "Chest");
+            rigLeftUpperArm = FindBone(root, "LeftUpperArm");
+            rigLeftLowerArm = FindBone(root, "LeftLowerArm");
+            rigRightUpperArm = FindBone(root, "RightUpperArm");
+            rigRightLowerArm = FindBone(root, "RightLowerArm");
+            rigLeftUpperLeg = FindBone(root, "LeftUpperLeg");
+            rigLeftLowerLeg = FindBone(root, "LeftLowerLeg");
+            rigRightUpperLeg = FindBone(root, "RightUpperLeg");
+            rigRightLowerLeg = FindBone(root, "RightLowerLeg");
+
+            hasRigBones = rigHips != null && rigLeftUpperLeg != null && rigRightUpperLeg != null;
+            if (!hasRigBones)
+            {
+                return;
+            }
+
+            restHipsPos = rigHips.localPosition;
+            restHipsRot = rigHips.localRotation;
+            if (rigSpine != null) restSpineRot = rigSpine.localRotation;
+            if (rigChest != null) restChestRot = rigChest.localRotation;
+            if (rigLeftUpperArm != null) restLeftUpperArmRot = rigLeftUpperArm.localRotation;
+            if (rigLeftLowerArm != null) restLeftLowerArmRot = rigLeftLowerArm.localRotation;
+            if (rigRightUpperArm != null) restRightUpperArmRot = rigRightUpperArm.localRotation;
+            if (rigRightLowerArm != null) restRightLowerArmRot = rigRightLowerArm.localRotation;
+            restLeftUpperLegRot = rigLeftUpperLeg.localRotation;
+            if (rigLeftLowerLeg != null) restLeftLowerLegRot = rigLeftLowerLeg.localRotation;
+            restRightUpperLegRot = rigRightUpperLeg.localRotation;
+            if (rigRightLowerLeg != null) restRightLowerLegRot = rigRightLowerLeg.localRotation;
+            ApplyRigPose();
+        }
+
+        private static Transform FindBone(Transform root, string boneName)
+        {
+            foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name == boneName)
+                {
+                    return t;
+                }
+            }
+            return null;
         }
 
         public void SetExertion(float fatigueRatio, float staminaRatio, bool resting)
@@ -79,9 +154,17 @@ namespace TrekkingOnline.Prototype
             idleTime += deltaTime;
             walkBlend = Mathf.MoveTowards(walkBlend, walking ? 1f : 0f, deltaTime * 10f);
             restBlend = Mathf.MoveTowards(restBlend, isResting && !walking ? 1f : 0f, deltaTime * 5f);
-            if (!usesCustomModel)
+
+            if (usesCustomModel)
             {
-                ApplyPose();
+                if (hasRigBones)
+                {
+                    ApplyRigPose();
+                }
+            }
+            else
+            {
+                ApplyBlockPose();
             }
         }
 
@@ -94,13 +177,79 @@ namespace TrekkingOnline.Prototype
             exertionLevel = 0f;
             restBlend = 0f;
             isResting = false;
-            if (!usesCustomModel)
+            if (usesCustomModel)
             {
-                ApplyPose();
+                if (hasRigBones)
+                {
+                    ApplyRigPose();
+                }
+            }
+            else
+            {
+                ApplyBlockPose();
             }
         }
 
-        private void ApplyPose()
+        private void ApplyRigPose()
+        {
+            float rad = stridePhase * Mathf.PI * 2f;
+            float sinStep = Mathf.Sin(rad) * walkBlend;
+            float leftKneeBend = Mathf.Max(0f, Mathf.Cos(rad)) * 34f * walkBlend + restBlend * 32f;
+            float rightKneeBend = Mathf.Max(0f, -Mathf.Cos(rad)) * 34f * walkBlend + restBlend * 32f;
+
+            float breathSpeed = Mathf.Lerp(2.0f, 4.8f, exertionLevel);
+            float breathWave = Mathf.Sin(idleTime * breathSpeed);
+            float breathAmp = Mathf.Lerp(0.006f, 0.018f, exertionLevel) * (1f - walkBlend);
+            float walkBob = Mathf.Abs(sinStep) * 0.022f;
+
+            rigHips.localPosition = restHipsPos + Vector3.up * (walkBob - restBlend * 0.14f + breathAmp);
+            rigHips.localRotation = restHipsRot * Quaternion.Euler(restBlend * 8f, sinStep * 4f, 0f);
+
+            float forwardLean = exertionLevel * 9f * walkBlend + restBlend * 14f;
+            if (rigSpine != null)
+            {
+                rigSpine.localRotation = restSpineRot * Quaternion.Euler(forwardLean, -sinStep * 3f, 0f);
+            }
+            if (rigChest != null)
+            {
+                float breathPitch = breathWave * Mathf.Lerp(1.2f, 3.6f, exertionLevel) * (1f - walkBlend);
+                rigChest.localRotation = restChestRot * Quaternion.Euler(breathPitch, -sinStep * 2.5f, 0f);
+            }
+
+            // Legs: negative X pitch swings thigh forward (+Z), positive X bends knee backward.
+            rigLeftUpperLeg.localRotation = restLeftUpperLegRot * Quaternion.Euler(-sinStep * 28f - restBlend * 22f, 0f, 0f);
+            rigRightUpperLeg.localRotation = restRightUpperLegRot * Quaternion.Euler(sinStep * 28f - restBlend * 22f, 0f, 0f);
+            if (rigLeftLowerLeg != null)
+            {
+                rigLeftLowerLeg.localRotation = restLeftLowerLegRot * Quaternion.Euler(leftKneeBend, 0f, 0f);
+            }
+            if (rigRightLowerLeg != null)
+            {
+                rigRightLowerLeg.localRotation = restRightLowerLegRot * Quaternion.Euler(rightKneeBend, 0f, 0f);
+            }
+
+            // Arms: gently relax A-pose arms downward toward sides and swing opposite to legs.
+            if (rigLeftUpperArm != null)
+            {
+                rigLeftUpperArm.localRotation = restLeftUpperArmRot * Quaternion.Euler(sinStep * 22f + restBlend * 14f, 0f, 16f);
+            }
+            if (rigRightUpperArm != null)
+            {
+                rigRightUpperArm.localRotation = restRightUpperArmRot * Quaternion.Euler(-sinStep * 22f + restBlend * 14f, 0f, -16f);
+            }
+            if (rigLeftLowerArm != null)
+            {
+                float elbow = -14f - Mathf.Max(0f, -sinStep) * 18f - restBlend * 16f;
+                rigLeftLowerArm.localRotation = restLeftLowerArmRot * Quaternion.Euler(elbow, 0f, 0f);
+            }
+            if (rigRightLowerArm != null)
+            {
+                float elbow = -14f - Mathf.Max(0f, sinStep) * 18f - restBlend * 16f;
+                rigRightLowerArm.localRotation = restRightLowerArmRot * Quaternion.Euler(elbow, 0f, 0f);
+            }
+        }
+
+        private void ApplyBlockPose()
         {
             float step = Mathf.Sin(stridePhase * Mathf.PI * 2f) * walkBlend;
             float leanForward = exertionLevel * 10f * walkBlend + restBlend * 14f;
