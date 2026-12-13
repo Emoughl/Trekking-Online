@@ -31,6 +31,28 @@
   - [Initial Prototype Scope](#initial-prototype-scope)
   - [Movement Risks and Open Questions](#movement-risks-and-open-questions)
   - [Movement Validation Criteria](#movement-validation-criteria)
+- [Survival & Character Condition](#survival--character-condition)
+  - [Product Owner Approved Decisions for Survival](#product-owner-approved-decisions-for-survival)
+  - [Survival Design Overview](#survival-design-overview)
+  - [Survival Functional Groups](#survival-functional-groups)
+  - [Stamina and Fatigue](#stamina-and-fatigue)
+  - [Hunger, Energy and Nutrition](#hunger-energy-and-nutrition)
+  - [Hydration and Water Quality](#hydration-and-water-quality)
+  - [Body Temperature and Environmental Exposure](#body-temperature-and-environmental-exposure)
+  - [Health and Body Part Condition](#health-and-body-part-condition)
+  - [Illness and Disease](#illness-and-disease)
+  - [Sleep, Rest and Recovery](#sleep-rest-and-recovery)
+  - [Altitude and Acclimatization](#altitude-and-acclimatization)
+  - [Mental Condition](#mental-condition)
+  - [First Aid and Treatment](#first-aid-and-treatment)
+  - [Interconnected Survival Gameplay](#interconnected-survival-gameplay)
+  - [Character Condition UI and Danger Feedback](#character-condition-ui-and-danger-feedback)
+  - [Survival Difficulty](#survival-difficulty)
+  - [Survival Integration with Approved Game Design](#survival-integration-with-approved-game-design)
+  - [Configurable World Time Integration](#configurable-world-time-integration)
+  - [Survival Initial Prototype Scope](#survival-initial-prototype-scope)
+  - [Survival Risks and Open Questions](#survival-risks-and-open-questions)
+  - [Survival Validation Criteria](#survival-validation-criteria)
 - [Cơ chế và tiến trình](#cơ-chế-và-tiến-trình)
 - [Điều khiển và giao diện](#điều-khiển-và-giao-diện)
 
@@ -399,6 +421,197 @@ Các tiêu chí sau định hướng playtest trong tương lai.
 - Lỗi va chạm hoặc chuyển trạng thái hiếm khi làm người chơi mắc kẹt.
 - Di chuyển phù hợp với cả First-person và Third-person.
 - Hiệu năng được kiểm chứng trên cấu hình mục tiêu sau khi cấu hình đó được xác định.
+
+## Survival & Character Condition
+
+**Trạng thái phần: Pending Product Owner Review**
+
+### Product Owner Approved Decisions for Survival
+
+| Hạng mục | Quyết định |
+| --- | --- |
+| Survival Simulation | Chân thực và khắc nghiệt – các hệ thống tương tác với nhau |
+| Stamina and Fatigue | Stamina, Fatigue và khả năng hồi phục phụ thuộc tình trạng cơ thể |
+| Hunger and Nutrition | Đói, năng lượng, dinh dưỡng, chất lượng và tình trạng thực phẩm |
+| Hydration | Mất nước, chất lượng nguồn nước, lọc và xử lý nước |
+| Thermoregulation | Ảnh hưởng bởi nhiệt độ, gió, mưa, độ ướt, trang bị và hoạt động |
+| Health and Injury | Sức khỏe tổng thể kết hợp chấn thương từng bộ phận và ảnh hưởng chức năng |
+| Illness and Disease | Bệnh tật, nhiễm trùng, ngộ độc và các vấn đề do môi trường |
+| Sleep and Recovery | Chất lượng ngủ phụ thuộc nơi nghỉ, trang bị, môi trường và tình trạng cơ thể |
+| Altitude and Acclimatization | Mô phỏng thích nghi độ cao, thiếu oxy và nguy cơ bệnh độ cao |
+| Mental Condition | Có trạng thái tinh thần ảnh hưởng gameplay nhưng không tước quyền điều khiển |
+| First Aid and Treatment | Điều trị theo loại chấn thương, bệnh tật, trang bị và thời gian hồi phục |
+| Character Condition UI | Kết hợp HUD tùy chỉnh, biểu hiện nhân vật và bảng tình trạng chi tiết |
+| Danger Feedback | Kết hợp tín hiệu cơ thể, âm thanh, hình ảnh và cảnh báo theo mức nguy hiểm |
+| Survival Difficulty | Cho phép tùy chỉnh độ khắc nghiệt, giữ nguyên nguyên tắc sinh tồn cốt lõi |
+
+Các quyết định áp dụng ở cấp thiết kế sản phẩm. Phạm vi bản thương mại đầu tiên vẫn để ngỏ. Xem [DEC-004](../09-Decisions/DEC-004-SURVIVAL-CHARACTER-CONDITION.md) và [Survival Initial Prototype Scope](#survival-initial-prototype-scope).
+
+### Survival Design Overview
+
+**Proposed Design — Interconnected Survival Simulation.** Tình trạng cơ thể, môi trường và mức độ chuẩn bị tạo ra những lựa chọn về lộ trình, nhịp đi và thời điểm nghỉ hoặc quay về. Các hệ thống tương tác để giữ sinh tồn chân thực và khắc nghiệt trong cả chuyến ngắn lẫn hành trình dài ngày. Người chơi giữ quyền điều khiển và có thể ở lại thiên nhiên chừng nào còn duy trì được khả năng sinh tồn. Phản hồi theo tình huống giúp họ tập trung vào hành trình và mở bảng chi tiết khi cần.
+
+### Survival Functional Groups
+
+**Proposed Design** — Năm nhóm mô tả chức năng ở cấp gameplay. Một nhóm có thể biểu hiện qua nhiều phản hồi hoặc một trạng thái tổng hợp. Danh sách chỉ số độc lập và kiến trúc triển khai vẫn để ngỏ.
+
+| Nhóm chức năng | Thành phần tham chiếu |
+| --- | --- |
+| Physical Resources | Stamina, Fatigue, Hunger, Energy, Nutrition, Hydration |
+| Environmental Condition | Body Temperature, Wetness, Environmental Exposure, Altitude, Oxygen Availability |
+| Medical Condition | Overall Health, Body Part Condition, Injury, Illness, Infection, Poisoning |
+| Recovery and Adaptation | Rest, Sleep, First Aid, Treatment, Recovery, Acclimatization |
+| Mental Condition | Stress, Fear, Confidence, Comfort, Perceived Safety |
+
+### Stamina and Fatigue
+
+**Approved Direction** — Stamina, Fatigue và khả năng hồi phục phụ thuộc tình trạng cơ thể.
+
+**Proposed Design.** Stamina là khả năng duy trì hoạt động tức thời. Fatigue là mệt mỏi tích lũy qua hoạt động và thời gian. Recovery Capacity là khả năng hồi phục trong điều kiện hiện tại. Nghỉ ngắn có thể giúp Stamina hồi phục. Fatigue có thể cần nghỉ lâu hơn, giấc ngủ và điều kiện sinh tồn phù hợp. Các yếu tố cần xem xét gồm hoạt động, địa hình, trọng lượng hành trang, chấn thương, Energy, Hydration, thân nhiệt, độ cao và chất lượng nghỉ ngơi. Quan hệ định lượng, tốc độ tiêu hao và thời gian hồi phục vẫn để ngỏ.
+
+### Hunger, Energy and Nutrition
+
+**Approved Direction** — Mô phỏng đói, năng lượng, dinh dưỡng, chất lượng và tình trạng thực phẩm.
+
+**Proposed Design.** Hunger biểu thị tình trạng đói. Energy là nguồn lực phục vụ hoạt động. Nutrition phản ánh tình trạng dinh dưỡng dài hạn. Food Quality mô tả chất lượng, còn Food Condition phản ánh trạng thái bảo quản và khả năng sử dụng. Trong game, thực phẩm có thể tác động đến năng lượng, hồi phục, dinh dưỡng, sức khỏe và nguy cơ bệnh hoặc ngộ độc. Mức chi tiết dinh dưỡng, calorie, macro và micronutrients, nhu cầu dinh dưỡng, tiêu hóa, danh sách thực phẩm, thời hạn bảo quản và chỉ số vật phẩm vẫn để ngỏ.
+
+### Hydration and Water Quality
+
+**Approved Direction** — Mô phỏng mất nước, chất lượng nguồn nước, lọc và xử lý nước.
+
+**Proposed Design.** Hoạt động, nhiệt độ, môi trường, tình trạng cơ thể và lượng nước bổ sung có thể ảnh hưởng Hydration. Khi chuẩn bị hành trình, người chơi cân nhắc mang nước, thu thập nước và dùng trang bị xử lý nước trong game. Chất lượng nguồn nước có thể khác nhau và ảnh hưởng nguy cơ bệnh. Mức tiêu hao, ô nhiễm, hiệu quả xử lý và công thức mất nước vẫn để ngỏ.
+
+### Body Temperature and Environmental Exposure
+
+**Approved Direction** — Thân nhiệt chịu ảnh hưởng của nhiệt độ, gió, mưa, độ ướt, trang bị và hoạt động.
+
+**Proposed Design.** Cân nhắc nhiệt độ môi trường, gió, mưa, tuyết, Wetness, quần áo, nơi trú, hoạt động và tình trạng nhân vật. Các tình huống tham chiếu gồm Cold Exposure, Heat Exposure, Hypothermia Risk và Overheating Risk. Trang bị và nơi trú có thể ảnh hưởng khả năng duy trì tình trạng cơ thể phù hợp trong game. Ngưỡng nhiệt, truyền nhiệt, cách nhiệt và thời gian dẫn đến nguy hiểm vẫn để ngỏ.
+
+### Health and Body Part Condition
+
+**Approved Direction** — Overall Health kết hợp với chấn thương bộ phận và ảnh hưởng chức năng.
+
+**Proposed Design.** Phân biệt Overall Health, Local Injury, Functional Impairment và Medical Condition. Một chấn thương có thể hạn chế một chức năng ngay cả khi thay đổi Overall Health chưa rõ.
+
+| Bộ phận tham chiếu | Ảnh hưởng gameplay tiềm năng |
+| --- | --- |
+| Head | Quan sát, nhận thức và tình trạng cơ thể |
+| Torso | Vận động và khả năng chịu đựng |
+| Arms | Sử dụng trang bị và leo trèo |
+| Hands | Bám và tương tác |
+| Legs | Đi, chạy và giữ thăng bằng |
+| Feet | Di chuyển đường dài và vượt địa hình |
+
+Bruising, Cuts, Blisters, Sprains, Fractures và Bleeding là các tình trạng minh họa. Danh sách chính thức, hitbox, công thức sát thương, mức độ và xác suất chấn thương, thời gian điều trị, phân chia trái phải và điều kiện mất khả năng vận động vẫn để ngỏ.
+
+### Illness and Disease
+
+**Approved Direction** — Có bệnh tật, nhiễm trùng, ngộ độc và vấn đề do môi trường.
+
+**Proposed Design.** Các nhóm tham chiếu gồm Food-related Illness, Water-related Illness, Infection, Environmental Illness và Altitude-related Illness. Tình trạng trong game có thể ảnh hưởng sức khỏe, hoạt động, hồi phục, Nutrition và Hydration, qua đó tác động tới quyết định tiếp tục hay kết thúc hành trình. Danh sách bệnh, triệu chứng chi tiết, thời gian ủ bệnh, xác suất và quy tắc điều trị vẫn để ngỏ.
+
+### Sleep, Rest and Recovery
+
+**Approved Direction** — Chất lượng ngủ phụ thuộc nơi nghỉ, trang bị, môi trường và tình trạng cơ thể.
+
+**Proposed Design.** Phân biệt Short Rest, Extended Rest, Sleep và Medical Recovery. Hồi phục có thể phụ thuộc thời lượng, nơi nghỉ, nhiệt độ, độ ướt, mức an toàn, trang bị, tình trạng cơ thể, chấn thương và bệnh. Ngủ có thể giúp hồi phục một phần, trong khi một số chấn thương vẫn cần điều trị và thêm thời gian. Thời lượng ngủ, tốc độ hồi phục, bỏ qua thời gian và hồi phục khi Offline vẫn để ngỏ theo [World Time Open Questions](#world-time-open-questions).
+
+### Altitude and Acclimatization
+
+**Approved Direction** — Mô phỏng thích nghi độ cao, thiếu oxy và nguy cơ bệnh độ cao.
+
+**Proposed Design.** Cân nhắc độ cao hiện tại, thay đổi độ cao, thời gian tiếp xúc, mức thích nghi, Oxygen Availability và tình trạng cơ thể. Trong game, các yếu tố này có thể ảnh hưởng khả năng hoạt động, Stamina, Fatigue, hồi phục, nguy cơ bệnh độ cao và lựa chọn lộ trình. Ngưỡng độ cao, công thức oxy, tốc độ thích nghi và thời gian xuất hiện tình trạng vẫn để ngỏ.
+
+### Mental Condition
+
+**Approved Direction** — Trạng thái tinh thần ảnh hưởng gameplay và người chơi luôn giữ quyền điều khiển.
+
+**Proposed Design.** Stress, Fear, Confidence, Comfort và Perceived Safety là yếu tố tham chiếu. Môi trường nguy hiểm, cô lập, thời tiết, tình trạng cơ thể, chấn thương, chất lượng nghỉ ngơi, cảm giác an toàn và kinh nghiệm hành trình có thể tác động đến chúng. Ảnh hưởng có thể thể hiện qua phản hồi nhân vật hoặc khả năng hồi phục. Game giữ quyền quyết định hành động ở người chơi. Cách biểu hiện và việc yếu tố nào cần chỉ số riêng vẫn để ngỏ.
+
+### First Aid and Treatment
+
+**Approved Direction** — Điều trị phụ thuộc loại chấn thương, bệnh tật, trang bị và thời gian hồi phục.
+
+**Proposed Design.** Phân biệt Assessment, First Aid, Stabilization, Treatment và Recovery. Trong game, sơ cứu có thể hạn chế tình trạng xấu đi hoặc hỗ trợ ổn định. Điều trị và hồi phục có thể cần thời gian và điều kiện phù hợp với từng tình trạng. Danh sách thuốc, vật phẩm, liều lượng, công thức điều trị và thời gian hồi phục vẫn để ngỏ.
+
+### Interconnected Survival Gameplay
+
+**Proposed Design.** Một chuỗi hệ quả có thể xuất hiện khi leo dốc với hành trang nặng làm tăng tiêu hao thể lực và nước. Mất nước và Fatigue có thể ảnh hưởng di chuyển và thăng bằng, từ đó tăng nguy cơ trượt ngã. Nếu bị chấn thương, người chơi có thể quyết định nghỉ, điều trị hoặc đổi lộ trình. Đây là ví dụ về Emergent Gameplay, với kết quả phụ thuộc điều kiện của chuyến đi.
+
+**Prevent Unfair Death Spiral** là nguyên tắc đề xuất để giữ sinh tồn khắc nghiệt và giảm nguy cơ suy kiệt do thiếu thông tin. Người chơi cần nhận ra dấu hiệu, hiểu nguyên nhân và có cơ hội phản ứng khi điều kiện cho phép. Lựa chọn vẫn có thể dẫn đến hậu quả nghiêm trọng hoặc tử vong.
+
+### Character Condition UI and Danger Feedback
+
+**Approved Direction** — Kết hợp HUD tùy chỉnh, biểu hiện nhân vật, bảng chi tiết và cảnh báo qua tín hiệu cơ thể, âm thanh, hình ảnh theo mức nguy hiểm.
+
+**Proposed Design** — Ba lớp thông tin.
+
+| Lớp | Vai trò |
+| --- | --- |
+| Layer 1 – Minimal HUD | Thông tin cần thiết để ra quyết định khi di chuyển. |
+| Layer 2 – Character Feedback | Tiếng thở, dáng đi, biểu hiện mệt, lạnh hoặc nóng, tín hiệu âm thanh và hình ảnh. |
+| Layer 3 – Detailed Condition Panel | Physical Resources, Environmental Condition, Health, Body Part Condition, Illness, Recovery và Mental Condition. |
+
+Cảnh báo quan trọng cần có tín hiệu thay thế để người chơi nhận ra mức độ nguy hiểm qua nhiều phương thức, chẳng hạn nhãn đi cùng màu hoặc biểu tượng đi cùng âm thanh. Bố cục, số thanh chỉ số, HUD mặc định, ngưỡng cảnh báo, camera effects, âm thanh cụ thể và Input Mapping vẫn để ngỏ.
+
+### Survival Difficulty
+
+**Approved Direction** — Cho phép tùy chỉnh độ khắc nghiệt và giữ nguyên nguyên tắc sinh tồn cốt lõi.
+
+**Proposed Design.** Các nhóm cấu hình tham chiếu gồm Resource Consumption, Environmental Severity, Injury Severity, Illness Severity, Recovery Rate, Altitude Effects, Mental Effects và Feedback Assistance. Preset, hệ số, mặc định, giới hạn, quyền tắt hệ thống, thay đổi giữa hành trình, ảnh hưởng tới thành tựu và tiến trình, cùng quy tắc Multiplayer vẫn để ngỏ.
+
+### Survival Integration with Approved Game Design
+
+- [Moment-to-Moment Loop](#moment-to-moment-loop) nối dấu hiệu cơ thể và môi trường với lựa chọn và phản hồi tức thời. [Journey Loop](#journey-loop) đặt việc chuẩn bị nước, thức ăn, nơi nghỉ và quyết định quay về trong toàn bộ hành trình. [Long-term Progression Loop](#long-term-progression-loop) liên hệ kỹ năng, kinh nghiệm và trang bị với cách chuẩn bị cho thử thách sau.
+- Các [Gameplay Principles](#gameplay-principles) áp dụng gồm Player Freedom, Meaningful Decisions, Realistic Consequences, Fair Difficulty, Emergent Gameplay, Respect Player Time và Survival First. Người chơi tự quyết định cách ứng phó dựa trên dấu hiệu có thể hiểu và hệ quả nhất quán.
+- [Player Movement & Traversal](#player-movement--traversal) là cơ sở đối chiếu cho Stamina, Fatigue, Balance, Falling và Injury. Backpack Weight, Terrain Surfaces, Climbing, Water Traversal, Equipment, Player Skill và Character Experience là các yếu tố cần cân nhắc khi thiết kế tương tác.
+- [Death and Recovery](#death-and-recovery) tiếp tục áp dụng. Nhân vật có thể tử vong, được hồi sinh và chịu tổn thất vật phẩm hoặc tiền. Điều kiện tử vong và chi tiết hồi sinh vẫn để ngỏ.
+
+### Configurable World Time Integration
+
+[Configurable Time Scale](#configurable-world-time) vẫn là **Approved Decision**. [12x](#proposed-default-configuration) vẫn là **Proposed Default Configuration** và [Proposed Time Separation](#proposed-time-separation) vẫn là **Proposed**.
+
+Cần cân bằng Stamina theo hoạt động và Fatigue theo hoạt động cùng thời gian phù hợp. Hunger, Energy, Nutrition, Hydration, Body Temperature, Injury, Illness, Sleep, Recovery và Acclimatization đều cần xem xét nhịp thay đổi riêng. Việc dùng World Time, Gameplay Time hay Real Time cho từng hệ thống, ảnh hưởng của hệ số World Time Scale, Offline Progression và Pause đều vẫn là câu hỏi mở.
+
+### Survival Initial Prototype Scope
+
+[Initial Prototype trong Project Vision v0.2](../01-Vision/PROJECT_VISION.md#c-initial-prototype) gồm một Unity Project, một nhân vật placeholder, một camera ban đầu và một địa hình nhỏ để thử điều khiển, di chuyển cơ bản, va chạm và trọng lực trên mặt bằng và đoạn dốc. Các hệ thống Survival & Character Condition nằm ngoài phạm vi Initial Prototype.
+
+### Survival Risks and Open Questions
+
+#### Survival Risks
+
+- **Phạm vi và chi phí.** Tương tác nhiều hệ thống khó cân bằng và có thể vượt nguồn lực solo developer. Animation, audio và visual feedback làm tăng chi phí sản xuất. Cập nhật nhiều trạng thái có rủi ro hiệu năng, còn các tổ hợp hệ thống làm tăng QA.
+- **Nhịp chơi và tiếp cận.** Quá nhiều chỉ số, cảnh báo dày hoặc khó hiểu và dinh dưỡng quá chi tiết có thể làm người chơi mất tập trung. Độ khó sinh tồn có thể xung đột với khả năng tiếp cận.
+- **Hệ quả và hồi phục.** Vòng xoáy suy kiệt có thể thiếu công bằng. Chấn thương hoặc bệnh kéo dài có thể gây khó chịu. Người chơi có thể khai thác cơ chế nghỉ hoặc hồi phục.
+- **Thời gian và nền tảng.** World Time Scale có thể lệch với nhịp thay đổi tình trạng cơ thể. UI trên Mobile và đồng bộ trạng thái Survival trong Multiplayer có thêm độ phức tạp.
+- **Cách diễn giải.** Người chơi có thể nhầm mô hình gameplay với hướng dẫn sinh tồn hoặc y khoa ngoài đời.
+
+#### Survival Open Questions
+
+| Hạng mục | Nội dung cần xác định |
+| --- | --- |
+| Chỉ số và hồi phục | Danh sách chính thức, đơn vị và phạm vi từng chỉ số, quan hệ Stamina–Fatigue–Recovery, công thức tiêu hao và hồi phục. |
+| Dinh dưỡng | Mức chi tiết, thực phẩm và chất lượng, bảo quản và chỉ số vật phẩm. |
+| Nước và môi trường | Nhu cầu nước, chất lượng nguồn nước, xử lý nước, công thức thân nhiệt và độ ướt. |
+| Chấn thương và bệnh | Danh sách bộ phận và chấn thương, ảnh hưởng chức năng, danh sách bệnh, nhiễm trùng và ngộ độc, sơ cứu, điều trị và vật phẩm y tế. |
+| Nghỉ và thích nghi | Chất lượng ngủ, nghỉ và bỏ qua thời gian, độ cao, thiếu oxy, thích nghi, yếu tố tinh thần và ảnh hưởng gameplay. |
+| Tương tác và phản hồi | Quy tắc tương tác giữa hệ thống, cảnh báo nguy hiểm, HUD, Detailed Condition Panel, preset và cấu hình độ khó. |
+| Tử vong và thời gian | Điều kiện tử vong và hồi sinh, tích hợp World Time Scale, Offline Progression và Pause. |
+| Phạm vi và kỹ thuật | Phạm vi bản thương mại đầu tiên, kiến trúc, hiệu năng và đồng bộ Multiplayer. |
+
+### Survival Validation Criteria
+
+Các tiêu chí sau định hướng playtest trong tương lai.
+
+- Sinh tồn tạo thử thách có ý nghĩa. Người chơi hiểu Stamina và Fatigue khác nhau thế nào.
+- Thức ăn và nước tạo lựa chọn chuẩn bị. Môi trường có ảnh hưởng rõ lên tình trạng cơ thể.
+- Chấn thương hạn chế chức năng theo cách dễ hiểu. Bệnh và hồi phục tạo lựa chọn, và điều trị phù hợp với loại tình trạng.
+- Nghỉ và ngủ có vai trò trong hành trình. Độ cao tạo thử thách riêng. Mental Condition duy trì quyền điều khiển.
+- Các hệ thống tương tác nhất quán. Người chơi nhận ra dấu hiệu nguy hiểm và thấy thử thách khắc nghiệt nhưng công bằng.
+- HUD để người chơi tập trung vào cảnh quan. Cảnh báo hỗ trợ khả năng tiếp cận.
+- Tùy chỉnh độ khó giữ nguyên nguyên tắc sinh tồn cốt lõi. Người chơi có thể duy trì hành trình dài khi chuẩn bị phù hợp.
+- Nhịp hệ thống Survival phù hợp với Configurable Time Scale sau khi cân bằng. Hiệu năng được kiểm chứng trên cấu hình mục tiêu khi cấu hình đó được xác định.
 
 ## Cơ chế và tiến trình
 
