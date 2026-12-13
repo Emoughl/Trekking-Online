@@ -6,11 +6,11 @@ Kiểm chứng điều khiển và di chuyển trên địa hình với một nh
 
 Mở thư mục `Game/` bằng Unity 6000.6.10f1. Mở scene `Assets/Scenes/MovementPrototype.unity` rồi vào Play Mode. Scene tạo đường thử, nhân vật trekking low-poly và camera khi bắt đầu chạy. Giữ chuột phải và rê chuột để xoay camera. Dùng WASD hoặc phím mũi tên để đi theo hướng nhìn. Bấm R để đưa nhân vật và góc nhìn về vị trí ban đầu.
 
-Chọn dốc nâu 22° ở giữa để đi thẳng tới ô vàng, hoặc dốc xanh 16° bên phải để đi thoải hơn rồi rẽ trái ở đoạn nối trên cao. Hai đường có cùng độ cao đích. Khi nhân vật tới ô vàng, góc trên bên trái hiện `Lookout reached`. Bấm R để thử đường còn lại.
+Khởi hành từ ô trắng. Chọn dốc nâu 22° ở giữa để đi thẳng tới ô vàng, hoặc dốc xanh 16° bên phải để đi thoải hơn rồi rẽ trái ở đoạn nối trên cao. Khi tới ô vàng, HUD hiện `Lookout reached`. Đi bộ quay lại ô trắng bằng một trong hai lối để hoàn thành chuyến đi. Bấm R để bắt đầu lượt mới.
 
 Cột biển trước chân dốc có mũi tên nâu chỉ thẳng và mũi tên xanh chỉ phải. Khi lên hết lối xanh, theo mũi tên xanh chỉ trái để vào đoạn nối dẫn tới ô vàng.
 
-HUD đo thời gian từ bước di chuyển đầu tiên tới đích và cộng quãng đường nhân vật thực sự đi được theo phương ngang. Kết quả dừng tại ô vàng. Bấm R để bắt đầu lượt mới và đưa kết quả vừa hoàn thành xuống dòng `Previous walk` để so sánh.
+HUD chốt thời gian và quãng đường theo phương ngang của chặng đi ở ô vàng. Khi trở về ô trắng, dòng `Round trip` hiện tổng kết hai chặng. Bấm R để bắt đầu lượt mới và đưa số đo chặng đi vừa hoàn thành xuống dòng `Previous outbound` để so sánh.
 
 | Ca kiểm tra | Kết quả mong đợi |
 | --- | --- |
@@ -19,6 +19,7 @@ HUD đo thời gian từ bước di chuyển đầu tiên tới đích và cộn
 | Bấm R, đi ngang sang phải để thẳng hàng với dốc xanh 16°, đi lên rồi rẽ trái ở đoạn nối | Nhân vật qua đoạn nối và có thể tới cùng ô vàng bằng lối thoải. |
 | Tới cột biển trước chân dốc và cột biển trên lối xanh | Mũi tên chỉ thẳng, chỉ phải và chỉ trái khớp với các hướng đi trong cảnh. |
 | Bước vào ô vàng trên nền cao, rời ô rồi bấm R | Thông báo tới đích giữ nguyên khi rời ô và trở về chỉ dẫn ban đầu khi reset. |
+| Tới ô vàng rồi đi bộ về ô trắng | Chuyến đi hoàn thành tại ô trắng. HUD giữ số đo chặng đi và thêm tổng thời gian, quãng đường khứ hồi. |
 | Đứng yên lúc xuất phát, đi tới đích, rồi bấm R | Đồng hồ bắt đầu khi nhân vật di chuyển. Thời gian và quãng đường chốt ở đích. Lượt mới hiện số đo từ 0 và giữ kết quả lượt hoàn thành gần nhất bên dưới. |
 | Bấm R, đi ngang sang trái để thẳng hàng với dốc tím 60° rồi giữ W | Capsule tới chân dốc và bị chặn khi cố đi lên. |
 | Đi thẳng vào tường cuối đường | Tường chặn nhân vật. Animation đi bộ dừng khi nhân vật đứng yên. |
@@ -44,6 +45,8 @@ Play Mode headless đã xác nhận tới đích trên nền cao, giữ trạng 
 Play Mode headless đã kiểm tra cả đường nâu trực tiếp lẫn đường xanh qua đoạn nối, với cùng một điểm hoàn thành.
 
 Trong lượt thử tự động, đường xanh ghi nhận quãng đường và thời gian lớn hơn đường nâu. Các số đo giữ nguyên sau khi tới đích và về 0 khi reset.
+
+Play Mode headless đã xác nhận một lượt lên lối xanh, quay về bằng lối nâu và hoàn thành tại ô trắng. Tổng khứ hồi bao gồm cả hai chặng và được xóa khi reset.
 
 ## Bản chạy thử macOS Intel
 

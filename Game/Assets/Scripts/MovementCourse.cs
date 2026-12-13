@@ -10,6 +10,7 @@ namespace TrekkingOnline.Prototype
         private static readonly Color GentleTrailColor = new(0.22f, 0.53f, 0.64f);
         private static readonly Color TrailPostColor = new(0.24f, 0.18f, 0.13f);
         private static readonly Color TrailArrowColor = new(0.99f, 0.96f, 0.85f);
+        private static readonly Vector3 Trailhead = new(0f, 0f, -6f);
 
         [SerializeField] private Material courseMaterial;
 
@@ -17,7 +18,7 @@ namespace TrekkingOnline.Prototype
         {
             Vector3 destination = BuildCourse();
             PrototypeWalker player = SpawnPlayer();
-            gameObject.AddComponent<PrototypeRoute>().Initialize(player, destination);
+            gameObject.AddComponent<PrototypeRoute>().Initialize(player, Trailhead, destination);
 
             var cameraObject = new GameObject("Follow Camera");
             cameraObject.tag = "MainCamera";
@@ -40,6 +41,8 @@ namespace TrekkingOnline.Prototype
         {
             CreateBlock("Flat Ground", new Vector3(0f, -0.25f, -4f),
                 new Vector3(14f, 0.5f, 12f), Quaternion.identity, new Color(0.27f, 0.45f, 0.32f));
+            CreateBlock("White Trailhead Marker", Trailhead + Vector3.up * 0.015f,
+                new Vector3(2.4f, 0.02f, 2.4f), Quaternion.identity, TrailArrowColor, solid: false);
 
             Vector3 rampEnd = CreateRamp("Direct Trail (22°)", new Vector3(0f, 0f, 2f),
                 6f, 8f, 22f, DirectTrailColor);
@@ -119,7 +122,7 @@ namespace TrekkingOnline.Prototype
             // Keep the player collider out of the camera's obstruction query.
             playerObject.layer = LayerMask.NameToLayer("Ignore Raycast");
             Transform player = playerObject.transform;
-            player.position = new Vector3(0f, 0.1f, -6f);
+            player.position = Trailhead + Vector3.up * 0.1f;
 
             CharacterController controller = playerObject.AddComponent<CharacterController>();
             controller.center = Vector3.up;
