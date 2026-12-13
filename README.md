@@ -6,7 +6,7 @@ Trekking Online là dự án game indie thương mại mô phỏng trekking tron
 
 Dự án ưu tiên PC, với Mobile và Multiplayer là định hướng tương lai. Công nghệ đã chọn gồm Unity 6000.6.10f1, C# và Universal Render Pipeline (URP).
 
-Repository hiện ở giai đoạn khởi tạo tài liệu. `Game/` đang giữ chỗ cho Unity Project.
+Unity Project nằm trong `Game/`. Scene Movement Prototype kiểm chứng di chuyển, va chạm và trọng lực trên mặt bằng và đoạn dốc. [Cách chạy và kiểm tra](Docs/03-TechnicalDesign/INITIAL_PROTOTYPE.md)
 
 ## Cấu trúc repository
 
@@ -21,7 +21,7 @@ Repository hiện ở giai đoạn khởi tạo tài liệu. `Game/` đang giữ
 | [Docs/07-Commercial/](Docs/07-Commercial/) | Chiến lược thương mại |
 | [Docs/08-QA/](Docs/08-QA/) | Chiến lược kiểm thử |
 | [Docs/09-Decisions/](Docs/09-Decisions/) | Chỉ mục quyết định |
-| [Game/](Game/) | Vị trí dự kiến cho Unity Project |
+| [Game/](Game/) | Unity Project và scene Movement Prototype |
 | [ArtSource/](ArtSource/) | Tệp nguồn mỹ thuật |
 | [Tools/](Tools/) | Công cụ hỗ trợ phát triển |
 | [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md) | Hướng dẫn cộng tác với AI |
