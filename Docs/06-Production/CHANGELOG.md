@@ -9,6 +9,25 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-15 — ValleyTrail, điểm lấy nước trên bản đồ lớn
+
+- Bản đồ lớn (**M**) đánh dấu hai điểm lấy nước bằng giọt nước xanh nhạt, viền tối, không khung (16 px ở 1080p, 12 px ở 720p). Hình này khác dấu nghỉ vuông có lều, khác chấm mốc tròn và khác nét tuyến. Chân bản đồ thêm dòng “Lấy nước · F khi đến gần” ngay dưới dòng chỗ nghỉ. Hai nhãn đầy đủ không vừa một hàng ở 720p, nên dùng hai dòng thay vì rút gọn chữ; bảng cao thêm 20 px (15 px ở 720p). Không có cờ, khoảng cách hay mục tiêu mới.
+- **Trạm nghỉ** — Điểm neo là tâm vùng nạp 8,5 m (`resolvedTrailhead`). Điểm này trùng chấm mốc trạm và vị trí xuất phát, nên giọt nước đặt cách 30 px về phía tây (23 px ở 720p), có đường dẫn về điểm neo. Hướng đặt được chọn cố định, tránh mốc, cờ, dấu nghỉ và tuyến; không đổi theo vị trí người chơi.
+- **Suối** — Theo `IsAtWaterSource`, cả dải cách tim suối 6,5 m đều nạp được. Bản đồ chỉ đánh dấu một điểm tiếp cận, đặt đúng trên tim suối tại (44,40; −27,00). Điểm này được chọn là gần đường mòn nhất mà đường thẳng từ tuyến tới bờ trong dải nạp không có bậc dốc quá 35° (bộ điều khiển dừng ở 45°). Đường tiếp cận dài 24,76 m từ Lối thoải. Điểm gần tuyến nhất về hình học (z = 9,1) có bậc dốc 66,5° và nhân vật không xuống được, nên bị loại. Điểm neo được tính một lần khi nạp cảnh.
+- `PrototypeFieldMap.AddWaterPoint` là tùy chọn, chỉ vẽ trên bản đồ lớn. Hai bán kính nạp được đặt tên `TrailheadWaterRadius` và `CreekWaterReach`, giá trị giữ nguyên. Phím **F**, luật nạp, dấu nghỉ, bản đồ nhỏ, mốc, nhật ký, scene và phím tắt giữ nguyên.
+
+**Kiểm thử** — Chạy Unity 6000.6.10f1 Play Mode qua `ValleyTrail.unity` trên bản sao cô lập mới, không có Library hay Temp cũ. Nhật ký lưu trong sandbox. Lượt cuối đạt 229/229 kiểm tra.
+- Đổi ngược tọa độ cả hai dấu ra thế giới cho sai số 0,00 m. `IsAtWaterSource` đúng tại cả hai điểm neo.
+- Phím **F** thật: ở trạm nạp đầy 3/3; cách trạm 7,79 m vẫn nạp được, 8,97 m thì chỉ uống. Đi bộ bằng W từ Lối thoải tới suối: cách tim 7,13 m chỉ uống, 6,18 m nạp đầy 3/3. Ở ghế khu trại không nạp được.
+- Không dấu nào che mốc, cờ (kể cả khi cờ ở trạm sau 3/3), dấu nghỉ, người chơi hay tuyến. Ngoại lệ: ở suối với 720p, mũi tên người chơi cách điểm neo 17,5 px nên vẽ đè lên giọt nước.
+- Phím **1/2** không làm dấu đổi chỗ. Canvas bản đồ nhỏ giống nhau từng pixel dù có hay không có điểm nước, đo tại trạm và tại suối.
+- **M** cùng **C** không chồng nhau; **J** vẫn loại trừ với **M**. Đi đủ vòng 3/3 hoàn thành một lần.
+- Ảnh 1080p và 720p đã được xem lại. Lỗi duy nhất trên console là lỗi `SearchDatabase` của Editor đã có từ trước.
+
+**Giới hạn** — Chưa thử nạp ở các đoạn suối khác. Theo mã, cả dải ven suối nạp được, nhưng bản đồ chỉ đánh dấu một điểm. Ngưỡng 35° chỉ xét độ cao địa hình theo đường thẳng, không xét collider; đo độc lập bước 0,25 m cho 35,2°. Ở 720p giọt nước chỉ 12 px. Trong ảnh suối 1080p, cảnh 3D bị một cây che gần hết. Chưa thử góc nhìn 1P, tỷ lệ màn hình khác 16:9, bản build độc lập. Chưa đo FPS.
+
+_Huy đã duyệt ảnh Play Mode và đồng ý push ngày 2026-12-15._
+
 ### 2026-12-15 — ValleyTrail, đánh dấu ghế nghỉ khu trại trên bản đồ lớn
 
 - Bản đồ lớn (**M**) có dấu vuông nhỏ màu xanh lục lam đậm, viền kem, bên trong là hình lều giống ô **E**. Dấu đặt đúng tâm vùng nghỉ của ghế khu trại. Chân bản đồ có thêm dòng chú thích “Chỗ nghỉ · E khi đến gần”, nằm giữa hàng màu tuyến và dòng mốc. Đây không phải waypoint hay mốc: không cờ, không khoảng cách, không đổi mục tiêu.

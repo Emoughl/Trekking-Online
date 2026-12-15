@@ -40,6 +40,10 @@ namespace TrekkingOnline.Prototype
         private Vector3[] resolvedGentleTrail;
         private bool campRestEnabled;
 
+        // F refill zones (unchanged values): around the trailhead, and a band either side of the creek centre line.
+        private const float TrailheadWaterRadius = 8.5f;
+        private const float CreekWaterReach = 6.5f;
+
         public Terrain ValleyTerrain => valleyTerrain;
 
         public static float CreekCenterX(float z) => 48f + 5.5f * Mathf.Sin((z + 10f) * 0.042f);
@@ -217,11 +221,11 @@ namespace TrekkingOnline.Prototype
 
         private bool IsAtWaterSource(Vector3 worldPosition)
         {
-            if (HorizontalDistance(worldPosition, resolvedTrailhead) <= 8.5f)
+            if (HorizontalDistance(worldPosition, resolvedTrailhead) <= TrailheadWaterRadius)
             {
                 return true;
             }
-            return Mathf.Abs(worldPosition.x - CreekCenterX(worldPosition.z)) <= 6.5f;
+            return Mathf.Abs(worldPosition.x - CreekCenterX(worldPosition.z)) <= CreekWaterReach;
         }
 
         private Vector3 SnapToTerrain(Vector3 position)
@@ -334,6 +338,77 @@ namespace TrekkingOnline.Prototype
                 sampleDistance: 0.7f);
             fieldMap.SetTrails(directTrail, gentleTrail);
             fieldMap.SetJunction(junction);
+
+            // Full-map water anchors from the same refill zones as F: the trailhead centre, and one creek point whose
+            // refill band can be reached from a trail without slopes steeper than WaterAccessMaxSlope (the walker's
+            // controller stops at 45 deg). Marks the closest walkable access, not the whole creek.
+            fieldMap.AddWaterPoint(resolvedTrailhead);
+            if (TryFindCreekAccess(bounds, directTrail, gentleTrail, out Vector3 creekAccess))
+            {
+                fieldMap.AddWaterPoint(creekAccess);
+            }
+        }
+
+        private const float WaterAccessMaxSlope = 35f;
+        private const float CreekAccessBankOffset = 6f;
+
+        private bool TryFindCreekAccess(Rect bounds, Vector3[] directTrail, Vector3[] gentleTrail, out Vector3 access)
+        {
+            access = Vector3.zero;
+            float best = float.PositiveInfinity;
+            float maxRise = Mathf.Tan(WaterAccessMaxSlope * Mathf.Deg2Rad);
+            for (float z = bounds.yMin; z <= bounds.yMax; z += 0.5f)
+            {
+                float cx = CreekCenterX(z);
+                if (!bounds.Contains(new Vector2(cx, z))) continue;
+                foreach (Vector3[] trail in new[] { directTrail, gentleTrail })
+                {
+                    Vector3 probe = new(cx - CreekAccessBankOffset, 0f, z);
+                    Vector3 start = NearestPointXZ(probe, trail);
+                    float side = Mathf.Sign(start.x - cx);
+                    Vector3 bank = new(cx + side * CreekAccessBankOffset, 0f, z);
+                    float length = HorizontalDistance(start, bank);
+                    if (length >= best || !IsWalkableLine(start, bank, maxRise)) continue;
+                    best = length;
+                    access = new Vector3(cx, CreekWaterY(z), z);
+                }
+            }
+            return !float.IsInfinity(best);
+        }
+
+        private bool IsWalkableLine(Vector3 a, Vector3 b, float maxRise)
+        {
+            const float step = 0.5f;
+            int count = Mathf.Max(1, Mathf.CeilToInt(HorizontalDistance(a, b) / step));
+            float previous = SampleGroundHeight(a.x, a.z);
+            for (int i = 1; i <= count; i++)
+            {
+                Vector3 p = Vector3.Lerp(a, b, i / (float)count);
+                float h = SampleGroundHeight(p.x, p.z);
+                if (Mathf.Abs(h - previous) > maxRise * HorizontalDistance(a, b) / count) return false;
+                previous = h;
+            }
+            return true;
+        }
+
+        private static Vector3 NearestPointXZ(Vector3 p, Vector3[] polyline)
+        {
+            Vector3 best = polyline[0];
+            float bestDistance = float.PositiveInfinity;
+            for (int i = 1; i < polyline.Length; i++)
+            {
+                Vector2 a = new(polyline[i - 1].x, polyline[i - 1].z), b = new(polyline[i].x, polyline[i].z);
+                Vector2 ab = b - a;
+                float t = ab.sqrMagnitude > 1e-6f ? Mathf.Clamp01(Vector2.Dot(new Vector2(p.x, p.z) - a, ab) / ab.sqrMagnitude) : 0f;
+                Vector2 c = a + ab * t;
+                float d = (new Vector2(p.x, p.z) - c).magnitude;
+                if (d < bestDistance)
+                {
+                    bestDistance = d;
+                    best = new Vector3(c.x, 0f, c.y);
+                }
+            }
+            return best;
         }
 
         private bool IsInCreek(float x, float z)

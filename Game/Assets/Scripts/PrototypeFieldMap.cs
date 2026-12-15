@@ -22,6 +22,14 @@ namespace TrekkingOnline.Prototype
         // Deep teal square badge: distinct in hue and shape from the round checkpoint dots and both trail colours.
         private static readonly Color RestBadgeFill = new(0.07f, 0.27f, 0.29f, 0.96f);
         private const string RestLegendText = "Chỗ nghỉ · E khi đến gần";
+        // Light water-blue teardrop with a dark halo: no box (unlike the rest badge), not round (unlike checkpoints).
+        private static readonly Color WaterFill = new(0.52f, 0.86f, 1f, 1f);
+        private static readonly Color WaterHighlight = new(0.95f, 0.99f, 1f, 0.95f);
+        private const string WaterLegendText = "Lấy nước · F khi đến gần";
+        private static readonly Vector2[] CalloutDirections =
+        {
+            new(-1f, 0f), new(-0.71f, 0.71f), new(-0.71f, -0.71f), new(0f, 1f), new(1f, 0f), new(0.71f, 0.71f)
+        };
         private const int MaxTracePoints = 2048;
 
         private readonly Queue<Vector2> trace = new();
@@ -37,6 +45,10 @@ namespace TrekkingOnline.Prototype
         private Vector3[] gentleTrail;
         private Vector3? junctionPoint;
         private Vector3? restSpot;
+        private readonly List<Vector3> waterPoints = new();
+        private readonly List<Rect> waterMarkerRects = new();
+        private readonly List<Vector2> waterAnchorScreen = new();
+        private readonly List<bool> waterCallouts = new();
         private PrototypeWalker walker;
         private PrototypeOrbitCamera orbitCamera;
         private PrototypeRoute route;
@@ -74,6 +86,12 @@ namespace TrekkingOnline.Prototype
         public Rect FullMapRestMarkerRect { get; private set; }
         public Rect FullMapRestLegendRect { get; private set; }
         public bool LastFullMapTextClipped { get; private set; }
+        public IReadOnlyList<Vector3> WaterPoints => waterPoints;
+        // Screen-space marker rects, exact anchors and callout flags of the last full-map repaint (test/layout aid).
+        public IReadOnlyList<Rect> FullMapWaterMarkerRects => waterMarkerRects;
+        public IReadOnlyList<Vector2> FullMapWaterAnchorScreenPos => waterAnchorScreen;
+        public IReadOnlyList<bool> FullMapWaterCallouts => waterCallouts;
+        public Rect FullMapWaterLegendRect { get; private set; }
 
         public float SampleTerrainHeight(float x, float z)
         {
@@ -162,6 +180,12 @@ namespace TrekkingOnline.Prototype
             restSpot = worldPoint;
         }
 
+        // Optional usable water refill anchor (a point inside a real F refill zone), shown only on the full map.
+        public void AddWaterPoint(Vector3 worldPoint)
+        {
+            waterPoints.Add(worldPoint);
+        }
+
         public void SetTrails(Vector3[] direct, Vector3[] gentle)
         {
             directTrail = direct;
@@ -220,6 +244,10 @@ namespace TrekkingOnline.Prototype
             FullMapRestMarkerRect = Rect.zero;
             FullMapRestLegendRect = Rect.zero;
             FullMapCanvasRect = Rect.zero;
+            FullMapWaterLegendRect = Rect.zero;
+            waterMarkerRects.Clear();
+            waterAnchorScreen.Clear();
+            waterCallouts.Clear();
             if (!IsOpen)
             {
                 FullMapPanelRect = Rect.zero;
@@ -238,7 +266,8 @@ namespace TrekkingOnline.Prototype
             float aspect = mapBounds.height / Mathf.Max(1f, mapBounds.width);
             float pad = Mathf.Round(10f * scale);
             float headerH = Mathf.Round(28f * scale);
-            float footerH = Mathf.Round((restSpot.HasValue ? 64f : 44f) * scale);
+            int legendRows = (restSpot.HasValue ? 1 : 0) + (waterPoints.Count > 0 ? 1 : 0);
+            float footerH = Mathf.Round((44f + 20f * legendRows) * scale);
             float maxHeight = PrototypeHud.DockTop - gutter * 2f - headerH - footerH - pad * 2f;
             float compassLeft = (Screen.width - PrototypeHud.CompassWidth) * 0.5f;
             float maxWidth = Mathf.Min(
@@ -280,6 +309,11 @@ namespace TrekkingOnline.Prototype
                 Rect local = FullMapRestMarkerRect;
                 FullMapRestMarkerRect = new Rect(local.position + map.position, local.size);
             }
+            for (int i = 0; i < waterMarkerRects.Count; i++)
+            {
+                waterMarkerRects[i] = new Rect(waterMarkerRects[i].position + map.position, waterMarkerRects[i].size);
+                waterAnchorScreen[i] += map.position;
+            }
 
             float footer = map.yMax + Mathf.Round(6f * scale);
             DrawLegend(panel.x + pad, footer, BrownTrail, "Lối dốc");
@@ -295,6 +329,16 @@ namespace TrekkingOnline.Prototype
                 GUI.Label(legend, RestLegendText, fullFooterStyle);
                 FullMapRestLegendRect = new Rect(panel.x + pad, legend.y, legend.xMax - panel.x - pad, legend.height);
                 clipped = PrototypeHud.IsTextClipped(RestLegendText, fullFooterStyle, legend.width);
+                footer += row;
+            }
+            if (waterPoints.Count > 0)
+            {
+                float icon = Mathf.Round(14f * scale);
+                DrawWaterDrop(new Vector2(panel.x + pad + icon * 0.5f, footer + row + Mathf.Round(2f * scale) + icon * 0.62f), icon);
+                Rect legend = new(panel.x + pad + icon + Mathf.Round(5f * scale), footer + row, panelWidth - pad * 2f - icon - Mathf.Round(5f * scale), Mathf.Round(18f * scale));
+                GUI.Label(legend, WaterLegendText, fullFooterStyle);
+                FullMapWaterLegendRect = new Rect(panel.x + pad, legend.y, legend.xMax - panel.x - pad, legend.height);
+                clipped |= PrototypeHud.IsTextClipped(WaterLegendText, fullFooterStyle, legend.width);
                 footer += row;
             }
             string goal = route.HasJunctionCheckpoint
@@ -550,6 +594,12 @@ namespace TrekkingOnline.Prototype
                 FullMapRestMarkerRect = badge;
             }
 
+            // Water refill anchors. One sitting on a checkpoint dot gets a short leader callout instead of hiding it.
+            if (waterPoints.Count > 0)
+            {
+                DrawWaterMarkers(map);
+            }
+
             if (directTrail != null && directTrail.Length > 0)
             {
                 DrawDot(Project(ToGroundPoint(directTrail[0]), map, mapBounds), 8f, PrototypeHud.CompleteGreen);
@@ -707,6 +757,88 @@ namespace TrekkingOnline.Prototype
             PrototypeHud.DrawLine(tip, rightWing, 2.0f, PlayerArrowFill);
             PrototypeHud.DrawLine(leftWing, tail, 1.6f, PlayerArrowFill);
             PrototypeHud.DrawLine(rightWing, tail, 1.6f, PlayerArrowFill);
+        }
+
+        private void DrawWaterMarkers(Rect map)
+        {
+            float scale = PrototypeHud.Scale;
+            float size = Mathf.Max(12f, Mathf.Round(16f * scale));
+            float reach = Mathf.Round(30f * scale);
+            Rect restRect = FullMapRestMarkerRect;
+            foreach (Vector3 point in waterPoints)
+            {
+                Vector2 anchor = Project(ToGroundPoint(point), map, mapBounds);
+                bool callout = NearCheckpoint(anchor, map, size * 0.5f + 7f);
+                Vector2 center = anchor;
+                if (callout)
+                {
+                    center = anchor + CalloutDirections[0] * reach;
+                    foreach (Vector2 dir in CalloutDirections)
+                    {
+                        Vector2 c = anchor + dir * reach;
+                        if (CalloutIsClear(c, size, map, restRect))
+                        {
+                            center = c;
+                            break;
+                        }
+                    }
+                    Vector2 dirToMarker = (center - anchor).normalized;
+                    Vector2 a = anchor + dirToMarker * Mathf.Round(6f * scale);
+                    Vector2 b = center - dirToMarker * (size * 0.45f);
+                    PrototypeHud.DrawLine(a, b, 3.4f, MarkerHalo);
+                    PrototypeHud.DrawLine(a, b, 1.4f, PrototypeHud.Cream);
+                }
+                Rect marker = DrawWaterDrop(center, size);
+                waterMarkerRects.Add(marker);
+                waterAnchorScreen.Add(anchor);
+                waterCallouts.Add(callout);
+            }
+        }
+
+        private bool NearCheckpoint(Vector2 p, Rect map, float radius)
+        {
+            if (directTrail != null && directTrail.Length > 0)
+            {
+                if ((Project(ToGroundPoint(directTrail[0]), map, mapBounds) - p).magnitude < radius) return true;
+                if ((Project(ToGroundPoint(directTrail[^1]), map, mapBounds) - p).magnitude < radius) return true;
+            }
+            return junctionPoint.HasValue && (Project(ToGroundPoint(junctionPoint.Value), map, mapBounds) - p).magnitude < radius;
+        }
+
+        private bool CalloutIsClear(Vector2 c, float size, Rect map, Rect restRect)
+        {
+            float half = size * 0.5f + 3f;
+            if (c.x - half < 0f || c.y - half < 0f || c.x + half > map.width || c.y + half > map.height) return false;
+            if (NearCheckpoint(c, map, half + 6f)) return false;
+            if (restRect.width > 0f && restRect.Overlaps(new Rect(c.x - half, c.y - half, half * 2f, half * 2f))) return false;
+            return DistanceToTrail(c, directTrail, map) > half + 2f && DistanceToTrail(c, gentleTrail, map) > half + 2f;
+        }
+
+        private float DistanceToTrail(Vector2 p, Vector3[] trail, Rect map)
+        {
+            if (trail == null || trail.Length < 2) return float.MaxValue;
+            float best = float.MaxValue;
+            Vector2 a = Project(ToGroundPoint(trail[0]), map, mapBounds);
+            for (int i = 1; i < trail.Length; i++)
+            {
+                Vector2 b = Project(ToGroundPoint(trail[i]), map, mapBounds);
+                Vector2 ab = b - a;
+                float t = ab.sqrMagnitude > 1e-4f ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude) : 0f;
+                best = Mathf.Min(best, (p - (a + ab * t)).magnitude);
+                a = b;
+            }
+            return best;
+        }
+
+        // Teardrop whose round bulb is centred on the given point. Returns its bounding rect.
+        private static Rect DrawWaterDrop(Vector2 bulbCenter, float size)
+        {
+            Rect r = new(bulbCenter.x - size * 0.5f, bulbCenter.y - size * 0.64f, size, size);
+            Rect halo = new(r.x - 2f, r.y - 2.5f, r.width + 4f, r.height + 4f);
+            PrototypeHud.DrawIcon(HudIcon.Droplet, halo, MarkerHalo, MarkerHalo);
+            PrototypeHud.DrawIcon(HudIcon.Droplet, r, WaterFill, WaterFill);
+            PrototypeHud.DrawDisc(new Vector2(bulbCenter.x - size * 0.11f, bulbCenter.y - size * 0.06f), Mathf.Max(2f, size * 0.16f), WaterHighlight);
+            return r;
         }
 
         private static void DrawRestBadge(Rect r)
