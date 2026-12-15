@@ -9,6 +9,16 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-15 — Ghi chú kiểm thử & bàn giao (ValleyTrail Trailhead Shelter Deck Floor foot contact)
+
+- **Phạm vi**: Chỉ sửa visual foot placement trong `Game/Assets/Scripts/PrototypeHikerVisual.cs`; giữ nguyên movement, collider, scene gốc `ValleyTrail.unity`, HUD và assets.
+- **Lỗi đo được ở baseline (`08bad1a`, Unity `6000.6.10f1`, Play Mode trên bản copy tạm)**: Trên sàn gỗ `Deck Floor` của `Trailhead Shelter` (`+22.00 cm` so với mặt đất), `FootTarget` chỉ đọc `Terrain.SampleHeight` nên đế giày chìm `-20.70` đến `-22.00 cm` khi đi qua sàn (`meanAbs` `16.63–18.58 cm`), chìm `-17.98 cm` khi đứng yên trên sàn, và chân sau hở `+4.50 cm` ở mép bước lên từ đường đất.
+- **Sửa tối thiểu**: Bổ sung `SampleWalkableSurface` dùng `Physics.RaycastNonAlloc` tìm bề mặt đi bộ cao nhất (`hit.normal.y >= 0.7071`, bỏ qua trigger, hierarchy của player và vật cản đứng/trần cao hơn `+0.48 m`), fallback về `Terrain.SampleHeight` (cả khi hit cao nhất là `TerrainCollider`), và mở giới hạn `RequiredDrop` từ `0.14 m` lên `0.22 m` cho mép bậc sàn.
+- **Kết quả kiểm thử lại**: Tuyến chính `ShelterDeck_FrontOn_RightOff` (đất → bước lên sàn gỗ → đi ngang sàn → bước xuống đất) đạt `0.00 cm` sink / `0.00 cm` hover (`meanAbs 0.00 cm` trên cả `DECK` và `DIRT`); `ShelterDeck_IdleOnWood` đạt `0.00 cm`; tuyến `ShelterDeck_RightOn_NearPost_LeftOff` qua sát cột `Post Front Right` đạt `0.00 cm` toàn bộ trên sàn và không bám nhầm cột/tường (chỉ còn 1 khung hình mũi giày chạm mép bậc đứng `22 cm` khi gót/cổ chân vẫn đứng trên đất sát bậc). Hồi quy dốc đất giữ nguyên (`uphill` `-0.15 cm` / `meanAbs 0.02 cm`, `downhill` `-0.23 cm` / `meanAbs 0.04 cm`).
+- **Bàn giao**: Huy đã xem ảnh Play Mode và duyệt bản sửa này. Nếu nối tiếp bằng Codex, kiểm tra HEAD và trạng thái Git trước khi sửa tiếp. Lưu ý khi đứng sát mép bậc thẳng đứng `22 cm` (gót trên đất, mũi giày vươn qua mặt phẳng bậc), single-point ankle sampling vẫn để mũi giày giao cắt nhẹ vào mặt đứng bậc; không ảnh hưởng khi cổ chân đã bước lên sàn.
+
+_Đã được Product Owner duyệt._
+
 ### 2026-12-15 — Ghi chú kiểm thử & bàn giao cho Codex (ValleyTrail third-person foot contact)
 
 - **Phạm vi**: Chỉ sửa visual gait trong `Game/Assets/Scripts/PrototypeHikerVisual.cs`; không đổi map, scene gốc `ValleyTrail.unity`, collider, HUD hay gameplay.

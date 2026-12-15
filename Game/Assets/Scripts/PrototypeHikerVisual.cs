@@ -5,6 +5,9 @@ namespace TrekkingOnline.Prototype
     public sealed class PrototypeHikerVisual : MonoBehaviour
     {
         private const float StrideLength = 1.6f;
+        private const float MaxWalkableNormalY = 0.7071f;
+        private const float FootRayUp = 0.48f;
+        private const float FootRayDown = 0.65f;
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         private static readonly Color Jacket = new(0.94f, 0.39f, 0.13f);
         private static readonly Color Trousers = new(0.13f, 0.24f, 0.29f);
@@ -56,6 +59,7 @@ namespace TrekkingOnline.Prototype
         private Quaternion restRightLowerLegRot;
 
         private Material material;
+        private readonly RaycastHit[] footHits = new RaycastHit[12];
         private float stridePhase;
         private float idleTime;
         private float walkBlend;
@@ -257,10 +261,10 @@ namespace TrekkingOnline.Prototype
             {
                 var left = FootTarget(leftStep, -1f);
                 var right = FootTarget(rightStep, 1f);
-                // Lower both hips together if the downhill boot would exceed the leg's reach.
+                // Lower both hips together if the lower boot would exceed the leg's reach.
                 float extra = Mathf.Max(RequiredDrop(rigLeftUpperLeg, rigLeftLowerLeg, leftFoot, left.position),
                     RequiredDrop(rigRightUpperLeg, rigRightLowerLeg, rightFoot, right.position));
-                rigHips.position -= Vector3.up * Mathf.Clamp(extra, 0f, .14f);
+                rigHips.position -= Vector3.up * Mathf.Clamp(extra, 0f, .22f);
                 PlaceLeg(rigLeftUpperLeg, rigLeftLowerLeg, leftFoot, left,
                     restLeftUpperLegRot, restLeftLowerLegRot, leftAnkleRest);
                 PlaceLeg(rigRightUpperLeg, rigRightLowerLeg, rightFoot, right,
@@ -303,18 +307,54 @@ namespace TrekkingOnline.Prototype
             float forward = step.forward - restBlend * .08f + .28f * grade * walkBlend;
             Vector3 point = transform.position + transform.forward * forward
                 + transform.right * (side * Mathf.Lerp(.15f, .095f, walkBlend));
-            Vector3 ahead = transform.forward * .20f;
-            Vector3 across = transform.right * .10f;
-            float height = ground.SampleHeight(point);
-            float along = (ground.SampleHeight(point + ahead) - height) / .20f;
-            float cross = (ground.SampleHeight(point + across) - ground.SampleHeight(point - across)) / .20f;
-            Vector3 normal = (Vector3.up - transform.forward * along - transform.right * cross).normalized;
-            point.y = ground.transform.position.y + height
+            SampleWalkableSurface(point, out float surfaceY, out Vector3 normal);
+            point.y = surfaceY
                 + ankleHeight / Mathf.Max(.7f, normal.y)
                 + step.lift;
             Quaternion rotation = Quaternion.FromToRotation(Vector3.up, normal) * transform.rotation
                 * Quaternion.Euler(step.toe, 0f, 0f);
             return new Pose(point, rotation);
+        }
+
+        private void SampleWalkableSurface(Vector3 point, out float surfaceY, out Vector3 normal)
+        {
+            Transform root = transform.root;
+            int mask = Physics.DefaultRaycastLayers & ~(1 << root.gameObject.layer);
+            Vector3 origin = new(point.x, transform.position.y + FootRayUp, point.z);
+            int hitCount = Physics.RaycastNonAlloc(origin, Vector3.down, footHits,
+                FootRayUp + FootRayDown, mask, QueryTriggerInteraction.Ignore);
+
+            bool found = false;
+            float bestY = float.NegativeInfinity;
+            RaycastHit bestHit = default;
+            for (int i = 0; i < hitCount; i++)
+            {
+                RaycastHit hit = footHits[i];
+                if (hit.collider == null || hit.distance <= 0.0001f) continue;
+                if (hit.collider.transform.IsChildOf(root)) continue;
+                if (hit.normal.y < MaxWalkableNormalY) continue;
+                if (hit.point.y > bestY)
+                {
+                    bestY = hit.point.y;
+                    bestHit = hit;
+                    found = true;
+                }
+            }
+
+            if (found && bestHit.collider is not TerrainCollider)
+            {
+                surfaceY = bestHit.point.y;
+                normal = bestHit.normal.normalized;
+                return;
+            }
+
+            Vector3 ahead = transform.forward * .20f;
+            Vector3 across = transform.right * .10f;
+            float height = ground.SampleHeight(point);
+            float along = (ground.SampleHeight(point + ahead) - height) / .20f;
+            float cross = (ground.SampleHeight(point + across) - ground.SampleHeight(point - across)) / .20f;
+            normal = (Vector3.up - transform.forward * along - transform.right * cross).normalized;
+            surfaceY = ground.transform.position.y + height;
         }
 
         private static float RequiredDrop(Transform thigh, Transform shin, Transform foot, Vector3 target)
