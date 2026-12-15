@@ -9,6 +9,17 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-15 — ValleyTrail, nghỉ tại ghế khu trại
+
+- Khoảng đất trước ghế gỗ trở thành điểm nghỉ. Vùng nghỉ là hình tròn bán kính 1,3 m, tính từ hằng số bố cục trại `Site`, `DoorYaw` và vị trí ghế, không gồm phần lều. Vùng cách tim lối thoải 6,17 m, cách lối dốc 14,62 m, cách tim suối 36,74 m. `ValleyTrailCourse.IsAtRestSpot` thêm vùng này. Phím **E** và mức hồi sức giữ nguyên như ở trạm nghỉ và đài ngắm cảnh. Hệ số nước, vùng lấy nước, mốc, tuyến và collider giữ nguyên.
+- Gợi ý dùng lại ô cảnh báo sẵn có phía trên thanh sinh tồn, không thêm khối HUD mới. Khi cách vùng nghỉ không quá 10 m và có tầm nhìn thẳng tới ghế, ô hiển thị “Ghế nghỉ ở khu trại gần đây (E tại ghế)”. Khi đứng trong vùng nghỉ, ô hiển thị “Ghế khu trại: nhấn E để nghỉ”. Nhấn **E** để xác nhận “Đang nghỉ tại ghế khu trại, hồi sức nhanh”. Ở trạm nghỉ, đài ngắm cảnh và ven đường, nội dung thông báo giữ nguyên. Gợi ý ẩn khi đang nghỉ. `PrototypeSurvival.SetPlaceHints` là tùy chọn, các cảnh khác không bị ảnh hưởng.
+
+**Kiểm thử** — Chạy Unity 6000.6.10f1 Play Mode với `ValleyTrail.unity` ở Game View 1920×1080, trên bản sao cô lập sạch. Lượt cuối đạt 61/61 kiểm tra, không có lỗi console mới. Đi bằng phím ngang trại trên hai đoạn `Gentle_05`–`07`. Gợi ý hiện ở khoảng cách 7,39–9,97 m, không lần nào bật vùng nghỉ trên đường mòn. **E** vào và ra khỏi trạng thái nghỉ đúng. Đang nghỉ mà nhấn **W** thì dừng nghỉ và đi tiếp như trước. Nhấn **F** ở trại chỉ uống, không nạp nước. Với cùng chỉ số đầu (thể lực 5, mệt mỏi 60, nước 80) và 2 giây mô phỏng, trại đạt +53,30 thể lực và −22,55 mệt mỏi. Ven đường, cách trại 18,46 m, đạt +38,95 và −11,28. Mức hao nước khi nghỉ bằng nhau. Đài ngắm cảnh và trạm nghỉ hồi sức bằng trại. Vòng 3/3 mốc hoàn thành một lần, collider giữ 17.
+
+**Giới hạn** — Chưa có động tác ngồi, nhân vật đứng tại chỗ khi nghỉ. Gợi ý thay chỗ cảnh báo “Sắp kiệt sức” và “Ngoài đường mòn” khi ở gần trại. Kiểm tra tầm nhìn chỉ xét collider; trại và cây không có collider nên không che gợi ý. Chỉ số đầu được đặt bằng mã chỉ dùng trong test. Chưa đo FPS, chưa thử bản build độc lập. Lỗi `SearchDatabase` của Editor đã có từ trước và vẫn xuất hiện.
+
+_Đã được Product Owner duyệt ngày 2026-12-15._
+
 ### 2026-12-15 — ValleyTrail, khoảng trống cắm trại bên lối thoải
 
 - `ValleyCampsite` dựng một điểm dừng nhỏ trên vai đất bằng phía nam đoạn `Gentle_06`–`Gentle_07`, tâm lều tại `(13.0, 28.1)`. Vị trí chọn theo heightmap và waypoint thật: chênh cao dưới lều khoảng 0,33 m, cách thân thông gần nhất 4,2 m, cách tim suối hơn 37 m. Các bộ phận gồm lều chữ A màu ô liu (cao 1,31 m tính cả đầu cột), cột nhôm chữ V hai đầu, dây néo và cọc, cửa nửa mở có cuộn vạt. Bên cạnh có ghế gỗ bổ đôi trên hai gốc, túi đồ, cuộn đệm màu đất son và vài hòn đá. Tổng cộng 3 mesh với 672 tam giác. Mesh tạo một lần khi nạp cảnh và giữ `UploadMeshData(true)`.

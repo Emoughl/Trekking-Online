@@ -18,6 +18,8 @@ namespace TrekkingOnline.Prototype
         private PrototypeOrbitCamera orbitCamera;
         private Func<Vector3, bool> restSpotCheck;
         private Func<Vector3, bool> waterRefillCheck;
+        private Func<Vector3, string> placeHint;
+        private Func<Vector3, string> restPlaceName;
 
         private string statusNotice;
         private float noticeTimer;
@@ -68,11 +70,20 @@ namespace TrekkingOnline.Prototype
             ResetCondition();
         }
 
+        // Optional place-specific text: a short contextual hint and the name used in the rest confirmation.
+        public void SetPlaceHints(Func<Vector3, string> hint, Func<Vector3, string> restPlace)
+        {
+            placeHint = hint;
+            restPlaceName = restPlace;
+        }
+
         public void ToggleRest()
         {
             IsResting = !IsResting;
+            string place = IsResting && IsAtRestSpot && restPlaceName != null ? restPlaceName(walker.transform.position) : null;
             ShowNotice(IsResting
-                ? (IsAtRestSpot ? "Đang nghỉ, hồi sức nhanh" : "Đang nghỉ ven đường")
+                ? (!string.IsNullOrEmpty(place) ? $"Đang nghỉ tại {place}, hồi sức nhanh"
+                    : IsAtRestSpot ? "Đang nghỉ, hồi sức nhanh" : "Đang nghỉ ven đường")
                 : "Tiếp tục hành trình");
         }
 
@@ -566,6 +577,11 @@ namespace TrekkingOnline.Prototype
             if (!string.IsNullOrEmpty(statusNotice))
             {
                 return statusNotice;
+            }
+            string hint = placeHint != null ? placeHint(walker.transform.position) : null;
+            if (!string.IsNullOrEmpty(hint))
+            {
+                return hint;
             }
             if (IsExhausted)
             {

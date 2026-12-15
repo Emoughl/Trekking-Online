@@ -17,6 +17,14 @@ namespace TrekkingOnline.Prototype
         private const float ClearingInner = 2.7f;
         private const float ClearingOuter = 3.6f;
         private static readonly Vector2 ClearingCenter = Site + 0.7f * Forward2(DoorYaw);
+        private static readonly Vector2 BenchCenter = Site + Rotate(new Vector2(1.05f, 1.95f), DoorYaw);
+        // Rest footprint: the ground in front of the bench seat (the sitter faces the tent's right, down the valley).
+        public static readonly Vector2 RestCenter = BenchCenter + Rotate(new Vector2(.45f, 0f), DoorYaw);
+        public const float RestRadius = 1.3f;
+        // Approach hint only within this radius of the rest centre, and only with a clear line of sight.
+        public const float HintRadius = 10f;
+        private const float TentHalfWidth = .86f;
+        private const float TentHalfLength = 1.12f;
 
         private static readonly Color Fabric = new(.30f, .335f, .17f, 0f);
         private static readonly Color FabricShade = new(.255f, .285f, .145f, 0f);
@@ -55,6 +63,24 @@ namespace TrekkingOnline.Prototype
             if (d <= ClearingInner) return true;
             float keep = Mathf.InverseLerp(ClearingInner, ClearingOuter, d);
             return Mathf.PerlinNoise(x * 1.9f + 31f, z * 1.9f + 7f) > keep;
+        }
+
+        public static bool IsInRestArea(Vector3 p)
+        {
+            Vector2 q = new(p.x, p.z);
+            if (Vector2.Distance(q, RestCenter) > RestRadius) return false;
+            // Never inside the tent footprint (with a small margin).
+            Vector2 f = Forward2(DoorYaw);
+            Vector2 local = q - Site;
+            float u = Vector2.Dot(local, new Vector2(f.y, -f.x));
+            float v = Vector2.Dot(local, f);
+            return Mathf.Abs(u) > TentHalfWidth + .2f || Mathf.Abs(v) > TentHalfLength + .2f;
+        }
+
+        public static Vector3 BenchSeatPoint(Terrain terrain)
+        {
+            float y = terrain.SampleHeight(new Vector3(BenchCenter.x, 0f, BenchCenter.y)) + terrain.transform.position.y;
+            return new Vector3(BenchCenter.x, y + .44f, BenchCenter.y);
         }
 
         // Re-checks the surveyed site against the resolved route and creek data each load.
@@ -185,8 +211,8 @@ namespace TrekkingOnline.Prototype
 
         private void Tent()
         {
-            const float halfLength = 1.12f;
-            const float halfWidth = .86f;
+            const float halfLength = TentHalfLength;
+            const float halfWidth = TentHalfWidth;
             const float ridge = 1.16f;
             const int segments = 4;
             Vector2 c = Site;
@@ -300,7 +326,7 @@ namespace TrekkingOnline.Prototype
         // A split-log bench on two stumps, seat at knee height, facing down the valley.
         private void Bench()
         {
-            Vector2 c = Site + Rotate(new Vector2(1.05f, 1.95f), DoorYaw);
+            Vector2 c = BenchCenter;
             const float yaw = DoorYaw;
             const float halfLength = .8f;
             const float seat = .44f;

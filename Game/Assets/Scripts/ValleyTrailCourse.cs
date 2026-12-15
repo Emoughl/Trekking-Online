@@ -38,6 +38,8 @@ namespace TrekkingOnline.Prototype
         private Vector3 resolvedLookout;
         private Vector3[] resolvedDirectTrail;
         private Vector3[] resolvedGentleTrail;
+        private bool campRestEnabled;
+        private PrototypeSurvival survivalState;
 
         public Terrain ValleyTerrain => valleyTerrain;
 
@@ -91,6 +93,7 @@ namespace TrekkingOnline.Prototype
 
             PrototypeSurvival survival = gameObject.AddComponent<PrototypeSurvival>();
             survival.Initialize(player, orbitCamera, IsAtRestSpot, IsAtWaterSource);
+            survivalState = survival;
             player.SetSurvival(survival);
 
             PrototypeControls controls = gameObject.AddComponent<PrototypeControls>();
@@ -135,7 +138,11 @@ namespace TrekkingOnline.Prototype
             bool camp = valleyTerrain != null && campMaterial != null && scenery != null
                 && ValleyCampsite.SiteIsClear(resolvedGentleTrail, resolvedDirectTrail);
             if (camp)
+            {
                 new ValleyCampsite(valleyTerrain).Build(scenery, campMaterial, sceneryMeshes);
+                campRestEnabled = true;
+                survival.SetPlaceHints(CampHint, p => campRestEnabled && ValleyCampsite.IsInRestArea(p) ? "ghế khu trại" : null);
+            }
             if (valleyTerrain != null && meadowMaterial != null)
             {
                 ValleyMeadow.Populate(valleyTerrain, meadowMaterial, sceneryMeshes, camp ? ValleyCampsite.IsCleared : null);
@@ -186,7 +193,22 @@ namespace TrekkingOnline.Prototype
         private bool IsAtRestSpot(Vector3 worldPosition)
         {
             return HorizontalDistance(worldPosition, resolvedTrailhead) <= 8.5f
-                || HorizontalDistance(worldPosition, resolvedLookout) <= 8.0f;
+                || HorizontalDistance(worldPosition, resolvedLookout) <= 8.0f
+                || (campRestEnabled && ValleyCampsite.IsInRestArea(worldPosition));
+        }
+
+        // Short contextual line in the existing alert slot: only near the campsite, with a clear line of sight to the bench.
+        private string CampHint(Vector3 worldPosition)
+        {
+            if (!campRestEnabled || survivalState == null || survivalState.IsResting) return null;
+            Vector2 rest = ValleyCampsite.RestCenter;
+            float d = Vector2.Distance(new Vector2(worldPosition.x, worldPosition.z), rest);
+            if (d > ValleyCampsite.HintRadius) return null;
+            if (ValleyCampsite.IsInRestArea(worldPosition)) return "Ghế khu trại: nhấn E để nghỉ";
+            Vector3 eye = worldPosition + Vector3.up * 1.6f;
+            Vector3 seat = ValleyCampsite.BenchSeatPoint(valleyTerrain) + Vector3.up * .3f;
+            if (Physics.Linecast(eye, seat, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return null;
+            return "Ghế nghỉ ở khu trại gần đây (E tại ghế)";
         }
 
         private bool IsAtWaterSource(Vector3 worldPosition)
