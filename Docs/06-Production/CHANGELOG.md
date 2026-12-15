@@ -9,6 +9,17 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-15 — Ghi chú kiểm thử & bàn giao cho Codex (ValleyTrail toggleable PC GPS Watch)
+
+- **Phạm vi triển khai**: Bổ sung đồng hồ GPS dạng HUD bật/tắt gọn nhẹ cho PC `ValleyTrail` (chưa làm prop 3D trên cổ tay), vỏ xanh thông đậm có tai dây/nút bên hông, chữ kem và điểm nhấn hổ phách; mặc định ẩn, chỉ hiện gợi ý gọn `G Đồng hồ GPS` góc trên-phải. Giữ nguyên hoàn toàn minimap đã duyệt (`PrototypeFieldMap.cs`), các module HUD khác, input, movement, art, scene và logic mốc.
+- **Thay đổi mã nguồn**:
+  - `Game/Assets/Scripts/PrototypeGpsWatch.cs` (+ `.meta`): Phím `G` (đã xác nhận chưa gán và có kiểm tra chống trùng phím) bật/tắt theo cạnh nhấn `wasPressedThisFrame` (giữ phím không lặp). Hiển thị hướng quay thực & phương vị (`walker.FacingForward`, đúng cả TPS không theo camera yaw lẫn FPS), chênh cao tương đối so với trạm nghỉ (`Chênh cao (so với trạm)`, không dùng mực nước biển), tên mốc kế tiếp và khoảng cách đường thẳng ngang (`Chim bay (ngang)`) đọc read-only từ `PrototypeFieldMap`/`PrototypeRoute`; khi hoàn thành hiển thị `Đã hoàn thành` / `Đã về trạm nghỉ` không còn khoảng cách cũ; `R` (`walker.Respawned`) đặt đồng hồ về tắt. Tách biệt trạng thái bật (`IsToggledOn`) và tạm ẩn (`IsSuppressed` khi mở bản đồ lớn `M` hoặc bảng tình trạng `C`), tự khôi phục đúng trạng thái bật khi đóng hai bảng đó. Chỉ dùng dữ liệu trong game (không dùng GPS thiết bị, không bịa pin/nhịp tim).
+  - `Game/Assets/Scripts/ValleyTrailCourse.cs`: Khởi tạo và gắn `PrototypeGpsWatch` với `resolvedTrailhead.y` (+3 dòng).
+- **Kiểm thử Unity `6000.6.10f1` Play Mode (bản sao dự án cô lập)**: Đạt `80/80` assertions (`0` lỗi): mặc định tắt + gợi ý `G`; nhấn/giữ `G` 10 khung không lặp; không ảnh hưởng `WASD`/`M`/`C`/`V`/`R`; tạm ẩn khi mở `M`/`C` và tự hiện lại khi đóng; hướng TPS (`0° B`, xoay camera `+130°` giữ nguyên `0° B`, đi Đông `90° Đ`) và FPS (`180° N`, `270° T`); chênh cao (`0.00 m` → `+1.77 m` → `+13.99 m` → `+0.01 m`) & cự ly ngang (`16.0 m` → `43.3 m` → `65.5 m` → xóa khi hoàn thành); `R` tắt đồng hồ; layout sạch không chồng lấn & `textClipped = False` ở cả `1280x720` (`228x208`, `136x26`) và `1920x1080` (`228x208`, `136x26`). Đã chụp cặp ảnh `1920x1080` ON/OFF tại cùng vị trí sau warm-up shader (`0.000%` cyan placeholder) cùng `gps_watch_test_report.txt`.
+- **Phạm vi còn lại & bàn giao cho Codex**: Các phần ngoài phạm vi: prop đồng hồ 3D, pin/nhịp tim, inventory, thiết kế lại HUD khác, package mới, build phát hành; `MovementPrototype.unity` không gắn đồng hồ GPS (đúng phạm vi `ValleyTrail`). Lưu ý đã kiểm tra bấm `G` khi đang mở gameplay thường, chưa chạy kịch bản riêng nhấn `G` trong lúc đang bị tạm ẩn bởi `M`/`C` (theo code vẫn đảo `IsToggledOn` và giữ `IsVisible = false` cho đến khi đóng `M`/`C`).
+
+_Product Owner đã duyệt đồng hồ GPS và yêu cầu push ngày 2026-12-15._
+
 ### 2026-12-15 — Ghi chú kiểm thử & bàn giao cho Codex (GDD v1 Mục 08 & 12 — In-game PC Minimap)
 
 - **Tiêu chí GDD v1 triển khai**: Triển khai duy nhất PC minimap trong game đặt góc dưới-trái ngay phía trên dãy phím tắt (`ButtonTop`), theo bảng màu xanh thông đậm (`MinimapBg`), chữ/UI kem (`CreamText`) và điểm mục tiêu màu hổ phách (`PrototypeHud.Accent`), nhãn tiếng Việt gọn rõ (`Bản đồ`, `[M]`, `Bắc ↑`, mục tiêu mốc kế tiếp `Ngã rẽ` → `Đài ngắm cảnh` → `Về trạm nghỉ` → `Hoàn thành`). Tái sử dụng trực tiếp `mapBounds`, texture địa hình cache `reliefMap`, 2 tuyến `Direct`/`Gentle`, POI và trạng thái mốc read-only của `PrototypeRoute`; không thêm camera phụ, không tạo texture theo khung hình.

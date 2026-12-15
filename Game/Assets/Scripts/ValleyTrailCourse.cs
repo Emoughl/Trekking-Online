@@ -96,6 +96,9 @@ namespace TrekkingOnline.Prototype
             controls.EnableExtendedControls(orbitCamera, survival);
             player.SetControls(controls);
 
+            PrototypeGpsWatch gpsWatch = gameObject.AddComponent<PrototypeGpsWatch>();
+            gpsWatch.Initialize(player, route, fieldMap, survival, resolvedTrailhead.y);
+
             // Overlay both faces of the existing model without changing the source GLB.
             Transform signs = transform.Find("Signposts");
             if (trailLabel != null && signs != null)
