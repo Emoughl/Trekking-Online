@@ -9,6 +9,31 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-15 — ValleyTrail, ẩn cỏ ở xa camera
+
+Đã qua kiểm thử theo phạm vi Huy cho phép. Không build lại `.app`; bản playtest đã giao không thay đổi.
+
+- Cỏ đồng cỏ (233 ô 16 m, 727.264 tam giác) không còn vẽ hết mọi lúc. `ValleyGrassCulling` bật/tắt từng ô theo khoảng cách từ camera đang vẽ tới mép gần nhất của ô:
+  - Hiện khi khoảng cách dưới **85 m**, chỉ ẩn khi vượt **95 m**. Khoảng 10 m ở giữa giữ nguyên trạng thái để ô không nhấp nháy ở ranh giới.
+  - Tính ngay trước mỗi lần camera game vẽ, từ vị trí thật của camera. Vì vậy chuyển Góc 1/Góc 3 (V), R về trạm hay dịch chuyển đều không có khung hình nào thiếu cỏ gần.
+- Không đổi lưới cỏ, mật độ, vị trí, shader hay vật liệu. Không làm lại scene. Lối đi, checkpoint, nước, nghỉ, nhật ký, cài đặt HUD, bản đồ N/M và chỉ số sinh tồn giữ nguyên. Cỏ cói ven suối không thuộc phạm vi này.
+
+**Kiểm thử** — Unity 6000.6.10f1 `-batchmode`, Play Mode `ValleyTrail.unity` trên bản sao cô lập (tên công ty/sản phẩm riêng, HOME riêng, nhật ký và cài đặt trỏ vào sandbox). So A (tắt culling, giống HEAD) với B (bật) từ cùng camera, trong cùng khung hình, ở 6 góc nhìn.
+- Bản sao HEAD cho cùng 233 ô, cùng dấu vân tay lưới và thời gian vẽ tương đương A.
+- Tam giác cỏ trong tầm nhìn giảm 56–82% ở trạm (3P và 1P), ngã rẽ, giữa lối Thoải và đài ngắm. Riêng giữa lối Thẳng chỉ giảm 19% vì ít cỏ xa trong khung.
+- Thời gian `Camera.Render` + đọc 1 px (ảnh offscreen, không HUD, **không phải FPS**), 120 cặp A/B xen kẽ:
+  - Bốn góc có nhiều cỏ xa: nhanh hơn 1,8–2,5 ms (~5%) ở cả 720p và 1080p, khoảng tứ phân vị không cắt 0.
+  - Giữa lối Thẳng: không đổi.
+  - Giữa lối Thoải: nhanh hơn 0,6–1,0 ms, nhưng khoảng tứ phân vị chạm 0.
+  - Đo trên Intel UHD 630.
+- Ảnh khác nhau chỉ ở dải thung lũng xa: 0,6% điểm ảnh ở trạm, 0% ở 40% dưới khung. A so với chính nó: 0%.
+- 29/29 kiểm tra đạt, 0 lỗi console, qua 7.259 lần vẽ được theo dõi trong lúc đi thật:
+  - Đi khứ hồi lối Thẳng 3/3, bấm V sang góc 1 giữa đường rồi về góc 3.
+  - Dịch chuyển lên đài ngắm, R về trạm, N/M bật tắt, đi lên lối Thoải 2/3.
+  - Không lần nào ô trong 85 m bị ẩn. Ô ẩn gần nhất ở 95,0 m, ô hiện gần nhất ở 83,6 m (camera vừa đi thêm một bước).
+
+**Giới hạn** — Lợi ích đo được nhỏ: trên máy này cỏ xa không phải phần tốn nhất của khung hình. Mới đo thời gian vẽ offscreen trong Editor batch, chưa đo FPS gameplay trên bản chạy độc lập. Ô cỏ hiện/ẩn ở khoảng 85–95 m, trong sương. Các ngọn cỏ ở đó chỉ cao vài điểm ảnh, nhưng người chơi tinh mắt có thể thấy một dải cỏ xa “mọc” khi đi tới. Đồng cỏ xa nhìn hơi mịn hơn vì mất lốm đốm vàng. HUD IMGUI không vẽ trong batch mode nên chưa có ảnh Game View có HUD, và chưa xem cảm giác hiện/ẩn trong Editor có cửa sổ.
+
 ### 2026-12-15 — ValleyTrail, ẩn/hiện bản đồ nhỏ bằng phím N trên PC
 
 Huy đồng ý push ngày 2026-12-15; phần nhìn chưa được xác minh trên bản đồ mới.

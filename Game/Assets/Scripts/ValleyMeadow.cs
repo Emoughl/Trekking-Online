@@ -10,7 +10,7 @@ namespace TrekkingOnline.Prototype
     {
         public static void Populate(Terrain terrain, Material material, List<Mesh> meshes,
             System.Func<float, float, bool> cleared = null, System.Func<Rect, bool> includePatch = null,
-            float maxHeight = 26f)
+            float maxHeight = 26f, List<Renderer> tiles = null)
         {
             TerrainData data = terrain.terrainData;
             int width = data.alphamapWidth, height = data.alphamapHeight;
@@ -81,6 +81,7 @@ namespace TrekkingOnline.Prototype
                 var renderer = tile.AddComponent<MeshRenderer>();
                 renderer.sharedMaterial = material;
                 renderer.shadowCastingMode = ShadowCastingMode.Off;
+                tiles?.Add(renderer);
             }
         }
     }

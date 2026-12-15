@@ -165,8 +165,11 @@ namespace TrekkingOnline.Prototype
             if (valleyTerrain != null && meadowMaterial != null)
             {
                 // Grass only where it is seen up close: within reach of the trails and clearings, below the grass line.
+                // Far tiles are hidden by distance from the rendering camera; near grass keeps its full density.
+                var grassTiles = new List<Renderer>();
                 ValleyMeadow.Populate(valleyTerrain, meadowMaterial, sceneryMeshes, camp ? ValleyCampsite.IsCleared : null,
-                    NearTrailPatch, ValleyTrailLayout.GrassMaxY);
+                    NearTrailPatch, ValleyTrailLayout.GrassMaxY, grassTiles);
+                ValleyGrassCulling.Attach(gameObject, grassTiles);
                 Transform creek = transform.Find("Valley Scenery/Mountain Creek");
                 if (creek != null && creekBankMaterial != null)
                     new ValleyCreekBanks(valleyTerrain).Populate(creek, creekBankMaterial, meadowMaterial, sceneryMeshes);
