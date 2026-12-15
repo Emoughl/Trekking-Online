@@ -180,8 +180,11 @@ namespace TrekkingOnline.Prototype
                 clicked = false;
             }
 
-            if (extendedControls && guideHeader.width > 0f && ((keyboard != null && guideKey != null && guideKey.wasPressedThisFrame)
-                || (clicked && guideHeader.Contains(pointer))))
+            // H folds the guide whenever the guide is meant to be shown (same rule as GuideGeometry), even before its first
+            // repaint; a click needs the header actually drawn and still unclaimed by the HUD panel or minimap above.
+            bool guideAvailable = extendedControls && fieldMap != null && !OtherOverlayOpen;
+            if (guideAvailable && ((keyboard != null && guideKey != null && guideKey.wasPressedThisFrame)
+                || (clicked && guideHeader.width > 0f && guideHeader.Contains(pointer))))
             {
                 guideFolded = !guideFolded;
             }

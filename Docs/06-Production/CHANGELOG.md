@@ -9,6 +9,18 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — ValleyTrail, phím H thu gọn bảng hướng dẫn không còn phụ thuộc lần vẽ đầu tiên
+
+Đã kiểm thử trong phạm vi làm việc qua đêm Huy cho phép. Không build lại `.app`; bản playtest đã giao không thay đổi.
+
+- **Lỗi:** phím H chỉ hoạt động khi khung tiêu đề bảng hướng dẫn đã được vẽ ít nhất một lần (`guideHeader` chỉ được gán trong `OnGUI`). Trước lần vẽ đầu, hoặc khi khung này còn giá trị cũ, H bị bỏ qua.
+- **Sửa:** H giờ đổi trạng thái thu gọn/mở rộng bất cứ khi nào bảng hướng dẫn đáng lẽ đang hiện, theo cùng điều kiện với phần vẽ: scene có điều khiển mở rộng và không có M, C, J hay đồng hồ G đang mở. Bảng U không ẩn bảng hướng dẫn nên H vẫn dùng được khi U mở, như trước. Bấm chuột vào tiêu đề vẫn cần tiêu đề đã được vẽ, đang hiện, và chưa bị bảng U hay bản đồ nhỏ nhận cú bấm trước. Bấm vào vị trí tiêu đề cũ khi M đang mở không còn thu gọn bảng đang ẩn.
+- **Không đổi:** không thêm phím, không thêm cài đặt, trạng thái thu gọn vẫn không được lưu. MovementPrototype không có bảng hướng dẫn nên H không làm gì. Code chỉ sửa điều kiện trong `PrototypeControls.Update`.
+
+**Kiểm thử:** Unity 6000.6.10f1 ở chế độ `-batchmode` trên bản sao cô lập (tên công ty/sản phẩm và bundle id riêng, HOME riêng, cài đặt và nhật ký trỏ vào sandbox). Phím và chuột ảo thật qua Input System, không có lần vẽ IMGUI nào. Code đã sửa: 51/51, 0 lỗi console từ game. Cùng bộ kiểm thử trên code cũ: 9 kiểm tra thất bại (H không hoạt động trước lần vẽ đầu, bấm vào tiêu đề cũ khi M mở vẫn thu gọn bảng). Đã kiểm: H trước lần vẽ đầu, mỗi lần nhấn chỉ đổi một lần (kể cả giữ phím 6 khung, H cùng lúc với bấm chuột), M/C/J/G mở thì ẩn bảng và H không tác dụng, đóng lại thì H dùng lại được, U giữ bảng và H vẫn dùng được, bấm vào nắp U mở bảng U mà không thu gọn hướng dẫn, bấm ngoài tiêu đề không làm gì, MovementPrototype không đổi.
+
+**Giới hạn:** batch không vẽ IMGUI, nên ở phần kiểm thử bấm chuột, khung tiêu đề được gán bằng đúng giá trị `GuideGeometry` trả về (giá trị mà `DrawGuide` sẽ lưu), không lấy từ một lần vẽ thật. Chưa có ảnh chụp Game View cho thay đổi này.
+
 ### 2026-12-16 — ValleyTrail, nhãn chế độ khoảng cách trên đồng hồ GPS dễ đọc hơn
 
 Đã kiểm thử trong phạm vi làm việc qua đêm Huy cho phép. Không build lại `.app`; bản playtest đã giao không thay đổi. Sửa lỗi nhỏ về độ dễ đọc ghi nhận ở lượt QA HUD 1080p: dòng “Theo lối (ngang)” / “Chim bay (ngang)” trên đồng hồ G bị vẽ bằng chữ nhỏ, mảnh, màu kem nhạt nên khó phân biệt hai chế độ.
