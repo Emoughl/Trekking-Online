@@ -103,6 +103,7 @@ namespace TrekkingOnline.Prototype
         private KeyControl conditionKey;
         private KeyControl guideKey;
         private KeyControl opacityKey;
+        private KeyControl minimapKey;
 
         public Vector2 Movement { get; private set; }
         public bool RunHeld { get; private set; }
@@ -134,6 +135,13 @@ namespace TrekkingOnline.Prototype
             if (keyboard != null)
             {
                 HandleHudSizeKeys(keyboard);
+            }
+
+            // N: show/hide only the small minimap for this session. Not a movement key; M/Tab/R stay as they are.
+            if (extendedControls && keyboard != null && minimapKey != null && minimapKey.wasPressedThisFrame)
+            {
+                fieldMap.ToggleMinimap();
+                survival?.ShowHudNotice(fieldMap.MinimapEnabled ? "Bản đồ nhỏ: Bật" : "Bản đồ nhỏ: Tắt · N để bật lại");
             }
 
             if (extendedControls && guideHeader.width > 0f && ((keyboard != null && guideKey != null && guideKey.wasPressedThisFrame)
@@ -272,6 +280,12 @@ namespace TrekkingOnline.Prototype
                 || opacityKey == backwardKey || opacityKey == leftKey || opacityKey == rightKey
                 || opacityKey == keyboard.jKey || opacityKey == keyboard.gKey)
                 opacityKey = null;
+            minimapKey = keyboard.FindKeyOnCurrentKeyboardLayout("n") ?? keyboard.nKey;
+            if (minimapKey == mapKey || minimapKey == resetKey || minimapKey == viewKey || minimapKey == restKey
+                || minimapKey == drinkKey || minimapKey == conditionKey || minimapKey == forwardKey || minimapKey == guideKey
+                || minimapKey == backwardKey || minimapKey == leftKey || minimapKey == rightKey || minimapKey == opacityKey
+                || minimapKey == keyboard.jKey || minimapKey == keyboard.gKey || minimapKey == keyboard.tabKey)
+                minimapKey = null;
             if (guideKey == mapKey || guideKey == resetKey || guideKey == viewKey || guideKey == restKey
                 || guideKey == drinkKey || guideKey == conditionKey || guideKey == forwardKey
                 || guideKey == backwardKey || guideKey == leftKey || guideKey == rightKey)
@@ -419,7 +433,7 @@ namespace TrekkingOnline.Prototype
         {
             ("WASD", "Di chuyển"), ("Shift", "Chạy"), ("Ctrl", "Đi chậm"),
             ("Chuột phải", "Xoay góc nhìn"), ("V", "Đổi góc nhìn"),
-            ("E", "Nghỉ / Đứng"), ("F", "Uống / Lấy nước"), ("M", "Bản đồ"),
+            ("E", "Nghỉ / Đứng"), ("F", "Uống / Lấy nước"), ("M N", "Bản đồ lớn / nhỏ"),
             ("C", "Tình trạng"), ("J", "Nhật ký"), ("R", "Bắt đầu lại"),
             ("O", "Nền HUD"), ("- + 0", null)
         };
@@ -462,6 +476,12 @@ namespace TrekkingOnline.Prototype
                 bool sizeRow = action == null;
                 action ??= HudSizeGuideText;
                 if (keys == "O") action = $"Nền HUD {PrototypeHud.OpacityName}";
+                if (keys == "M N" && minimapKey == null)
+                {
+                    // N unavailable on this layout: keep the original single-key map row.
+                    keys = "M";
+                    action = "Bản đồ";
+                }
                 float y = guideHeader.yMax + i * row + 2f * s;
                 float top = Mathf.Round(y + (row - keyH) * .5f);
                 if (i == 0)
@@ -469,7 +489,7 @@ namespace TrekkingOnline.Prototype
                     for (int k = 0; k < 4; k++)
                         clipped |= DrawKey(new Rect(left + k * 25f * s, top, 22f * s, keyH), keys[k].ToString(), false);
                 }
-                else if (sizeRow)
+                else if (sizeRow || keys == "M N")
                 {
                     string[] caps = keys.Split(' ');
                     for (int k = 0; k < caps.Length; k++)

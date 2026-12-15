@@ -9,6 +9,20 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-15 — ValleyTrail, ẩn/hiện bản đồ nhỏ bằng phím N trên PC
+
+Huy đồng ý push ngày 2026-12-15; phần nhìn chưa được xác minh trên bản đồ mới.
+
+- Phím **N** ẩn hoặc hiện riêng bản đồ nhỏ (minimap). Mặc định bật, giao diện mặc định không đổi. Mỗi lần nhấn, ô thông báo sẵn có hiện “Bản đồ nhỏ: Tắt · N để bật lại” hoặc “Bản đồ nhỏ: Bật”.
+- **M**, **Tab** và nút Bản đồ vẫn mở/đóng bản đồ lớn như cũ; dấu nước, trạm nghỉ, điểm mốc và trạng thái lối đi giữ nguyên. Khi bản đồ lớn mở, bản đồ nhỏ vẫn ẩn như trước, nhưng lựa chọn N không đổi. Nhấn N lúc bản đồ lớn đang mở thì khi đóng bản đồ sẽ theo lựa chọn mới.
+- **R** bắt đầu lại chuyến như cũ, không đổi lựa chọn N. N không phải phím di chuyển và không đổi lối, cỡ HUD, nền HUD hay các bảng H/C/J/G.
+- Bảng **H** không thêm dòng: dòng M thành [M][N] “Bản đồ lớn / nhỏ”. Ở 720p bảng H đã dùng hết chỗ (13 dòng, mỗi dòng đúng mức tối thiểu 18 px), nên thêm dòng thứ 14 sẽ làm bảng tự thu về tiêu đề. Nếu bố cục bàn phím làm N trùng phím khác, N bị tắt và dòng trở lại [M] “Bản đồ”.
+- Lựa chọn chỉ giữ trong phiên chơi. Không ghi vào tệp cài đặt HUD hay nhật ký J; không thêm menu, không di chuyển bảng nào.
+
+**Kiểm thử** — Unity 6000.6.10f1 `-batchmode`, Play Mode `ValleyTrail.unity` trên bản sao cô lập (tên công ty/sản phẩm/bundle id riêng, HOME riêng, thư mục cài đặt và nhật ký trỏ vào sandbox). Hai lượt độc lập đều đạt 17/17 kiểm tra logic bằng phím ảo thật: N, M, Tab, N khi bản đồ mở, 1/2, W, R, H, C, J, G, =, O, 0. Nhật ký giữ nguyên hash; N không ghi tệp cài đặt. Độ rộng chữ của dòng H mới được đo bằng `CalcSize` với font runtime ở 720p/1080p, cả ba cỡ: luôn hẹp hơn dòng sẵn có “Uống / Lấy nước”.
+
+**Giới hạn** — Chưa có ảnh chụp Play Mode. Trong batch mode, HUD IMGUI không được vẽ (0 lần OnGUI, `ScreenCapture` trả về null). Không chạy Editor có cửa sổ vì nó ghi EditorPrefs của tài khoản thật; màn hình AnyDesk 1600×900 cũng không chứa được bản build cửa sổ 1080p. Vì vậy chưa kiểm tra bằng hình: chồng bảng, cắt chữ khi vẽ, bản đồ nhỏ hiện lại sau khi đóng bản đồ lớn, và H gập/mở. Chưa thử bố cục bàn phím khác US.
+
 ### 2026-12-15 — ValleyTrail thành lòng chảo núi cao
 
 Huy đã duyệt đưa bản đồ này vào main ngày 2026-12-15. Theo [đề xuất](../05-WorldDesign/ALPINE_CIRQUE_PROPOSAL.md), phương án B. Bố cục, dáng núi, đường hồ và texture đều do dự án tự tạo. Ảnh tham khảo chỉ dùng để định hướng phong cách; không lấy heightmap, đường viền hay texture nào từ đó.

@@ -65,6 +65,8 @@ namespace TrekkingOnline.Prototype
 
         public bool IsOpen { get; private set; }
         public bool IsMinimapVisible { get; private set; }
+        // Player's session-only choice (N). The full map still hides the minimap while open without changing it.
+        public bool MinimapEnabled { get; private set; } = true;
         public Rect FullMapPanelRect { get; private set; }
         public Rect FullMapCanvasRect { get; private set; }
         public Rect MinimapPanelRect { get; private set; }
@@ -204,6 +206,11 @@ namespace TrekkingOnline.Prototype
         public void Toggle()
         {
             IsOpen = !IsOpen;
+        }
+
+        public void ToggleMinimap()
+        {
+            MinimapEnabled = !MinimapEnabled;
         }
 
         private void LateUpdate()
@@ -351,6 +358,15 @@ namespace TrekkingOnline.Prototype
 
         private void DrawMinimap()
         {
+            if (!MinimapEnabled)
+            {
+                IsMinimapVisible = false;
+                MinimapPanelRect = Rect.zero;
+                MinimapCanvasRect = Rect.zero;
+                MinimapObjectiveScreenPos = null;
+                return;
+            }
+
             if (directTrail == null || directTrail.Length == 0 || gentleTrail == null || gentleTrail.Length == 0)
             {
                 IsMinimapVisible = false;
