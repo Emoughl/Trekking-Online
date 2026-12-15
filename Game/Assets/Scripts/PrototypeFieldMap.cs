@@ -65,7 +65,8 @@ namespace TrekkingOnline.Prototype
 
         public bool IsOpen { get; private set; }
         public bool IsMinimapVisible { get; private set; }
-        // Player's session-only choice (N). The full map still hides the minimap while open without changing it.
+        // Player's choice (N), remembered by PrototypeControls in the HUD settings file. The full map still hides the minimap
+        // while open without changing it.
         public bool MinimapEnabled { get; private set; } = true;
         public Rect FullMapPanelRect { get; private set; }
         public Rect FullMapCanvasRect { get; private set; }
@@ -211,6 +212,12 @@ namespace TrekkingOnline.Prototype
         public void ToggleMinimap()
         {
             MinimapEnabled = !MinimapEnabled;
+        }
+
+        // Applies the remembered N choice at startup.
+        public void SetMinimapEnabled(bool enabled)
+        {
+            MinimapEnabled = enabled;
         }
 
         private void LateUpdate()

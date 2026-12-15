@@ -30,11 +30,15 @@ namespace TrekkingOnline.Prototype
         public int HudPreferencesSaveCount { get; private set; }
         public string LastHudPreferencesError { get; private set; }
 
-        // Loads the remembered HUD size and background opacity before the first HUD frame is drawn.
+        // N choice as remembered on disk and written back with every save. Applied to the field map only where N exists
+        // (EnableExtendedControls), so a course without N never starts with a minimap it cannot bring back.
+        private bool minimapPreference = true;
+
+        // Loads the remembered HUD size, background opacity and minimap choice before the first HUD frame is drawn.
         private void Awake()
         {
             hudPreferences = new HudPreferencesStore(HudPreferencesStore.DefaultRoot);
-            hudPreferences.Load(PrototypeHud.SizePresets, PrototypeHud.OpacityPresets, out int size, out int opacity);
+            hudPreferences.Load(PrototypeHud.SizePresets, PrototypeHud.OpacityPresets, out int size, out int opacity, out minimapPreference);
             PrototypeHud.ApplySavedPresets(size, opacity);
             if (hudPreferences.LastLoadStatus == "unreadable" || hudPreferences.LastLoadStatus == "invalid"
                 || hudPreferences.LastLoadStatus == "partial")
@@ -51,7 +55,7 @@ namespace TrekkingOnline.Prototype
                 return;
             }
             if (hudPreferences.TrySave(PrototypeHud.SizePresets[PrototypeHud.SizeIndex],
-                    PrototypeHud.OpacityPresets[PrototypeHud.OpacityIndex], out string error))
+                    PrototypeHud.OpacityPresets[PrototypeHud.OpacityIndex], minimapPreference, out string error))
             {
                 HudPreferencesSaveCount++;
                 LastHudPreferencesError = null;
@@ -120,6 +124,7 @@ namespace TrekkingOnline.Prototype
             orbitCamera = camera;
             survival = survivalSystem;
             extendedControls = true;
+            fieldMap?.SetMinimapEnabled(minimapPreference);
         }
 
         private void Update()
@@ -137,10 +142,13 @@ namespace TrekkingOnline.Prototype
                 HandleHudSizeKeys(keyboard);
             }
 
-            // N: show/hide only the small minimap for this session. Not a movement key; M/Tab/R stay as they are.
-            if (extendedControls && keyboard != null && minimapKey != null && minimapKey.wasPressedThisFrame)
+            // N: show/hide only the small minimap, remembered between launches. Not a movement key; M/Tab/R stay as they are.
+            // Saves the chosen state (also while the full map hides the minimap), only when N is pressed.
+            if (extendedControls && keyboard != null && minimapKey != null && minimapKey.wasPressedThisFrame && fieldMap != null)
             {
                 fieldMap.ToggleMinimap();
+                minimapPreference = fieldMap.MinimapEnabled;
+                SaveHudPreferences();
                 survival?.ShowHudNotice(fieldMap.MinimapEnabled ? "Bản đồ nhỏ: Bật" : "Bản đồ nhỏ: Tắt · N để bật lại");
             }
 

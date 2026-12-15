@@ -9,6 +9,34 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — ValleyTrail, nhớ lựa chọn bản đồ nhỏ (N) giữa các lần chơi
+
+Đã qua kiểm thử trong phạm vi làm việc qua đêm Huy duyệt. Không build lại `.app`.
+
+Chưa commit, chưa build `.app`. Bản playtest đã giao không thay đổi.
+
+- Lựa chọn ẩn/hiện bản đồ nhỏ bằng **N** giờ được nhớ sang lần mở game sau. Nó nằm trong cùng tệp cài đặt HUD `Settings/hud-preferences.json` với cỡ HUD và nền HUD. Không thêm menu, phím hay tệp mới; nhật ký J và tuyến đi không đổi.
+- Tệp có thêm trường `minimapState`: 1 = Bật, 2 = Tắt. Thiếu trường (tệp cũ, lần chạy đầu) hoặc giá trị lạ đều tính là **Bật**. Tệp cũ đọc vẫn được; cỡ và nền hợp lệ được giữ riêng từng giá trị như trước. `schemaVersion` lên 2.
+- Chỉ ghi khi người chơi thật sự đổi cài đặt: N, cũng như các phím cỡ/nền sẵn có. Không ghi lại khi đọc, khi vẽ, khi mở/đóng **M**, hay khi **R**.
+  - **0** chỉ đưa cỡ HUD về mặc định. **O** chỉ đổi nền. Cả hai đều không đổi lựa chọn N. **R** giữ lựa chọn N.
+  - Bản đồ lớn **M** vẫn bật/tắt độc lập. Nhấn N khi M đang mở sẽ lưu lựa chọn, còn bản đồ nhỏ vẫn ẩn sau bản đồ lớn như trước.
+- Lựa chọn chỉ được áp khi có phím N (ValleyTrail). Màn nào không có N vẫn luôn hiện bản đồ nhỏ.
+- Nếu không lưu được (ổ đầy, không có quyền ghi), N vẫn có tác dụng trong phiên chơi. Game ghi một cảnh báo, và tệp cũ giữ nguyên.
+- Nếu bản playtest cũ cùng ghi vào tệp này (đổi cỡ hay nền), nó bỏ trường mới đi, nên lần sau bản đồ nhỏ quay về Bật. Bản cũ vẫn đọc tệp mới bình thường.
+
+**Kiểm thử** — Unity 6000.6.10f1 `-batchmode`, Play Mode `ValleyTrail.unity` trên bản sao cô lập (tên công ty/sản phẩm riêng, HOME riêng, cài đặt và nhật ký trỏ vào sandbox). Ba tiến trình Editor độc lập liên tiếp dùng chung một tệp cài đặt, bấm phím ảo thật: 69/69 kiểm tra đạt, 0 lỗi console.
+- Lần 1, chưa có tệp: mặc định Bật, không ghi gì khi đọc, M hay R.
+  - N lưu Tắt. =, O, 0 giữ Tắt.
+  - N khi M mở lưu lựa chọn. Mỗi lần N đúng 1 lần ghi.
+- Lần 2: mở lại, khôi phục Tắt cùng cỡ 100 và nền 90; N lưu Bật. Nạp lại scene với 8 biến thể tệp:
+  - tệp v1 cũ, giá trị 7, giá trị −1, Tắt kèm cỡ sai, chỉ có Tắt, giá trị chuỗi, JSON hỏng, tệp rỗng;
+  - kết quả: thiếu hay lạ thì Bật, cỡ và nền hợp lệ được giữ, tệp không bị ghi lại.
+- Lần 2 cũng kiểm thư mục chỉ đọc: N vẫn đổi trong phiên, có một cảnh báo, tệp không đổi, không sót tệp tạm.
+- Lần 2 kiểm thứ tự khởi tạo: tải trước khi gắn bản đồ, chỉ áp khi có N, bản đồ null không lỗi.
+- Lần 3: mở lại, khôi phục Tắt cùng cỡ 125 và nền 85. 0 và O không đụng N; R và M không ghi.
+
+**Giới hạn** — Batch mode không vẽ HUD IMGUI, nên chỉ kiểm qua trạng thái (`MinimapEnabled`, `IsOpen`) và nội dung tệp, chưa có ảnh chụp. Chưa thử trong Editor có cửa sổ hay bản build. Một giá trị chuỗi như `"off"` bị JsonUtility bỏ qua, nên trạng thái tải vẫn là "loaded", không có cảnh báo, và bản đồ nhỏ Bật.
+
 ### 2026-12-15 — ValleyTrail, ẩn cỏ ở xa camera
 
 Đã qua kiểm thử theo phạm vi Huy cho phép. Không build lại `.app`; bản playtest đã giao không thay đổi.

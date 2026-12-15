@@ -13,9 +13,11 @@ namespace TrekkingOnline.Prototype
         public int schemaVersion;
         public int hudSizePercent;
         public int panelOpacityPercent;
+        // N minimap choice: 1 shown, 2 hidden. 0 (absent in older files) or any other value means the default, shown.
+        public int minimapState;
     }
 
-    // Small settings file for the HUD size and background-opacity presets, kept apart from the expedition journal.
+    // Small settings file for the HUD size and background-opacity presets and the N minimap choice, kept apart from the expedition journal.
     // Each value is validated on its own: a missing, unknown or out-of-range value falls back to its default without
     // discarding the other. Read and write failures only cost the remembered choice, never gameplay.
     public sealed class HudPreferencesStore
@@ -23,7 +25,10 @@ namespace TrekkingOnline.Prototype
         // Test harnesses point this at a sandbox folder before the scene loads. Null means Application.persistentDataPath.
         public static string StorageRootOverride;
 
-        public const int SchemaVersion = 1;
+        // 2 adds minimapState. Version 1 files still load; their minimap choice is the default (shown).
+        public const int SchemaVersion = 2;
+        public const int MinimapShown = 1;
+        public const int MinimapHidden = 2;
         public const string FileName = "hud-preferences.json";
         private const string FolderName = "Settings";
         private const int MaxFileBytes = 4 * 1024;
@@ -43,10 +48,12 @@ namespace TrekkingOnline.Prototype
         public string LastLoadStatus { get; private set; } = "missing";
 
         // Returns preset indices; each is -1 when that value is absent or invalid (caller keeps its default).
-        public void Load(int[] sizePresets, int[] opacityPresets, out int sizeIndex, out int opacityIndex)
+        // minimapEnabled is false only for a saved "hidden" choice; absent or invalid means shown.
+        public void Load(int[] sizePresets, int[] opacityPresets, out int sizeIndex, out int opacityIndex, out bool minimapEnabled)
         {
             sizeIndex = -1;
             opacityIndex = -1;
+            minimapEnabled = true;
             LastLoadStatus = "missing";
             HudPreferencesData data;
             try
@@ -81,19 +88,23 @@ namespace TrekkingOnline.Prototype
 
             sizeIndex = Array.IndexOf(sizePresets, data.hudSizePercent);
             opacityIndex = Array.IndexOf(opacityPresets, data.panelOpacityPercent);
-            LastLoadStatus = sizeIndex >= 0 && opacityIndex >= 0 ? "loaded"
-                : sizeIndex >= 0 || opacityIndex >= 0 ? "partial" : "invalid";
+            // An absent minimap value (older file) is not an error; an unknown one is, and falls back to shown.
+            bool minimapValid = data.minimapState == 0 || data.minimapState == MinimapShown || data.minimapState == MinimapHidden;
+            minimapEnabled = data.minimapState != MinimapHidden;
+            LastLoadStatus = sizeIndex >= 0 && opacityIndex >= 0 && minimapValid ? "loaded"
+                : sizeIndex >= 0 || opacityIndex >= 0 || data.minimapState != 0 && minimapValid ? "partial" : "invalid";
         }
 
-        // Writes both current presets via a temporary file. Returns false (with a short reason) on storage failure.
-        public bool TrySave(int hudSizePercent, int panelOpacityPercent, out string error)
+        // Writes the current presets and minimap choice via a temporary file. Returns false (with a short reason) on storage failure.
+        public bool TrySave(int hudSizePercent, int panelOpacityPercent, bool minimapEnabled, out string error)
         {
             error = null;
             var data = new HudPreferencesData
             {
                 schemaVersion = SchemaVersion,
                 hudSizePercent = hudSizePercent,
-                panelOpacityPercent = panelOpacityPercent
+                panelOpacityPercent = panelOpacityPercent,
+                minimapState = minimapEnabled ? MinimapShown : MinimapHidden
             };
 
             string temp = FilePath + ".tmp";
