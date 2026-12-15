@@ -9,6 +9,13 @@
 
 ## Thay đổi chưa phát hành
 
+
+### 2026-12-16 — ValleyTrail, phân biệt biểu đồ độ cao xem trước với tuyến đã chọn
+
+Thẻ độ cao ghi **Xem trước** khi chưa chọn lối bằng 1/2 và chưa đi vào nhánh nào, kể cả lúc đang ở ngã rẽ trên đường chung. Khi chọn lối hoặc đã đi vào một nhánh, nhãn trở lại **Tuyến đường**. Nhấn R đưa thẻ về **Xem trước**. Giữ nguyên biểu đồ mặc định, cách chọn tuyến, bản đồ, GPS và nhật ký.
+
+Unity 6000.6.10f1 batch: ValleyTrail 52/52 và MovementPrototype 5/5, không lỗi gameplay. Đo chữ ở 720p/900p/1080p cho cả ba cỡ HUD; chưa xác nhận bằng ảnh Game View. Không build lại ứng dụng.
+
 ### 2026-12-16 — ValleyTrail, sửa nhãn lối đi bị ghi "Cả hai lối" khi chỉ đi Lối thoải
 
 Không build lại `.app`; bản playtest đã giao không thay đổi.

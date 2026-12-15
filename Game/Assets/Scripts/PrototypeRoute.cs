@@ -122,6 +122,11 @@ namespace TrekkingOnline.Prototype
         public float ElevationProfileMaxRelativeMeters { get; private set; }
         public string ElevationProfileRouteName { get; private set; } = "Lối dốc";
 
+        // With no trail planned (1/2) and none credited by walking yet, PrototypeFieldMap.IsGentleRouteActive falls back
+        // to the steep trail, so the card only previews that default chart; its route caption says so.
+        public bool IsElevationProfilePreview => PlannedTrail == Trail.None && OutboundTrail == Trail.None;
+        public string ElevationProfileCaption => IsElevationProfilePreview ? "Xem trước" : "Tuyến đường";
+
         public string CurrentObjective => ReturnedToTrailhead ? "Đã về trạm nghỉ"
             : ReachedDestination ? "Quay về trạm nghỉ"
             : hasJunctionCheckpoint && !ReachedJunction ? "Qua ngã rẽ"
@@ -839,7 +844,7 @@ namespace TrekkingOnline.Prototype
             float slope = walker != null ? walker.CurrentSlopeDegrees : 0f;
             float first = Mathf.Round(126f * scale);
             float second = Mathf.Round(142f * scale);
-            bool clipped = Metric(x, first, "Tuyến đường", ElevationProfileRouteName);
+            bool clipped = Metric(x, first, ElevationProfileCaption, ElevationProfileRouteName);
             clipped |= Metric(x + first, second, "So với trạm", $"{elevation:+0.0;-0.0;+0.0} m");
             clipped |= Metric(x + first + second, w - first - second, "Độ dốc", $"{slope:F0}°");
             PrototypeHud.Fill(new Rect(x, y + headerH, w, 1f), PrototypeHud.Divider);
