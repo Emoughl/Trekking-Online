@@ -62,6 +62,7 @@ namespace TrekkingOnline.Prototype
         private KeyControl drinkKey;
         private KeyControl conditionKey;
         private KeyControl guideKey;
+        private KeyControl opacityKey;
 
         public Vector2 Movement { get; private set; }
         public bool RunHeld { get; private set; }
@@ -160,9 +161,16 @@ namespace TrekkingOnline.Prototype
             SlowWalkHeld = extendedControls && (keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed);
         }
 
-        // HUD size: - smaller, = / + larger, 0 back to default. Physical keys that no other control uses.
+        // HUD settings: O cycles panel background opacity; - smaller, = / + larger, 0 back to default size.
         private void HandleHudSizeKeys(Keyboard keyboard)
         {
+            if (opacityKey != null && opacityKey.wasPressedThisFrame)
+            {
+                PrototypeHud.CycleOpacity();
+                string hint = PrototypeHud.IsDefaultOpacity ? " (mặc định)" : " · O đổi tiếp, Đậm là mặc định";
+                survival?.ShowHudNotice($"Nền HUD: {PrototypeHud.OpacityName} {PrototypeHud.OpacityPresets[PrototypeHud.OpacityIndex]}%{hint}");
+            }
+
             bool smaller = keyboard.minusKey.wasPressedThisFrame || keyboard.numpadMinusKey.wasPressedThisFrame;
             bool larger = keyboard.equalsKey.wasPressedThisFrame || keyboard.numpadPlusKey.wasPressedThisFrame;
             bool reset = keyboard.digit0Key.wasPressedThisFrame || keyboard.numpad0Key.wasPressedThisFrame;
@@ -213,6 +221,12 @@ namespace TrekkingOnline.Prototype
             drinkKey = keyboard.FindKeyOnCurrentKeyboardLayout("f") ?? keyboard.fKey;
             conditionKey = keyboard.FindKeyOnCurrentKeyboardLayout("c") ?? keyboard.cKey;
             guideKey = keyboard.FindKeyOnCurrentKeyboardLayout("h") ?? keyboard.hKey;
+            opacityKey = keyboard.FindKeyOnCurrentKeyboardLayout("o") ?? keyboard.oKey;
+            if (opacityKey == mapKey || opacityKey == resetKey || opacityKey == viewKey || opacityKey == restKey
+                || opacityKey == drinkKey || opacityKey == conditionKey || opacityKey == forwardKey || opacityKey == guideKey
+                || opacityKey == backwardKey || opacityKey == leftKey || opacityKey == rightKey
+                || opacityKey == keyboard.jKey || opacityKey == keyboard.gKey)
+                opacityKey = null;
             if (guideKey == mapKey || guideKey == resetKey || guideKey == viewKey || guideKey == restKey
                 || guideKey == drinkKey || guideKey == conditionKey || guideKey == forwardKey
                 || guideKey == backwardKey || guideKey == leftKey || guideKey == rightKey)
@@ -267,6 +281,12 @@ namespace TrekkingOnline.Prototype
             int previousDepth = GUI.depth;
             GUI.depth = -4;
             PrototypeHud.DrawRoundedPanel(dock, PrototypeHud.Background, PrototypeHud.WarmBorder);
+            if (!PrototypeHud.IsDefaultOpacity)
+            {
+                // Only the padding and gaps follow the opacity preset; tiles keep the original composition.
+                Color topUp = PrototypeHud.TileBackingTopUp;
+                for (int i = 0; i < count; i++) PrototypeHud.Fill(ButtonRect(i), topUp);
+            }
 
             bool clipped = false;
             if (!extendedControls)
@@ -356,7 +376,7 @@ namespace TrekkingOnline.Prototype
             ("Chuột phải", "Xoay góc nhìn"), ("V", "Đổi góc nhìn"),
             ("E", "Nghỉ / Đứng"), ("F", "Uống / Lấy nước"), ("M", "Bản đồ"),
             ("C", "Tình trạng"), ("J", "Nhật ký"), ("R", "Bắt đầu lại"),
-            ("- + 0", null)
+            ("O", "Nền HUD"), ("- + 0", null)
         };
 
         private static string HudSizeGuideText => $"Cỡ HUD {PrototypeHud.EffectiveSizePercent}%";
@@ -396,6 +416,7 @@ namespace TrekkingOnline.Prototype
                 var (keys, action) = GuideRows[i];
                 bool sizeRow = action == null;
                 action ??= HudSizeGuideText;
+                if (keys == "O") action = $"Nền HUD {PrototypeHud.OpacityName}";
                 float y = guideHeader.yMax + i * row + 2f * s;
                 float top = Mathf.Round(y + (row - keyH) * .5f);
                 if (i == 0)

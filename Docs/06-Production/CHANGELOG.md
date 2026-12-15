@@ -9,6 +9,27 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-15 — ValleyTrail, độ đục nền bảng HUD trên PC
+
+- Ba mức nền bảng: **Đậm 95%** (mặc định, đúng α 0,945 cũ), **Vừa 90%**, **Nhẹ 85%**. Phím **O** đổi vòng Đậm → Vừa → Nhẹ → Đậm, nên về mặc định sau tối đa hai lần nhấn. Mỗi lần nhấn, ô thông báo sẵn có hiện mức đang dùng, ví dụ “Nền HUD: Nhẹ 85% · O đổi tiếp, Đậm là mặc định”. Bảng **H** thêm dòng [O] “Nền HUD …”. Phím cỡ HUD (**- = 0**) và phím lối **1/2** giữ nguyên; **0** chỉ đặt lại cỡ.
+- Chỉ alpha của nền chính các bảng (`PrototypeHud.Background`) thay đổi. Các bảng chịu ảnh hưởng: phần đệm và khe của dock, bảng H, gợi ý G, vỏ đồng hồ GPS, khung bản đồ M, dải sinh tồn, bảng C, nhật ký J, thẻ nhiệm vụ, thẻ hành trình và thẻ độ cao.
+- Những phần giữ nguyên: chữ và biểu tượng, ô cảnh báo, phím, badge, rãnh thanh chỉ số, biểu đồ, mặt đồng hồ, minimap, địa hình và dấu trên bản đồ M, viền, vị trí, bố cục và gameplay. Không dùng GUI tint toàn cục.
+- Sáu ô hành động được đặt trên một lớp bù cùng màu, có alpha 1 − 0,055/(1 − α), nên khi nền nhạt đi ô vẫn giữ đúng nền gốc. Ở mặc định không vẽ lớp này.
+- Sàn 85% được đo trong Play Mode. Ẩn HUD, chụp cảnh ở 6 hướng sáng quanh trạm nghỉ, rồi vẽ nền tại đúng khung các bảng. Chữ mờ nhất còn 4,98:1 ở 85%, nhưng xuống 4,1:1 ở 80% và 1,4:1 ở 20%. Vì vậy bản này không hỗ trợ dải 20–100%. Mức nền chỉ giữ trong phiên.
+
+**Kiểm thử** — Chạy Unity 6000.6.10f1 Play Mode qua `ValleyTrail.unity` trên bản sao cô lập mới; nhật ký lưu trong sandbox. Lượt cuối đạt 102/102 kiểm tra; lượt baseline trên HEAD đạt 14/14.
+- Mọi mức ở 1080p/720p, mở bằng phím thật **M**, **M+C**, **C**, **J**, **G**: bố cục trùng mặc định, không chồng bảng, không cắt chữ, dấu nghỉ và dấu nước vẫn có trên bản đồ M.
+- Ở Vừa và Nhẹ, sáu ô hành động và canvas minimap giống mặc định từng pixel; khe của dock vẫn đổi theo mức.
+- Cảnh báo khát thật ở mức Nhẹ, hướng nhìn sáng, 720p: ô cảnh báo giống Đậm từng pixel, tương phản đo được 11,2:1.
+- Cỡ **Lớn** + Nhẹ không lỗi bố cục; **O** không đổi cỡ, lối, vị trí hay trạng thái các bảng.
+- So mặc định với HEAD bằng ảnh cùng góc: dock, dải sinh tồn, gợi ý G và canvas minimap khác 0 px. Chỉ bảng H dài thêm một dòng.
+- Ảnh đã được xem lại. Lỗi console duy nhất là lỗi `SearchDatabase` của Editor đã có từ trước.
+- Lượt 1 (80/84, lộ nền dưới ô) và lượt 2 (98/102, chọn sai vùng minimap đang bị cảnh chuyển động lọt qua) được lưu riêng trong thư mục sandbox.
+
+**Giới hạn** — Đây không phải chứng nhận khả năng tiếp cận. Chỉ đo một vị trí, ban ngày, 6 hướng; bỏ qua bóng chữ và chưa xét riêng chữ 10 px. Chưa thử ban đêm hay thời tiết khác, góc nhìn 1P, tỷ lệ màn hình khác 16:9, bàn phím không phải US, scene khác và bản build độc lập. Các lớp phím, badge và mặt đồng hồ (α 0,96–0,965) không được bù như sáu ô, nên đổi theo nền khoảng 3,5–4%.
+
+_Huy đã duyệt ảnh Play Mode và đồng ý push ngày 2026-12-15._
+
 ### 2026-12-15 — ValleyTrail, chọn cỡ HUD trên PC
 
 - Ba mức cỡ HUD: **Nhỏ 75%**, **Mặc định 100%**, **Lớn 125%**. Phím **-** giảm, **=** (phím +) tăng, **0** về mặc định; numpad -, +, 0 cũng dùng được. Các phím này chưa dùng cho việc khác; **1/2** vẫn chọn lối. Bảng “Phím điều khiển” (**H**) thêm dòng [-][+][0] “Cỡ HUD 100%”. Mỗi lần đổi cỡ, ô thông báo sẵn có hiện mức đang áp dụng, ví dụ “Cỡ HUD: Lớn 125% · 0 về mặc định”. Không thêm bảng mới.

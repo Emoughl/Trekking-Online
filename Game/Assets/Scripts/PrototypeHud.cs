@@ -23,7 +23,22 @@ namespace TrekkingOnline.Prototype
         public const int ActionCount = 6;
 
         // Near-black obsidian-olive equipment surfaces calibrated for URP daytime readability.
-        public static readonly Color Background = new(0.006f, 0.009f, 0.006f, 0.945f);
+        // Main panel/card fill. Its alpha follows the player's background-opacity preset; backplates below stay opaque.
+        public static Color Background => IsDefaultOpacity ? BackgroundDefault
+            : new Color(BackgroundDefault.r, BackgroundDefault.g, BackgroundDefault.b, OpacityPresets[OpacityIndex] / 100f);
+        private static readonly Color BackgroundDefault = new(0.006f, 0.009f, 0.006f, 0.945f);
+
+        // Second layer of the same colour drawn under the action tiles below the default opacity. With the dock fill
+        // at alpha a1 it adds a2 so that (1 - a1)(1 - a2) = 1 - 0.945: the tiles sit on exactly the original backing.
+        public static Color TileBackingTopUp
+        {
+            get
+            {
+                float a1 = Background.a;
+                float a2 = a1 >= BackgroundDefault.a ? 0f : 1f - (1f - BackgroundDefault.a) / (1f - a1);
+                return new Color(BackgroundDefault.r, BackgroundDefault.g, BackgroundDefault.b, a2);
+            }
+        }
         public static readonly Color BackgroundDeep = new(0.004f, 0.006f, 0.004f, 0.965f);
         public static readonly Color PanelInner = new(0.007f, 0.010f, 0.007f, 0.96f);
         public static readonly Color PanelHeader = new(0.056f, 0.072f, 0.052f, 0.88f);
@@ -91,6 +106,19 @@ namespace TrekkingOnline.Prototype
             SizeIndex = next;
             return true;
         }
+
+        // Panel background opacity (session-only). Index 0 is the original 94.5% fill. Only Background changes:
+        // keycaps, badges, slot tiles, warning banner, meters, map terrain and all text/icons keep their colours.
+        // Floor 85%: measured in ValleyTrail Play Mode against the brightest sky/haze behind the panels, the dimmest
+        // panel text keeps WCAG AA 4.5:1 at 85% (4.98:1) but drops to 4.1:1 at 80% and 1.4:1 at 20%.
+        public static readonly int[] OpacityPresets = { 95, 90, 85 };
+        public static readonly string[] OpacityNames = { "Đậm", "Vừa", "Nhẹ" };
+        public static int OpacityIndex { get; private set; }
+        public static bool IsDefaultOpacity => OpacityIndex == 0;
+        public static string OpacityName => OpacityNames[OpacityIndex];
+
+        // Cycles Đậm → Vừa → Nhẹ → Đậm, so the default is always at most two presses away.
+        public static void CycleOpacity() => OpacityIndex = (OpacityIndex + 1) % OpacityPresets.Length;
 
         public static bool ResetSize()
         {
