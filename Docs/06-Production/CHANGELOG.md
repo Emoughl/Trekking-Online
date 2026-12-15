@@ -9,6 +9,18 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-15 — ValleyTrail, so sánh hai lối tại trạm nghỉ
+
+- Khi còn ở trạm nghỉ và chưa xuất phát, bảng nhiệm vụ hiện hai hàng gọn: **[1] Lối dốc** và **[2] Lối thoải**. Mỗi hàng có ba cột **Dài**, **TB** và **Max**. Dòng chú thích “Một chiều · dốc sau ngã rẽ, Max theo 10 m” giải thích các cột. Hàng này thay hai dòng cũ “[1] Lối dốc · [2] Lối thoải” và “WASD Di chuyển · Chuột phải Xoay”; bảng hướng dẫn phím ngay bên dưới vẫn có hai thao tác này.
+- Số liệu được tính một lần từ điểm tuyến đã cache (`fieldMap.DirectTrail`, `GentleTrail`), dùng cùng bộ lấy độ cao với biểu đồ độ cao. **Dài** là chiều dài ngang một chiều từ trạm tới đài. **TB** là chênh cao chia chiều dài ngang của nhánh riêng sau ngã rẽ, tính bằng %. **Max** là độ dốc lên lớn nhất trên đoạn 10 m của nhánh này, lấy mẫu mỗi 1 m. Đoạn trạm–ngã rẽ dùng chung nên không tính vào độ dốc. Không hiện tổng chênh cao vì hai lối như nhau. Không có sao độ khó hay ước lượng thời gian. Giá trị hiện tại: Lối dốc 70 m · 25% · 39%; Lối thoải 114 m · 14% · 19%.
+- Lối đang chọn được tô viền màu nhấn. Khi chưa chọn thì không tô lối nào. Chọn lối vẫn dùng phím **1/2** như cũ, chưa có thao tác nhấp chuột. Biểu đồ độ cao và bản đồ đổi theo lựa chọn như trước. Hai hàng ẩn khi xuất phát và hiện lại sau **R**. Mốc, nhật ký, GPS, bản đồ nhỏ, di chuyển, sinh tồn và phím tắt giữ nguyên.
+
+**Kiểm thử** — Chạy Unity 6000.6.10f1 Play Mode qua `ValleyTrail.unity` trên bản sao cô lập mới. Lượt cuối đạt 51/51 kiểm tra. Phép tính độc lập dùng waypoint trong scene và `Terrain.SampleHeight`, bước 0,25 m. Kết quả khớp số trong game: Lối dốc 70,468 m, TB 24,78%, Max 38,76%; Lối thoải 114,310 m, TB 13,73%, Max 19,44%. Phím **1/2** thật đổi ô được tô, biểu đồ độ cao và bản đồ cùng lúc. Chọn lối không làm hành trình bắt đầu. Sau khi rời trạm, hai hàng biến mất và phím **2** không đổi lựa chọn. Nhấn **R** thì hai hàng hiện lại và lựa chọn bị xóa. Thử chọn lối thoải nhưng đi lối dốc cả hai chiều: nhật ký trong sandbox ghi “Direct / Direct”. Ở 1080p và 720p, các bảng không chồng nhau, kể cả khi mở **M**, **J**, **C**. Chữ không tràn hoặc xuống dòng; ở lượt thử trước, bước kiểm tra chặt hơn đã phát hiện tiêu đề cột và chú thích bị tràn và đã sửa. Ảnh chụp đã được xem lại. Lỗi duy nhất trên console là lỗi `SearchDatabase` của Editor đã có từ trước.
+
+**Giới hạn** — Ở 720p, sau khi hoàn thành một chuyến, bảng nhiệm vụ có thêm dòng kết quả cũ nên hướng dẫn phím tự thu gọn còn tiêu đề. Đã đo được trạng thái này. Theo tính toán, trước thay đổi hướng dẫn vẫn vừa mở ở mức sát giới hạn; chưa đo lại bản cũ. Lúc chưa chọn lối, biểu đồ độ cao hiện Lối dốc theo mặc định có sẵn nhưng không lối nào được tô. Ở 720p, chú thích dùng chữ 10 px. Max lấy mẫu mỗi 1 m; phép tính độc lập bước 0,25 m cho cùng kết quả tới 0,01 điểm %, nhưng chưa chứng minh mọi địa hình đều như vậy. Chưa thử bản build độc lập.
+
+_Huy đã duyệt ảnh Play Mode và đồng ý push ngày 2026-12-15._
+
 ### 2026-12-15 — ValleyTrail, nhật ký hành trình v0
 
 - Phím **J** mở và đóng bảng “Nhật ký hành trình” ở cột phải, ngay dưới bảng nhiệm vụ. Bảng ghi một chuyến duy nhất là chuyến khứ hồi hợp lệ gần nhất, gồm lối đi và lối về thực tế, tổng quãng đường, tổng thời gian và 3/3 mốc. Lần chạy đầu tiên hiện “Chưa có chuyến nào được ghi”. Bảng không tự mở khi vào game.

@@ -50,6 +50,27 @@ namespace TrekkingOnline.Prototype
         private float gentleMaxRel;
         private float trailheadBaseY;
         private bool elevationProfileBuilt;
+        private GUIStyle planHeaderStyle;
+        private GUIStyle planNoteStyle;
+        private GUIStyle planValueStyle;
+
+        // Pre-departure comparison, measured once from the cached trail points and the profile's height sampler.
+        public const float GradeWindowMeters = 10f;
+        public struct TrailComparison
+        {
+            public float OneWayMeters;
+            public float BranchMeters;
+            public float BranchAverageGradePercent;
+            public float BranchMaxGradePercent;
+        }
+
+        public bool HasTrailComparison { get; private set; }
+        public TrailComparison DirectComparison { get; private set; }
+        public TrailComparison GentleComparison { get; private set; }
+        public int SharedTrailPointCount { get; private set; }
+        public Rect DirectPlanRowRect { get; private set; }
+        public Rect GentlePlanRowRect { get; private set; }
+        public Trail HighlightedPlanTrail { get; private set; }
 
         private void Start()
         {
@@ -255,6 +276,81 @@ namespace TrekkingOnline.Prototype
                 gentleMaxRel = directMaxRel;
             }
             elevationProfileBuilt = true;
+            BuildTrailComparison();
+        }
+
+        private void BuildTrailComparison()
+        {
+            Vector3[] direct = fieldMap.DirectTrail;
+            Vector3[] gentle = fieldMap.GentleTrail;
+            if (direct == null || gentle == null || direct.Length < 2 || gentle.Length < 2)
+            {
+                return;
+            }
+
+            // The trails share their first points (trailhead to junction); steepness is measured where they differ.
+            int shared = 1;
+            while (shared < direct.Length && shared < gentle.Length
+                && Vector2.Distance(new Vector2(direct[shared].x, direct[shared].z), new Vector2(gentle[shared].x, gentle[shared].z)) < 0.05f)
+            {
+                shared++;
+            }
+            SharedTrailPointCount = shared;
+            DirectComparison = MeasureTrail(direct, shared - 1);
+            GentleComparison = MeasureTrail(gentle, shared - 1);
+            HasTrailComparison = true;
+        }
+
+        private TrailComparison MeasureTrail(Vector3[] trail, int branchStart)
+        {
+            float total = 0f;
+            float branch = 0f;
+            for (int i = 1; i < trail.Length; i++)
+            {
+                float segment = Vector2.Distance(new Vector2(trail[i - 1].x, trail[i - 1].z), new Vector2(trail[i].x, trail[i].z));
+                total += segment;
+                if (i > branchStart) branch += segment;
+            }
+
+            // Terrain height every metre along the branch, then the steepest rise over any 10 m of it.
+            int steps = Mathf.Max(1, Mathf.CeilToInt(branch));
+            var heights = new float[steps + 1];
+            for (int k = 0; k <= steps; k++)
+            {
+                Vector2 p = PointAlong(trail, branchStart, Mathf.Min(branch, k));
+                heights[k] = fieldMap.SampleTerrainHeight(p.x, p.y);
+            }
+            int window = Mathf.Min(steps, Mathf.RoundToInt(GradeWindowMeters));
+            float maxGrade = 0f;
+            for (int k = 0; k + window <= steps; k++)
+            {
+                float run = Mathf.Min(branch, k + window) - k;
+                if (run > 0.01f) maxGrade = Mathf.Max(maxGrade, (heights[k + window] - heights[k]) / run);
+            }
+
+            return new TrailComparison
+            {
+                OneWayMeters = total,
+                BranchMeters = branch,
+                BranchAverageGradePercent = branch > 0.01f ? (heights[steps] - heights[0]) / branch * 100f : 0f,
+                BranchMaxGradePercent = maxGrade * 100f
+            };
+        }
+
+        private static Vector2 PointAlong(Vector3[] trail, int startIndex, float distance)
+        {
+            for (int i = startIndex + 1; i < trail.Length; i++)
+            {
+                Vector2 a = new(trail[i - 1].x, trail[i - 1].z);
+                Vector2 b = new(trail[i].x, trail[i].z);
+                float length = Vector2.Distance(a, b);
+                if (distance <= length || i == trail.Length - 1)
+                {
+                    return Vector2.Lerp(a, b, length > 0.0001f ? Mathf.Clamp01(distance / length) : 0f);
+                }
+                distance -= length;
+            }
+            return new Vector2(trail[^1].x, trail[^1].z);
         }
 
         private float[] BuildProfileSamples(Vector3[] trail, out float minRel, out float maxRel)
@@ -409,7 +505,11 @@ namespace TrekkingOnline.Prototype
 
             bool showStats = JourneyRect.width == 0f;
             float contentH = headerH + divGap + subH;
-            if (planning) contentH += rowH * 2f;
+            bool showComparison = planning && HasTrailComparison;
+            float planRowH = Mathf.Round(28f * scale);
+            float planNoteH = Mathf.Round(22f * scale);
+            if (showComparison) contentH += planRowH * 2f + planNoteH;
+            else if (planning) contentH += rowH * 2f;
             else if (showStats) contentH += rowH;
             if (showChecklist) contentH += divGap + rowH * 3f;
             if (showOrderHint) contentH += rowH + Mathf.Round(4f * scale);
@@ -458,7 +558,14 @@ namespace TrekkingOnline.Prototype
             clipped |= PrototypeHud.IsTextClipped(stageText, caption, stageRect.width);
             y += subH;
 
-            if (planning)
+            DirectPlanRowRect = GentlePlanRowRect = Rect.zero;
+            HighlightedPlanTrail = Trail.None;
+            if (showComparison)
+            {
+                // The key guide below already lists WASD and mouse look, so the comparison replaces that hint line.
+                clipped |= DrawTrailComparison(x, stageRect, innerW, planRowH, planNoteH, ref y);
+            }
+            else if (planning)
             {
                 string planLine = PlannedTrail == Trail.None
                     ? "[1] Lối dốc   ·   [2] Lối thoải"
@@ -543,6 +650,80 @@ namespace TrekkingOnline.Prototype
 
             LastRouteTextClipped = clipped;
             GUI.depth = previousDepth;
+        }
+
+        // Two compact rows at the trailhead; the planned trail is highlighted, selection stays on keys 1 and 2.
+        private bool DrawTrailComparison(float x, Rect stageRect, float innerW, float rowH, float noteH, ref float top)
+        {
+            float y = top;
+            float s = PrototypeHud.Scale;
+            float colW = Mathf.Round(62f * s);
+            float maxX = x + innerW - colW;
+            float avgX = maxX - colW;
+            float lenX = avgX - colW;
+            bool clipped = false;
+
+            clipped |= Header(lenX, "Dài");
+            clipped |= Header(avgX, "TB");
+            clipped |= Header(maxX, "Max");
+
+            clipped |= Row(Trail.Direct, "1", "Lối dốc", DirectComparison);
+            clipped |= Row(Trail.Gentle, "2", "Lối thoải", GentleComparison);
+
+            const string note = "Một chiều · dốc sau ngã rẽ, Max theo 10 m";
+            Rect noteRect = new(x, y, innerW, noteH);
+            GUI.Label(noteRect, note, planNoteStyle);
+            clipped |= Overflows(note, planNoteStyle, noteRect.width);
+            y += noteH;
+            top = y;
+            return clipped;
+
+            bool Header(float left, string text)
+            {
+                Rect r = new(left, stageRect.y + Mathf.Round(4f * s), colW, stageRect.height);
+                GUI.Label(r, text, planHeaderStyle);
+                return Overflows(text, planHeaderStyle, r.width);
+            }
+
+            bool Row(Trail trail, string key, string name, TrailComparison metrics)
+            {
+                bool selected = PlannedTrail == trail;
+                Rect row = new(x - Mathf.Round(6f * s), y, innerW + Mathf.Round(12f * s), rowH);
+                if (trail == Trail.Direct) DirectPlanRowRect = row; else GentlePlanRowRect = row;
+                if (selected)
+                {
+                    HighlightedPlanTrail = trail;
+                    PrototypeHud.DrawRoundedPanel(row, PrototypeHud.AccentSoft, PrototypeHud.Accent, Mathf.Round(5f * s), 1f);
+                }
+
+                float keyH = Mathf.Round(19f * s);
+                Rect keyRect = new(x, y + Mathf.Round((rowH - keyH) * .5f), keyH, keyH);
+                PrototypeHud.DrawRoundedPanel(keyRect, PrototypeHud.BackgroundDeep,
+                    selected ? PrototypeHud.Accent : PrototypeHud.WarmBorderStrong, Mathf.Round(4f * s), 1f);
+                progressStyle.normal.textColor = selected ? PrototypeHud.Accent : PrototypeHud.Cream;
+                GUI.Label(keyRect, key, progressStyle);
+                progressStyle.normal.textColor = PrototypeHud.Accent;
+
+                Rect nameRect = new(keyRect.xMax + Mathf.Round(7f * s), y, lenX - keyRect.xMax - Mathf.Round(7f * s), rowH);
+                GUIStyle nameStyle = checkActiveStyle;
+                nameStyle.normal.textColor = selected ? PrototypeHud.Accent : PrototypeHud.Cream;
+                GUI.Label(nameRect, name, nameStyle);
+                string length = $"{metrics.OneWayMeters:F0} m";
+                string average = $"{metrics.BranchAverageGradePercent:F0}%";
+                string steepest = $"{metrics.BranchMaxGradePercent:F0}%";
+                GUI.Label(new Rect(lenX, y, colW, rowH), length, planValueStyle);
+                GUI.Label(new Rect(avgX, y, colW, rowH), average, planValueStyle);
+                GUI.Label(new Rect(maxX, y, colW, rowH), steepest, planValueStyle);
+                nameStyle.normal.textColor = PrototypeHud.Cream;
+                y += rowH;
+                return Overflows(name, nameStyle, nameRect.width)
+                    || Overflows(length, planValueStyle, colW)
+                    || Overflows(average, planValueStyle, colW)
+                    || Overflows(steepest, planValueStyle, colW);
+            }
+
+            // Stricter than the shared check: these narrow columns must fit without wrapping.
+            static bool Overflows(string text, GUIStyle style, float width) => style.CalcSize(new GUIContent(text)).x > width;
         }
 
         private bool DrawJourney(Rect rect, float s)
@@ -836,6 +1017,29 @@ namespace TrekkingOnline.Prototype
                 fontSize = PrototypeHud.FontSize(21),
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleLeft,
+                normal = { textColor = PrototypeHud.Cream }
+            };
+            planHeaderStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(13),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleRight,
+                wordWrap = false,
+                normal = { textColor = PrototypeHud.CreamMuted }
+            };
+            planNoteStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(13),
+                alignment = TextAnchor.MiddleLeft,
+                wordWrap = false,
+                normal = { textColor = PrototypeHud.CreamMuted }
+            };
+            planValueStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(16),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleRight,
+                wordWrap = false,
                 normal = { textColor = PrototypeHud.Cream }
             };
             elevAxisStyle = new GUIStyle(GUI.skin.label)
