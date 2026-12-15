@@ -60,9 +60,14 @@ namespace TrekkingOnline.Prototype
         private static Texture2D downTriangleTex;
         private static Texture2D discTex;
 
+        // Test harnesses lay the HUD out for another resolution in batch mode, where Screen is fixed. Null means Screen.
+        public static Vector2Int? ScreenSizeOverride;
+        public static int ScreenWidth => ScreenSizeOverride?.x ?? Screen.width;
+        public static int ScreenHeight => ScreenSizeOverride?.y ?? Screen.height;
+
         // Constrain both axes so a laptop Game View can fit the cards and the six actions.
-        public static float BaseScale => Mathf.Clamp(Mathf.Min(Screen.width / 1660f,
-            (Screen.height + 420f) / 1500f, Screen.height / 920f), .58f, 1.3f);
+        public static float BaseScale => Mathf.Clamp(Mathf.Min(ScreenWidth / 1660f,
+            (ScreenHeight + 420f) / 1500f, ScreenHeight / 920f), .58f, 1.3f);
 
         // Player HUD size, remembered between launches by HudPreferencesStore. Presets multiply BaseScale; the default
         // preset is exactly BaseScale. SizeIndex is the nominal choice; Scale fits it to the current resolution.
@@ -81,7 +86,7 @@ namespace TrekkingOnline.Prototype
         public const float RailHeightBudget = 864f;
         public const float MinReadableScale = .76f;
 
-        public static float FitMaxScale => Mathf.Min(Screen.width / RailWidthBudget, Screen.height / RailHeightBudget);
+        public static float FitMaxScale => Mathf.Min(ScreenWidth / RailWidthBudget, ScreenHeight / RailHeightBudget);
 
         public static float Scale
         {
@@ -143,13 +148,13 @@ namespace TrekkingOnline.Prototype
         public static float GuideWidth => Mathf.Round(272f * Scale);
         public static float GpsHintHeight => Mathf.Round(42f * Scale);
         public static float CompassWidth => Mathf.Min(Mathf.Round(746f * Scale),
-            Screen.width - RightRailWidth * 2f - Margin * 4f);
+            ScreenWidth - RightRailWidth * 2f - Margin * 4f);
 
         public static float SlotGap => Mathf.Round(6f * Scale);
         public static float DockPadding => Mathf.Round(6f * Scale);
         public static float SlotHeight => Mathf.Round(78f * Scale);
         public static float DockHeight => SlotHeight + DockPadding * 2f;
-        public static float DockTop => Screen.height - Margin - DockHeight;
+        public static float DockTop => ScreenHeight - Margin - DockHeight;
         public static float SurvivalStripWidth => Mathf.Round(398f * Scale);
         public static float SurvivalStripHeight => Mathf.Round(82f * Scale);
         public static float BottomClusterGap => Mathf.Round(30f * Scale);
@@ -160,9 +165,9 @@ namespace TrekkingOnline.Prototype
         {
             float combinedW = SurvivalStripWidth + BottomClusterGap + ComputeHotbarWidth(ActionCount);
             // The map is now halfway up the left edge. Reserve the right edge for the condition panel.
-            float left = Mathf.Min((Screen.width - combinedW) * .5f,
-                Screen.width - Margin - RightRailWidth - PanelGap - combinedW);
-            return new Rect(Mathf.Max(Margin, Mathf.Floor(left)), Screen.height - Margin - SurvivalStripHeight,
+            float left = Mathf.Min((ScreenWidth - combinedW) * .5f,
+                ScreenWidth - Margin - RightRailWidth - PanelGap - combinedW);
+            return new Rect(Mathf.Max(Margin, Mathf.Floor(left)), ScreenHeight - Margin - SurvivalStripHeight,
                 SurvivalStripWidth, SurvivalStripHeight);
         }
 
@@ -172,7 +177,7 @@ namespace TrekkingOnline.Prototype
             float dockW = ComputeHotbarWidth(slots);
             if (slots <= 2)
             {
-                float centeredLeft = Mathf.Round((Screen.width - dockW) * 0.5f);
+                float centeredLeft = Mathf.Round((ScreenWidth - dockW) * 0.5f);
                 return new Rect(centeredLeft, DockTop, dockW, DockHeight);
             }
 

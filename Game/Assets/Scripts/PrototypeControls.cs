@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
@@ -14,6 +15,7 @@ namespace TrekkingOnline.Prototype
         private int cachedScaleKey;
         private GUIStyle guideHeading;
         private GUIStyle guideText;
+        private GUIStyle panelSmallText;
         private PrototypeGpsWatch watch;
         private PrototypeRoute route;
         private PrototypeJournal journal;
@@ -108,6 +110,13 @@ namespace TrekkingOnline.Prototype
         private KeyControl guideKey;
         private KeyControl opacityKey;
         private KeyControl minimapKey;
+        private KeyControl hudPanelKey;
+
+        // "Tùy chỉnh HUD": small mouse panel for the existing size, background and minimap choices. Closed by default;
+        // U or the U cap in the H guide header opens it; U, Esc or × closes it. Never open together with M, C, G or J.
+        public bool IsHudPanelOpen { get; private set; }
+        public bool HudPanelKeyBound => hudPanelKey != null;
+        public bool LastHudPanelTextClipped { get; private set; }
 
         public Vector2 Movement { get; private set; }
         public bool RunHeld { get; private set; }
@@ -135,7 +144,7 @@ namespace TrekkingOnline.Prototype
             Mouse mouse = Mouse.current;
             bool clicked = mouse != null && mouse.leftButton.wasPressedThisFrame;
             Vector2 pointer = clicked ? mouse.position.ReadValue() : Vector2.zero;
-            pointer.y = Screen.height - pointer.y;
+            pointer.y = PrototypeHud.ScreenHeight - pointer.y;
 
             if (keyboard != null)
             {
@@ -146,10 +155,14 @@ namespace TrekkingOnline.Prototype
             // Saves the chosen state (also while the full map hides the minimap), only when N is pressed.
             if (extendedControls && keyboard != null && minimapKey != null && minimapKey.wasPressedThisFrame && fieldMap != null)
             {
-                fieldMap.ToggleMinimap();
-                minimapPreference = fieldMap.MinimapEnabled;
-                SaveHudPreferences();
+                ToggleMinimapChoice();
                 survival?.ShowHudNotice(fieldMap.MinimapEnabled ? "Bản đồ nhỏ: Bật" : "Bản đồ nhỏ: Tắt · N để bật lại");
+            }
+
+            // A click used by the HUD panel (or its entry) goes no further: no guide fold, no hotbar action.
+            if (extendedControls && fieldMap != null && HandleHudPanel(keyboard, clicked, pointer))
+            {
+                clicked = false;
             }
 
             if (extendedControls && guideHeader.width > 0f && ((keyboard != null && guideKey != null && guideKey.wasPressedThisFrame)
@@ -250,6 +263,191 @@ namespace TrekkingOnline.Prototype
             survival.ShowHudNotice($"Cỡ HUD: {PrototypeHud.SizeName} {PrototypeHud.EffectiveSizePercent}%{limit}{back}");
         }
 
+        // Same state and save path as N.
+        private void ToggleMinimapChoice()
+        {
+            fieldMap.ToggleMinimap();
+            minimapPreference = fieldMap.MinimapEnabled;
+            SaveHudPreferences();
+        }
+
+        private bool OtherOverlayOpen => fieldMap.IsOpen || (survival != null && survival.IsConditionPanelOpen)
+            || (watch != null && watch.IsVisible) || (journal != null && journal.IsOpen);
+
+        // Returns true when the click was used by the panel or its entry.
+        private bool HandleHudPanel(Keyboard keyboard, bool clicked, Vector2 pointer)
+        {
+            bool blocked = OtherOverlayOpen;
+            if (IsHudPanelOpen && blocked)
+            {
+                IsHudPanelOpen = false;
+            }
+            bool key = keyboard != null && hudPanelKey != null && hudPanelKey.wasPressedThisFrame;
+            bool escape = keyboard != null && keyboard.escapeKey.wasPressedThisFrame;
+            bool entry = clicked && HudPanelEntryRect.Contains(pointer);
+            if (IsHudPanelOpen && (key || escape || entry))
+            {
+                IsHudPanelOpen = false;
+                return entry;
+            }
+            if (!IsHudPanelOpen && (key || entry) && !blocked)
+            {
+                IsHudPanelOpen = true;
+                return entry;
+            }
+            if (!IsHudPanelOpen || !clicked)
+            {
+                return false;
+            }
+
+            HudPanelLayout layout = CurrentHudPanelLayout();
+            if (!layout.Panel.Contains(pointer))
+            {
+                return false;
+            }
+            if (layout.Close.Contains(pointer))
+            {
+                IsHudPanelOpen = false;
+                return true;
+            }
+            for (int i = 0; i < layout.Size.Length; i++)
+            {
+                if (layout.Size[i].Contains(pointer) && PrototypeHud.StepSize(i - PrototypeHud.SizeIndex))
+                {
+                    SaveHudPreferences();
+                }
+            }
+            for (int i = 0; i < layout.Opacity.Length; i++)
+            {
+                if (layout.Opacity[i].Contains(pointer) && i != PrototypeHud.OpacityIndex)
+                {
+                    while (PrototypeHud.OpacityIndex != i) PrototypeHud.CycleOpacity();
+                    SaveHudPreferences();
+                }
+            }
+            for (int i = 0; i < layout.Minimap.Length; i++)
+            {
+                if (layout.Minimap[i].Contains(pointer) && fieldMap.MinimapEnabled != (i == 0))
+                {
+                    ToggleMinimapChoice();
+                }
+            }
+            return true;
+        }
+
+        public sealed class HudPanelLayout
+        {
+            public Rect Panel, Header, Close, Footer;
+            public Rect[] Size, Opacity, Minimap;
+            // Non-button text: (rect, text, font size at 1080p). Buttons use 14 bold, the title 18 bold.
+            public readonly List<(Rect rect, string text, int fontAt1080)> Texts = new();
+        }
+
+        public static readonly string[] MinimapChoiceNames = { "Bật", "Tắt" };
+
+        // Centred above the bottom cluster and its warning banner, clear of the minimap and the right rail.
+        public HudPanelLayout CurrentHudPanelLayout()
+        {
+            float s = PrototypeHud.Scale;
+            float w = Mathf.Round(392f * s), pad = Mathf.Round(14f * s), headerH = Mathf.Round(44f * s);
+            float rowH = Mathf.Round(50f * s), footerH = Mathf.Round(28f * s), labelW = Mathf.Round(104f * s);
+            float gap = Mathf.Round(6f * s), buttonH = Mathf.Round(34f * s);
+            float h = headerH + rowH * 3f + footerH + gap;
+            float lowest = PrototypeHud.DockTop - Mathf.Round(36f * s) - PrototypeHud.PanelGap * 3f;
+            float y = Mathf.Round(Mathf.Max(PrototypeHud.Margin, Mathf.Min((PrototypeHud.ScreenHeight - h) * .5f, lowest - h)));
+            var layout = new HudPanelLayout { Panel = new Rect(Mathf.Round((PrototypeHud.ScreenWidth - w) * .5f), y, w, h) };
+            Rect p = layout.Panel;
+            layout.Header = new Rect(p.x, p.y, w, headerH);
+            float closeSize = Mathf.Round(28f * s);
+            layout.Close = new Rect(p.xMax - pad - closeSize + Mathf.Round(4f * s), p.y + Mathf.Round((headerH - closeSize) * .5f), closeSize, closeSize);
+            layout.Texts.Add((new Rect(p.x + pad, p.y, w - 2f * pad - closeSize, headerH), "Tùy chỉnh HUD", 18));
+
+            int size = PrototypeHud.SizePresets[PrototypeHud.SizeIndex], effective = PrototypeHud.EffectiveSizePercent;
+            string sizeValue = effective == size ? $"{effective}%" : $"{size}% → {effective}%";
+            string opacityValue = $"{PrototypeHud.OpacityPresets[PrototypeHud.OpacityIndex]}%";
+            string minimapValue = minimapKey != null ? "phím N" : "chỉ bằng chuột";
+            layout.Size = Row(0, "Cỡ HUD", sizeValue, PrototypeHud.SizeNames.Length);
+            layout.Opacity = Row(1, "Nền HUD", opacityValue, PrototypeHud.OpacityNames.Length);
+            layout.Minimap = Row(2, "Bản đồ nhỏ", minimapValue, MinimapChoiceNames.Length);
+            layout.Footer = new Rect(p.x + pad, p.y + headerH + rowH * 3f, w - 2f * pad, footerH);
+            layout.Texts.Add((layout.Footer, hudPanelKey != null ? "U hoặc Esc: đóng · tự lưu" : "Esc: đóng · tự lưu", 12));
+            return layout;
+
+            Rect[] Row(int index, string label, string value, int count)
+            {
+                float top = p.y + headerH + index * rowH;
+                float half = Mathf.Round(rowH * .5f);
+                layout.Texts.Add((new Rect(p.x + pad, top + Mathf.Round(4f * s), labelW, half - Mathf.Round(4f * s)), label, 16));
+                layout.Texts.Add((new Rect(p.x + pad, top + half, labelW, half - Mathf.Round(6f * s)), value, 12));
+                float left = p.x + pad + labelW, area = w - 2f * pad - labelW;
+                float bw = Mathf.Floor((area - gap * (count - 1)) / count);
+                var rects = new Rect[count];
+                for (int i = 0; i < count; i++)
+                    rects[i] = new Rect(left + i * (bw + gap), Mathf.Round(top + (rowH - buttonH) * .5f), bw, buttonH);
+                return rects;
+            }
+        }
+
+        public Rect HudPanelRect => IsHudPanelOpen ? CurrentHudPanelLayout().Panel : Rect.zero;
+
+        // U cap in the H guide header, left of H. Present whenever the guide is.
+        public Rect HudPanelEntryRect
+        {
+            get
+            {
+                if (!GuideGeometry(out _, out Rect header, out _, out _)) return Rect.zero;
+                float s = PrototypeHud.Scale, keyH = Mathf.Round(23f * s), padding = Mathf.Round(14f * s);
+                return new Rect(header.xMax - padding - keyH * 2f - Mathf.Round(6f * s), header.center.y - keyH * .5f, keyH, keyH);
+            }
+        }
+
+        private bool DrawHudPanel()
+        {
+            if (!IsHudPanelOpen || OtherOverlayOpen)
+            {
+                return false;
+            }
+            HudPanelLayout layout = CurrentHudPanelLayout();
+            float s = PrototypeHud.Scale;
+            PrototypeHud.DrawRoundedPanel(layout.Panel, PrototypeHud.Background, PrototypeHud.WarmBorder);
+            PrototypeHud.Fill(new Rect(layout.Panel.x + Mathf.Round(14f * s), layout.Header.yMax - 4f * s, layout.Panel.width - Mathf.Round(28f * s), 1), PrototypeHud.Divider);
+            bool clipped = false;
+            foreach (var (rect, text, font) in layout.Texts)
+            {
+                GUIStyle style = font == 18 ? guideHeading : font == 16 ? guideText : panelSmallText;
+                GUI.Label(rect, text, style);
+                clipped |= PrototypeHud.IsTextClipped(text, style, rect.width);
+            }
+
+            Vector2 mouse = Event.current.mousePosition;
+            bool closeHover = layout.Close.Contains(mouse);
+            PrototypeHud.DrawRoundedPanel(layout.Close, closeHover ? PrototypeHud.PanelHeader : PrototypeHud.BackgroundDeep,
+                closeHover ? PrototypeHud.WarmBorderStrong : PrototypeHud.WarmBorder, 4f * s);
+            shortcutLabel.normal.textColor = PrototypeHud.Cream;
+            GUI.Label(layout.Close, "×", shortcutLabel);
+            clipped |= Buttons(layout.Size, PrototypeHud.SizeNames, PrototypeHud.SizeIndex);
+            clipped |= Buttons(layout.Opacity, PrototypeHud.OpacityNames, PrototypeHud.OpacityIndex);
+            clipped |= Buttons(layout.Minimap, MinimapChoiceNames, fieldMap.MinimapEnabled ? 0 : 1);
+            LastHudPanelTextClipped = clipped;
+            return clipped;
+
+            bool Buttons(Rect[] rects, string[] names, int selected)
+            {
+                bool any = false;
+                for (int i = 0; i < rects.Length; i++)
+                {
+                    bool active = i == selected, hover = rects[i].Contains(mouse);
+                    Color fill = active ? new Color(.125f, .073f, .008f, .97f) : hover ? PrototypeHud.PanelHeader : PrototypeHud.PanelInner;
+                    Color border = active ? PrototypeHud.Accent : hover ? PrototypeHud.WarmBorderStrong : PrototypeHud.WarmBorder;
+                    PrototypeHud.DrawRoundedPanel(rects[i], fill, border, Mathf.Round(6f * s), active ? 2f : 1f);
+                    actionLabel.normal.textColor = active ? PrototypeHud.Accent : PrototypeHud.Cream;
+                    GUI.Label(rects[i], names[i], actionLabel);
+                    any |= PrototypeHud.IsTextClipped(names[i], actionLabel, rects[i].width - 4f);
+                }
+                return any;
+            }
+        }
+
         private void ClearMotionInputs()
         {
             Movement = Vector2.zero;
@@ -298,6 +496,13 @@ namespace TrekkingOnline.Prototype
                 || guideKey == drinkKey || guideKey == conditionKey || guideKey == forwardKey
                 || guideKey == backwardKey || guideKey == leftKey || guideKey == rightKey)
                 guideKey = null;
+            hudPanelKey = keyboard.FindKeyOnCurrentKeyboardLayout("u") ?? keyboard.uKey;
+            if (hudPanelKey == mapKey || hudPanelKey == resetKey || hudPanelKey == viewKey || hudPanelKey == restKey
+                || hudPanelKey == drinkKey || hudPanelKey == conditionKey || hudPanelKey == forwardKey || hudPanelKey == guideKey
+                || hudPanelKey == backwardKey || hudPanelKey == leftKey || hudPanelKey == rightKey || hudPanelKey == opacityKey
+                || hudPanelKey == minimapKey || hudPanelKey == keyboard.jKey || hudPanelKey == keyboard.gKey
+                || hudPanelKey == keyboard.tabKey || hudPanelKey == keyboard.escapeKey)
+                hudPanelKey = null;
         }
 
         private Vector2 ReadMovement(Keyboard keyboard)
@@ -384,6 +589,7 @@ namespace TrekkingOnline.Prototype
 
             clipped |= DrawGuide();
             LastHotbarTextClipped = clipped;
+            DrawHudPanel();
             GUI.depth = previousDepth;
         }
 
@@ -426,6 +632,10 @@ namespace TrekkingOnline.Prototype
                 fontStyle = FontStyle.Bold,
                 normal = { textColor = PrototypeHud.Cream }
             };
+            panelSmallText = new GUIStyle(guideText)
+            {
+                fontSize = PrototypeHud.FontSize(12), normal = { textColor = PrototypeHud.CreamMuted }
+            };
             cueStyle = new GUIStyle(GUI.skin.label)
             {
                 alignment = TextAnchor.MiddleCenter,
@@ -448,32 +658,52 @@ namespace TrekkingOnline.Prototype
 
         private static string HudSizeGuideText => $"Cỡ HUD {PrototypeHud.EffectiveSizePercent}%";
 
-        private bool DrawGuide()
+        // Guide rect, header and row height; false when the guide is hidden (another overlay open).
+        private bool GuideGeometry(out Rect rect, out Rect header, out bool expanded, out float row)
         {
-            GuideRect = guideHeader = Rect.zero;
-            if (!extendedControls || fieldMap.IsOpen || survival.IsConditionPanelOpen ||
-                (watch != null && watch.IsVisible) || (journal != null && journal.IsOpen)) return false;
+            rect = header = Rect.zero;
+            expanded = false;
+            row = 0f;
+            if (!extendedControls || fieldMap == null || OtherOverlayOpen) return false;
 
             float s = PrototypeHud.Scale;
             float w = PrototypeHud.GuideWidth;
-            float bottom = Screen.height - PrototypeHud.Margin - PrototypeHud.GpsHintHeight - PrototypeHud.PanelGap;
-            float header = Mathf.Round(46f * s);
+            float bottom = PrototypeHud.ScreenHeight - PrototypeHud.Margin - PrototypeHud.GpsHintHeight - PrototypeHud.PanelGap;
+            float headerH = Mathf.Round(46f * s);
             float padding = Mathf.Round(14f * s);
             float available = bottom - (route != null ? route.PanelRect.yMax : 0f) - PrototypeHud.PanelGap;
-            float row = Mathf.Min(Mathf.Round(32f * s), Mathf.Floor((available - header - padding) / GuideRows.Length));
-            bool expanded = !guideFolded && row >= Mathf.Round(24f * s);
-            float h = header + (expanded ? row * GuideRows.Length + padding : 0f);
-            float x = Screen.width - PrototypeHud.Margin - w;
-            GuideRect = new Rect(x, bottom - h, w, h);
-            guideHeader = new Rect(x, GuideRect.y, w, header);
+            row = Mathf.Min(Mathf.Round(32f * s), Mathf.Floor((available - headerH - padding) / GuideRows.Length));
+            expanded = !guideFolded && row >= Mathf.Round(24f * s);
+            float h = headerH + (expanded ? row * GuideRows.Length + padding : 0f);
+            float x = PrototypeHud.ScreenWidth - PrototypeHud.Margin - w;
+            rect = new Rect(x, bottom - h, w, h);
+            header = new Rect(x, rect.y, w, headerH);
+            return true;
+        }
+
+        private bool DrawGuide()
+        {
+            GuideRect = guideHeader = Rect.zero;
+            if (!GuideGeometry(out Rect guide, out Rect headerRect, out bool expanded, out float row)) return false;
+
+            float s = PrototypeHud.Scale;
+            float w = PrototypeHud.GuideWidth;
+            float header = headerRect.height;
+            float padding = Mathf.Round(14f * s);
+            float x = guide.x;
+            GuideRect = guide;
+            guideHeader = headerRect;
             PrototypeHud.DrawRoundedPanel(GuideRect, PrototypeHud.Background, PrototypeHud.WarmBorder);
             float keyH = Mathf.Round(23f * s);
             float left = x + padding;
-            Rect title = new(left, guideHeader.y, w - padding * 2f - 40f * s, header);
+            // The title stops before the U cap (HUD panel entry) that sits left of H.
+            Rect entry = HudPanelEntryRect;
+            Rect title = new(left, guideHeader.y, entry.x - Mathf.Round(4f * s) - left, header);
             string titleText = expanded ? "Phím điều khiển" : "Hiện hướng dẫn";
             GUI.Label(title, titleText, guideHeading);
             bool clipped = PrototypeHud.IsTextClipped(titleText, guideHeading, title.width);
             clipped |= DrawKey(new Rect(guideHeader.xMax - padding - keyH, guideHeader.center.y - keyH * .5f, keyH, keyH), "H", true);
+            clipped |= DrawKey(entry, hudPanelKey != null ? "U" : "...", IsHudPanelOpen);
             if (!expanded) return clipped;
 
             PrototypeHud.Fill(new Rect(left, guideHeader.yMax - 4f * s, w - 2f * padding, 1), PrototypeHud.Divider);

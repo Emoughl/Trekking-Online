@@ -9,6 +9,39 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — ValleyTrail, bảng “Tùy chỉnh HUD” bằng chuột trên PC
+
+Đã kiểm thử thao tác và kích thước bố cục theo phạm vi làm việc qua đêm Huy duyệt. Không build lại `.app`; bản playtest đã giao không thay đổi.
+
+- **Mở bảng:**
+  - Bấm phím **U**.
+  - Hoặc bấm chuột vào ô phím **U** mới ở đầu bảng hướng dẫn H, bên trái ô H. Ô này hiện cả khi H gập lẫn khi H mở.
+  - Bảng mặc định đóng. Ngoài ô U mới, giao diện lúc mở game giữ nguyên.
+- **Đóng bảng:** **U**, **Esc**, nút **×**, hoặc bấm lại ô U.
+- **Nội dung:** bảng nhỏ cùng kiểu HUD, đặt giữa màn hình, chỉ gồm ba lựa chọn sẵn có:
+  - **Cỡ HUD:** Nhỏ, Mặc định, Lớn. Khi màn hình giới hạn cỡ, dòng phụ ghi mức chọn và mức thực tế, ví dụ “125% → 110%” ở 720p.
+  - **Nền HUD:** Đậm, Vừa, Nhẹ.
+  - **Bản đồ nhỏ:** Bật, Tắt.
+- **Lưu:** bấm chuột đi qua đúng trạng thái và đường lưu của phím (−/=/0, O, N). Bấm lại lựa chọn đang chọn thì không ghi. Không thêm cài đặt, không đổi định dạng tệp, không kéo thả.
+- **Phím và bảng khác:**
+  - Phím 0, O, N, M, R giữ nguyên.
+  - Mở bản đồ lớn (M), bảng chỉ số (C), nhật ký (J) hay đồng hồ GPS (G) sẽ đóng bảng. Khi các bảng đó đang mở, U không mở được bảng HUD.
+- **Bấm chuột:** cú bấm trong bảng không lọt xuống thanh nút hay bảng hướng dẫn. Bảng không chặn phím đi lại. Sau khi đóng, mọi cú bấm và phím hoạt động như cũ.
+- **Khi không gán được phím:** nếu bố cục bàn phím làm U trùng phím khác, U không được gán và ô vào hiện “...”. Nếu N không gán được, dòng bản đồ nhỏ ghi “chỉ bằng chuột”. Bảng vẫn đổi được bằng chuột.
+- **Hỗ trợ kiểm thử:** thêm `PrototypeHud.ScreenSizeOverride` để đo bố cục ở độ phân giải khác trong batch mode. Khi không đặt giá trị, game dùng `Screen` như cũ.
+
+**Kiểm thử** — Unity 6000.6.10f1 `-batchmode`, Play Mode `ValleyTrail.unity` trên bản sao cô lập (tên riêng, HOME riêng, cài đặt và nhật ký trỏ vào sandbox). Hai tiến trình Editor độc lập, bàn phím và chuột ảo thật: 111/111 kiểm tra đạt, 0 lỗi console.
+- **Bố cục** ở 720p và 1080p, cả 3 cỡ, dùng chính hàm bố cục mà OnGUI vẽ theo:
+  - bảng nằm trong lề màn hình, không chồng thanh nút, dải sinh tồn, băng cảnh báo rộng nhất, bản đồ nhỏ, cột phải/bảng H hay la bàn;
+  - các nút không chồng nhau, cạnh nhỏ nhất 26–42 px;
+  - chữ vừa khung, đo bằng font IMGUI mặc định;
+  - tiêu đề H vẫn vừa khi có thêm ô U.
+- **Thao tác:** U, Esc, ×, bấm ô U (không làm gập H), bấm cỡ, nền và bản đồ nhỏ (mỗi thay đổi ghi đúng 1 lần, bấm lại không ghi), N, 0, O, R khi bảng mở, M, C, J, G đóng bảng, W vẫn đi và thả ra là dừng, nút V dùng được sau khi đóng.
+- **Mở lại game:** bảng đóng, ba lựa chọn được khôi phục.
+- **Khi không gán được U/N:** giả lập bằng cách xóa phím đã gán.
+
+**Giới hạn** — Batch mode không chạy OnGUI, nên phần vẽ (`DrawHudPanel`, ô U trong H) đã biên dịch nhưng chưa từng chạy. Chưa có ảnh chụp, chưa thấy tận mắt màu, hover hay chữ. Chưa thử bấm vào đầu H để gập/mở, vì vùng này chỉ có sau khi OnGUI vẽ. Ở 720p ô U chỉ 17 × 17 px, bằng ô H sẵn có. Chưa thử bố cục bàn phím khác US thật. Cần mở trong Editor có cửa sổ hoặc bản build để duyệt phần nhìn.
+
 ### 2026-12-16 — ValleyTrail, nhớ lựa chọn bản đồ nhỏ (N) giữa các lần chơi
 
 Đã qua kiểm thử trong phạm vi làm việc qua đêm Huy duyệt. Không build lại `.app`.
