@@ -18,7 +18,7 @@ namespace TrekkingOnline.Prototype
         private PrototypeOrbitCamera orbitCamera;
         private Func<Vector3, bool> restSpotCheck;
         private Func<Vector3, bool> waterRefillCheck;
-        private Func<Vector3, string> placeHint;
+        private Func<Vector3, PlaceCue> placeCue;
         private Func<Vector3, string> restPlaceName;
 
         private string statusNotice;
@@ -70,10 +70,15 @@ namespace TrekkingOnline.Prototype
             ResetCondition();
         }
 
-        // Optional place-specific text: a short contextual hint and the name used in the rest confirmation.
-        public void SetPlaceHints(Func<Vector3, string> hint, Func<Vector3, string> restPlace)
+        // Discovery cue for a named rest place, shown on the E hotbar slot (never in the warning banner).
+        public enum PlaceCue { None, Nearby, Here }
+
+        public PlaceCue CurrentPlaceCue { get; private set; }
+
+        // Optional place-specific cue and the name used in the rest confirmation.
+        public void SetPlaceHints(Func<Vector3, PlaceCue> cue, Func<Vector3, string> restPlace)
         {
-            placeHint = hint;
+            placeCue = cue;
             restPlaceName = restPlace;
         }
 
@@ -158,6 +163,7 @@ namespace TrekkingOnline.Prototype
             Vector3 pos = walker.transform.position;
             IsAtRestSpot = restSpotCheck != null && restSpotCheck(pos);
             CanRefillWater = waterRefillCheck != null && waterRefillCheck(pos);
+            CurrentPlaceCue = placeCue != null ? placeCue(pos) : PlaceCue.None;
 
             float uphillDeg = walker.SignedTravelGrade > 0.02f
                 ? Mathf.Asin(Mathf.Clamp01(walker.SignedTravelGrade)) * Mathf.Rad2Deg
@@ -577,11 +583,6 @@ namespace TrekkingOnline.Prototype
             if (!string.IsNullOrEmpty(statusNotice))
             {
                 return statusNotice;
-            }
-            string hint = placeHint != null ? placeHint(walker.transform.position) : null;
-            if (!string.IsNullOrEmpty(hint))
-            {
-                return hint;
             }
             if (IsExhausted)
             {

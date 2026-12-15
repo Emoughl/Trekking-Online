@@ -10,6 +10,7 @@ namespace TrekkingOnline.Prototype
         private GUIStyle actionLabel;
         private GUIStyle shortcutLabel;
         private GUIStyle countBadgeStyle;
+        private GUIStyle cueStyle;
         private int cachedScaleKey;
         private GUIStyle guideHeading;
         private GUIStyle guideText;
@@ -41,6 +42,8 @@ namespace TrekkingOnline.Prototype
 
         public Rect DockRect { get; private set; }
         public bool LastHotbarTextClipped { get; private set; }
+        public Rect RestCueRect { get; private set; }
+        public string RestCueText { get; private set; }
         public int ActiveActionCount => extendedControls ? PrototypeHud.ActionCount : 2;
         public Rect GetActionSlotRect(int index) => ButtonRect(index);
 
@@ -254,6 +257,7 @@ namespace TrekkingOnline.Prototype
                 if (survival != null)
                 {
                     clipped |= DrawAction(3, survival.IsResting ? "Đứng" : "Nghỉ", "E", HudIcon.Rest, survival.IsResting);
+                    clipped |= DrawRestCue(ButtonRect(3));
                     bool refillReady = survival.CanRefillWater && survival.WaterSips < PrototypeSurvival.MaxWaterSips;
                     string drinkLabel = refillReady ? "Lấy" : "Uống";
                     clipped |= DrawAction(4, drinkLabel, "F", HudIcon.Water, refillReady,
@@ -305,6 +309,15 @@ namespace TrekkingOnline.Prototype
                 alignment = TextAnchor.MiddleCenter,
                 fontSize = PrototypeHud.FontSize(14),
                 fontStyle = FontStyle.Bold,
+                normal = { textColor = PrototypeHud.Cream }
+            };
+            cueStyle = new GUIStyle(GUI.skin.label)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = PrototypeHud.FontSize(12),
+                fontStyle = FontStyle.Bold,
+                clipping = TextClipping.Overflow,
+                padding = new RectOffset(0, 0, 0, 0),
                 normal = { textColor = PrototypeHud.Cream }
             };
         }
@@ -376,6 +389,36 @@ namespace TrekkingOnline.Prototype
             shortcutLabel.normal.textColor = highlighted ? PrototypeHud.Accent : PrototypeHud.Cream;
             GUI.Label(key, text, shortcutLabel);
             return PrototypeHud.IsTextClipped(text, shortcutLabel, key.width);
+        }
+
+        // Compact tab on the top edge of the E slot: discovery near a rest place, eligibility at it, confirmation while resting.
+        private bool DrawRestCue(Rect slot)
+        {
+            PrototypeSurvival.PlaceCue cue = survival.CurrentPlaceCue;
+            bool resting = survival.IsResting;
+            string text = cue == PrototypeSurvival.PlaceCue.Here ? (resting ? "Đang nghỉ" : "Ghế · E")
+                : cue == PrototypeSurvival.PlaceCue.Nearby && !resting ? "Ghế gần" : null;
+            RestCueText = text;
+            if (text == null)
+            {
+                RestCueRect = Rect.zero;
+                return false;
+            }
+
+            float scale = PrototypeHud.Scale;
+            float textW = cueStyle.CalcSize(new GUIContent(text)).x;
+            float h = Mathf.Round(20f * scale);
+            // Stays within the slot's width and sits on the dock's top edge, clear of the key badge and neighbours.
+            float w = Mathf.Min(Mathf.Round(textW + 14f * scale), slot.width);
+            Rect tab = new(Mathf.Round(slot.center.x - w * .5f), Mathf.Round(DockRect.y - h + 1f), w, h);
+            RestCueRect = tab;
+            bool strong = cue == PrototypeSurvival.PlaceCue.Here;
+            Color fill = strong && resting ? new Color(.125f, .073f, .008f, .97f) : PrototypeHud.BackgroundDeep;
+            Color border = strong ? PrototypeHud.Accent : PrototypeHud.WarmBorderStrong;
+            PrototypeHud.DrawRoundedPanel(tab, fill, border, Mathf.Round(h * .5f), strong ? 1.4f : 1f);
+            cueStyle.normal.textColor = strong ? PrototypeHud.Accent : PrototypeHud.Cream;
+            GUI.Label(tab, text, cueStyle);
+            return PrototypeHud.IsTextClipped(text, cueStyle, tab.width);
         }
 
         private bool DrawAction(

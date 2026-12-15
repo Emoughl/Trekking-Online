@@ -9,6 +9,18 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-15 — ValleyTrail, gợi ý trại trên ô E và trả lại thứ tự cảnh báo
+
+- Gợi ý khu trại rời khỏi ô cảnh báo. Ô cảnh báo trở lại đúng thứ tự cũ: thông báo vừa thao tác, kiệt sức, khát, ngoài đường mòn, gần nguồn nước. Gợi ý trại chuyển thành một nhãn nhỏ trên mép trên của dock, ngay trên ô **E** của thanh phím, không rộng quá ô.
+- Nhãn có ba trạng thái. Đứng cách ghế không quá 10 m và nhìn thấy ghế thì hiện “Ghế gần”. Đứng trong vùng nghỉ thì hiện “Ghế · E” với viền màu nhấn. Khi đang nghỉ tại ghế thì hiện “Đang nghỉ”, và nhãn vẫn hiện khi ô cảnh báo bị chiếm bởi cảnh báo khác hoặc thông báo đã tắt.
+- `PrototypeSurvival.CurrentPlaceCue` thay cho chuỗi gợi ý trong ô cảnh báo. Phím **E**, vùng nhấp chuột của ô, thông báo xác nhận, mức hồi sức, bán kính và hình học trại, tuyến, nạp nước, scene và camera giữ nguyên.
+
+**Kiểm thử** — Chạy Unity 6000.6.10f1 Play Mode với `ValleyTrail.unity` trên bản sao sạch mới. Lượt cuối đạt 60/60 kiểm tra, không có lỗi console mới. Khi đến gần trại trong lúc kiệt sức, ảnh 1080p và 720p cho thấy cảnh báo kiệt sức và nhãn “Ghế gần” hiển thị cùng lúc. Tại ghế, nhãn “Ghế · E” giữ nguyên trong khi ô cảnh báo lần lượt hiện kiệt sức, khát và ngoài đường mòn. Kiệt sức vẫn được ưu tiên hơn khát. Nhấn phím **E** và nhấp chuột vào giữa ô E đều bật và tắt nghỉ. Nhấp vào nhãn, phía trên vùng của ô, không có tác dụng. Đang nghỉ mà nhấn **W** vẫn dừng nghỉ. Ở 1080p và 720p, nhãn và ô cảnh báo không chồng lên bảng HUD hay các ô khác, chữ tiếng Việt không bị cắt. Hồi sức ở trại (58,30 / 37,45 / 79,96) và ven đường (43,95 / 48,72) khớp lượt trước. Ở ven đường, cách trại 18,46 m, không có nhãn.
+
+**Giới hạn** — Nhãn ở 720p nhỏ, cao 15 px. Thông báo vừa thao tác vẫn được ưu tiên hơn cảnh báo trong 3,5 giây như trước. Sau khi nhấn **W** để dừng nghỉ, dòng “Đang nghỉ tại ghế…” có thể còn hiện tới 3,5 giây; hành vi này có từ trước. Chỉ số đầu được đặt bằng mã chỉ dùng trong test. Chưa thử bản build độc lập và tỷ lệ màn hình khác. Lỗi `SearchDatabase` của Editor đã có từ trước.
+
+_Đã được Product Owner duyệt ngày 2026-12-15._
+
 ### 2026-12-15 — ValleyTrail, nghỉ tại ghế khu trại
 
 - Khoảng đất trước ghế gỗ trở thành điểm nghỉ. Vùng nghỉ là hình tròn bán kính 1,3 m, tính từ hằng số bố cục trại `Site`, `DoorYaw` và vị trí ghế, không gồm phần lều. Vùng cách tim lối thoải 6,17 m, cách lối dốc 14,62 m, cách tim suối 36,74 m. `ValleyTrailCourse.IsAtRestSpot` thêm vùng này. Phím **E** và mức hồi sức giữ nguyên như ở trạm nghỉ và đài ngắm cảnh. Hệ số nước, vùng lấy nước, mốc, tuyến và collider giữ nguyên.
