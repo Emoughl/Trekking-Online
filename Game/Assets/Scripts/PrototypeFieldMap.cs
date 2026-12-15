@@ -8,6 +8,12 @@ namespace TrekkingOnline.Prototype
     {
         private static readonly Rect DefaultMapBounds = new(-18f, -17f, 52f, 48f);
         private static readonly Color PanelColor = new(0.012f, 0.026f, 0.023f, 0.96f);
+        private static readonly Color MinimapBg = new(0.032f, 0.088f, 0.068f, 0.94f);
+        private static readonly Color MinimapBorder = new(0.17f, 0.30f, 0.24f, 0.96f);
+        private static readonly Color CreamText = new(0.96f, 0.93f, 0.84f, 1f);
+        private static readonly Color NorthPillBg = new(0.024f, 0.068f, 0.052f, 0.86f);
+        private static readonly Color MutedPoi = new(0.92f, 0.89f, 0.78f, 0.62f);
+        private static readonly Color MarkerHalo = new(0.02f, 0.05f, 0.04f, 0.95f);
         private static readonly Color BrownTrail = new(0.79f, 0.44f, 0.20f);
         private static readonly Color BlueTrail = new(0.27f, 0.68f, 0.92f);
         private static readonly Color WalkedTrail = new(0.99f, 0.96f, 0.84f);
@@ -34,12 +40,52 @@ namespace TrekkingOnline.Prototype
         private Vector2 lastTracePoint;
         private Texture2D reliefMap;
         private GUIStyle titleStyle;
+        private GUIStyle miniTitleStyle;
+        private GUIStyle miniHintStyle;
+        private GUIStyle miniNorthStyle;
+        private GUIStyle miniFooterStyle;
+        private GUIStyle miniCountStyle;
 
         public bool IsOpen { get; private set; }
+        public bool IsMinimapVisible { get; private set; }
+        public Rect MinimapPanelRect { get; private set; }
+        public Rect MinimapCanvasRect { get; private set; }
+        public Vector2 MinimapPlayerScreenPos { get; private set; }
+        public Vector2 MinimapPlayerHeading2D { get; private set; }
+        public Vector2? MinimapObjectiveScreenPos { get; private set; }
+        public int ReliefTextureBuildCount { get; private set; }
+        public bool LastMinimapTextClipped { get; private set; }
         public int TracePointCount => trace.Count;
         public Rect MapBounds => mapBounds;
         public Vector3[] DirectTrail => directTrail;
         public Vector3[] GentleTrail => gentleTrail;
+
+        public Vector3? ActiveObjectivePoint
+        {
+            get
+            {
+                if (route == null || route.ReturnedToTrailhead || directTrail == null || directTrail.Length == 0)
+                {
+                    return null;
+                }
+                if (route.HasJunctionCheckpoint && !route.ReachedJunction && junctionPoint.HasValue)
+                {
+                    return junctionPoint.Value;
+                }
+                return route.ReachedDestination ? directTrail[0] : directTrail[^1];
+            }
+        }
+
+        public string MinimapObjectiveLabel
+        {
+            get
+            {
+                if (route == null) return "Bản đồ";
+                if (route.ReturnedToTrailhead) return "Hoàn thành";
+                if (route.HasJunctionCheckpoint && !route.ReachedJunction) return "Ngã rẽ";
+                return route.ReachedDestination ? "Về trạm nghỉ" : "Đài ngắm cảnh";
+            }
+        }
 
         public void ConfigureMap(
             Rect bounds,
@@ -108,7 +154,7 @@ namespace TrekkingOnline.Prototype
 
         private void OnGUI()
         {
-            if (!IsOpen || Event.current.type != EventType.Repaint)
+            if (Event.current.type != EventType.Repaint || walker == null || route == null)
             {
                 return;
             }
@@ -116,7 +162,19 @@ namespace TrekkingOnline.Prototype
             if (reliefMap == null)
             {
                 reliefMap = CreateReliefMap();
+                ReliefTextureBuildCount++;
             }
+
+            if (!IsOpen)
+            {
+                DrawMinimap();
+                return;
+            }
+
+            IsMinimapVisible = false;
+            MinimapPanelRect = Rect.zero;
+            MinimapCanvasRect = Rect.zero;
+            MinimapObjectiveScreenPos = null;
             titleStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold };
 
             const float gutter = PrototypeHud.Margin;
@@ -155,6 +213,244 @@ namespace TrekkingOnline.Prototype
             GUI.depth = previousDepth;
         }
 
+        private void DrawMinimap()
+        {
+            if (directTrail == null || directTrail.Length == 0 || gentleTrail == null || gentleTrail.Length == 0)
+            {
+                IsMinimapVisible = false;
+                return;
+            }
+
+            EnsureMinimapStyles();
+
+            const float pad = 8f;
+            const float headerH = 22f;
+            const float footerH = 22f;
+            const float topClearance = 212f;
+            float aspect = mapBounds.height / Mathf.Max(1f, mapBounds.width);
+
+            float maxPanelBottom = PrototypeHud.ButtonTop - PrototypeHud.Margin;
+            float maxPanelHeight = maxPanelBottom - topClearance;
+            float maxMapHeight = maxPanelHeight - headerH - footerH - pad * 2f;
+            float maxMapWidth = Screen.width - PrototypeHud.StatusWidth - PrototypeHud.Margin * 3f - pad * 2f;
+
+            float desiredWidth = Mathf.Clamp(Mathf.Round(Screen.height * 0.24f), 168f, 224f);
+            float mapWidth = Mathf.Min(desiredWidth, maxMapWidth, maxMapHeight / Mathf.Max(0.25f, aspect));
+            if (mapWidth < 110f)
+            {
+                IsMinimapVisible = false;
+                MinimapPanelRect = Rect.zero;
+                MinimapCanvasRect = Rect.zero;
+                return;
+            }
+            mapWidth = Mathf.Floor(mapWidth);
+            float mapHeight = Mathf.Floor(mapWidth * aspect);
+
+            float panelWidth = mapWidth + pad * 2f;
+            float panelHeight = headerH + mapHeight + footerH + pad * 2f;
+            Rect panel = new(PrototypeHud.Margin, maxPanelBottom - panelHeight, panelWidth, panelHeight);
+            Rect canvas = new(panel.x + pad, panel.y + pad + headerH, mapWidth, mapHeight);
+
+            IsMinimapVisible = true;
+            MinimapPanelRect = panel;
+            MinimapCanvasRect = canvas;
+
+            int previousDepth = GUI.depth;
+            GUI.depth = -5;
+
+            DrawRect(panel, MinimapBg);
+            DrawFrame(panel, MinimapBorder, 1f);
+            DrawRect(new Rect(panel.x, panel.y, panel.width, 2f), PrototypeHud.Accent);
+
+            Rect titleRect = new(panel.x + pad, panel.y + 5f, panel.width - pad * 2f - 34f, headerH);
+            Rect hintRect = new(panel.xMax - pad - 34f, panel.y + 5f, 34f, headerH);
+            const string titleText = "Bản đồ";
+            const string hintText = "[M]";
+            GUI.Label(titleRect, titleText, miniTitleStyle);
+            GUI.Label(hintRect, hintText, miniHintStyle);
+
+            GUI.DrawTexture(canvas, reliefMap);
+            DrawFrame(canvas, MinimapBorder, 1f);
+
+            GUI.BeginGroup(canvas);
+            Rect localMap = new(0f, 0f, canvas.width, canvas.height);
+            DrawMinimapContents(localMap, canvas.position);
+            GUI.EndGroup();
+
+            float footerY = canvas.yMax + 4f;
+            string objectiveText = MinimapObjectiveLabel;
+            string countText = route.HasJunctionCheckpoint ? $"{route.CompletedCheckpoints}/{route.TotalCheckpoints}" : string.Empty;
+            bool hasActive = ActiveObjectivePoint.HasValue;
+            float textLeft = panel.x + pad + (hasActive ? 13f : 0f);
+            float countWidth = string.IsNullOrEmpty(countText) ? 0f : 34f;
+            Rect objectiveRect = new(textLeft, footerY, panel.xMax - pad - countWidth - textLeft, footerH);
+            Rect countRect = new(panel.xMax - pad - countWidth, footerY, countWidth, footerH);
+
+            if (hasActive)
+            {
+                DrawDiamond(new Vector2(panel.x + pad + 5f, footerY + 10f), 6.5f, PrototypeHud.Accent);
+            }
+            GUI.Label(objectiveRect, objectiveText, miniFooterStyle);
+            if (!string.IsNullOrEmpty(countText))
+            {
+                GUI.Label(countRect, countText, miniCountStyle);
+            }
+
+            // Track whether any Vietnamese minimap text exceeds its box width.
+            LastMinimapTextClipped =
+                IsClipped(titleText, miniTitleStyle, titleRect.width)
+                || IsClipped(hintText, miniHintStyle, hintRect.width)
+                || IsClipped("Bắc ↑", miniNorthStyle, 48f)
+                || IsClipped(objectiveText, miniFooterStyle, objectiveRect.width)
+                || (!string.IsNullOrEmpty(countText) && IsClipped(countText, miniCountStyle, countRect.width));
+
+            GUI.depth = previousDepth;
+        }
+
+        private void DrawMinimapContents(Rect localMap, Vector2 canvasOrigin)
+        {
+            DrawTrail(localMap, directTrail, BrownTrail, route.PlannedTrail == PrototypeRoute.Trail.Direct ? 3.2f : 2.2f);
+            DrawTrail(localMap, gentleTrail, BlueTrail, route.PlannedTrail == PrototypeRoute.Trail.Gentle ? 3.2f : 2.2f);
+
+            if (trace.Count > 1)
+            {
+                Vector2 previous = Project(trace.Peek(), localMap);
+                foreach (Vector2 point in trace)
+                {
+                    Vector2 next = Project(point, localMap);
+                    DrawLine(previous, next, 1.2f, WalkedTrail);
+                    previous = next;
+                }
+            }
+
+            // Subtle reference dots for existing POIs.
+            DrawDot(Project(ToGroundPoint(directTrail[0]), localMap), 4f, MutedPoi);
+            if (junctionPoint.HasValue)
+            {
+                DrawDot(Project(ToGroundPoint(junctionPoint.Value), localMap), 4f, MutedPoi);
+            }
+            DrawDot(Project(ToGroundPoint(directTrail[^1]), localMap), 4f, MutedPoi);
+
+            // Distinct high-contrast amber beacon for the active next checkpoint.
+            Vector3? activePoint = ActiveObjectivePoint;
+            if (activePoint.HasValue)
+            {
+                Vector2 targetLocal = Project(ToGroundPoint(activePoint.Value), localMap);
+                DrawDiamond(targetLocal, 12f, MarkerHalo);
+                DrawDiamond(targetLocal, 9f, PrototypeHud.Accent);
+                DrawDot(targetLocal, 3.5f, CreamText);
+                MinimapObjectiveScreenPos = canvasOrigin + targetLocal;
+            }
+            else
+            {
+                MinimapObjectiveScreenPos = null;
+            }
+
+            // North indicator pill.
+            Rect northPill = new(5f, 5f, 48f, 18f);
+            DrawRect(northPill, NorthPillBg);
+            DrawFrame(northPill, MinimapBorder, 1f);
+            GUI.Label(northPill, "Bắc ↑", miniNorthStyle);
+
+            // Live player position and actual terrain-facing arrow (not TPS camera yaw).
+            Vector2 worldXZ = ToGroundPoint(walker.transform.position);
+            Vector2 center = Project(worldXZ, localMap);
+            center.x = Mathf.Clamp(center.x, 4f, localMap.width - 4f);
+            center.y = Mathf.Clamp(center.y, 4f, localMap.height - 4f);
+            Vector3 facing = walker.FacingForward;
+            Vector2 forward = new Vector2(facing.x, -facing.z).normalized;
+            if (forward.sqrMagnitude < 0.001f) forward = Vector2.down;
+            Vector2 side = new(-forward.y, forward.x);
+
+            DrawPlayerArrow(center, forward, side, 9f, 5f);
+            MinimapPlayerScreenPos = canvasOrigin + center;
+            MinimapPlayerHeading2D = forward;
+        }
+
+        private void EnsureMinimapStyles()
+        {
+            miniTitleStyle ??= new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 12,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft,
+                normal = { textColor = CreamText }
+            };
+            miniHintStyle ??= new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 11,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleRight,
+                normal = { textColor = PrototypeHud.Accent }
+            };
+            miniNorthStyle ??= new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 11,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = CreamText }
+            };
+            miniFooterStyle ??= new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 11,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft,
+                normal = { textColor = CreamText }
+            };
+            miniCountStyle ??= new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 11,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleRight,
+                normal = { textColor = PrototypeHud.Accent }
+            };
+        }
+
+        private static bool IsClipped(string text, GUIStyle style, float availableWidth)
+        {
+            return style.CalcSize(new GUIContent(text)).x > availableWidth + 1f;
+        }
+
+        private static void DrawPlayerArrow(Vector2 center, Vector2 forward, Vector2 side, float length, float wingSpan)
+        {
+            Vector2 tail = center - forward * (length * 0.45f);
+            Vector2 tip = center + forward * length;
+            Vector2 wingBase = center + forward * (length * 0.35f);
+
+            // Dark halo for high contrast against any relief or trail color.
+            DrawDot(center, 7f, MarkerHalo);
+            DrawLine(tail, tip, 3.6f, MarkerHalo);
+            DrawLine(tip, wingBase + side * wingSpan, 3.6f, MarkerHalo);
+            DrawLine(tip, wingBase - side * wingSpan, 3.6f, MarkerHalo);
+
+            DrawDot(center, 4.5f, CreamText);
+            DrawLine(tail, tip, 2f, PlayerColor);
+            DrawLine(tip, wingBase + side * wingSpan, 2f, PlayerColor);
+            DrawLine(tip, wingBase - side * wingSpan, 2f, PlayerColor);
+        }
+
+        private static void DrawDot(Vector2 center, float size, Color color)
+        {
+            float half = size * 0.5f;
+            DrawRect(new Rect(center.x - half, center.y - half, size, size), color);
+        }
+
+        private static void DrawDiamond(Vector2 center, float size, Color color)
+        {
+            Matrix4x4 previous = GUI.matrix;
+            GUIUtility.RotateAroundPivot(45f, center);
+            DrawDot(center, size, color);
+            GUI.matrix = previous;
+        }
+
+        private static void DrawFrame(Rect rect, Color color, float thickness)
+        {
+            DrawRect(new Rect(rect.x, rect.y, rect.width, thickness), color);
+            DrawRect(new Rect(rect.x, rect.yMax - thickness, rect.width, thickness), color);
+            DrawRect(new Rect(rect.x, rect.y, thickness, rect.height), color);
+            DrawRect(new Rect(rect.xMax - thickness, rect.y, thickness, rect.height), color);
+        }
+
         private void DrawCourse(Rect map)
         {
             DrawTrail(map, directTrail, BrownTrail, route.PlannedTrail == PrototypeRoute.Trail.Direct ? 5f : 3f);
@@ -182,14 +478,11 @@ namespace TrekkingOnline.Prototype
                 return;
             }
             Vector2 center = Project(position, map);
-            Vector3 facing = orbitCamera.Heading * Vector3.forward;
-            Vector2 forward = new(facing.x, -facing.z);
+            Vector3 facing = walker.FacingForward;
+            Vector2 forward = new Vector2(facing.x, -facing.z).normalized;
+            if (forward.sqrMagnitude < 0.001f) forward = Vector2.down;
             Vector2 side = new(-forward.y, forward.x);
-            Vector2 tip = center + forward * 10f;
-            DrawRect(new Rect(center.x - 3f, center.y - 3f, 6f, 6f), PlayerColor);
-            DrawLine(center, tip, 2f, PlayerColor);
-            DrawLine(tip, center + forward * 4f + side * 4f, 2f, PlayerColor);
-            DrawLine(tip, center + forward * 4f - side * 4f, 2f, PlayerColor);
+            DrawPlayerArrow(center, forward, side, 10f, 5f);
         }
 
         private void DrawTrail(Rect map, Vector3[] trail, Color color, float thickness)

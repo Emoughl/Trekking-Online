@@ -59,6 +59,22 @@ namespace TrekkingOnline.Prototype
         public float CurrentSurfaceExertion { get; private set; } = 1f;
         public MovementPace CurrentPace { get; private set; } = MovementPace.Idle;
         public bool IsGrounded { get; private set; }
+        public Vector3 FacingForward
+        {
+            get
+            {
+                if ((orbitCamera == null || !orbitCamera.IsFirstPerson) && visual != null)
+                {
+                    Vector3 forward = visual.transform.forward;
+                    forward.y = 0f;
+                    if (forward.sqrMagnitude > 0.0001f)
+                    {
+                        return forward.normalized;
+                    }
+                }
+                return orbitCamera != null ? orbitCamera.Heading * Vector3.forward : Vector3.forward;
+            }
+        }
 
         public void SetOrbitCamera(PrototypeOrbitCamera camera)
         {
