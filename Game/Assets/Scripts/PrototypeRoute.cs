@@ -1073,15 +1073,38 @@ namespace TrekkingOnline.Prototype
             UpdateElevationTelemetry();
         }
 
+        // About one hiker width (CharacterController radius 0.5 m). When the two trail centrelines are this close in
+        // distance, the hiker straddles the line between them and the spot cannot be credited to either trail.
+        private const float TrailAmbiguityMeters = 1f;
+
         private Trail TrailAt(Vector3 position)
         {
             if (directCorridor != null || gentleCorridor != null)
             {
-                if (IsWithinCorridor(position, directCorridor, corridorHalfWidth))
+                // The junction and lookout arrival areas belong to both trails (the corridors already leave out these
+                // shared points), so standing there counts for neither, even where one corridor's end reaches in.
+                if ((hasJunctionCheckpoint && junction.Contains(position)) || destination.Contains(position))
+                {
+                    return Trail.None;
+                }
+
+                // Credit the closest centreline that passes the corridor test (half-width and 3.5 m height). Where the
+                // corridors overlap and both centrelines are about equally close, the spot is shared: neither counts.
+                float direct = ClosestCorridorDistance(position, directCorridor, corridorHalfWidth);
+                float gentle = ClosestCorridorDistance(position, gentleCorridor, corridorHalfWidth);
+                if (direct < 0f)
+                {
+                    return gentle < 0f ? Trail.None : Trail.Gentle;
+                }
+                if (gentle < 0f)
                 {
                     return Trail.Direct;
                 }
-                return IsWithinCorridor(position, gentleCorridor, corridorHalfWidth) ? Trail.Gentle : Trail.None;
+                if (Mathf.Abs(direct - gentle) < TrailAmbiguityMeters)
+                {
+                    return Trail.None;
+                }
+                return direct < gentle ? Trail.Direct : Trail.Gentle;
             }
             if (directSection.Contains(position))
             {
@@ -1090,14 +1113,17 @@ namespace TrekkingOnline.Prototype
             return gentleSection.Contains(position) ? Trail.Gentle : Trail.None;
         }
 
-        private static bool IsWithinCorridor(Vector3 position, Vector3[] points, float halfWidth)
+        // Horizontal distance to the closest centreline segment within the corridor half-width whose height is within
+        // 3.5 m of the position, or -1 when no segment qualifies.
+        private static float ClosestCorridorDistance(Vector3 position, Vector3[] points, float halfWidth)
         {
             if (points == null || points.Length < 2)
             {
-                return false;
+                return -1f;
             }
 
             float maxDistanceSqr = halfWidth * halfWidth;
+            float bestSqr = float.MaxValue;
             Vector2 p = new(position.x, position.z);
             for (int i = 1; i < points.Length; i++)
             {
@@ -1109,16 +1135,17 @@ namespace TrekkingOnline.Prototype
                 float lengthSqr = ab.sqrMagnitude;
                 float t = lengthSqr > 0.0001f ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / lengthSqr) : 0f;
                 Vector2 closest = a + ab * t;
-                if ((p - closest).sqrMagnitude <= maxDistanceSqr)
+                float distanceSqr = (p - closest).sqrMagnitude;
+                if (distanceSqr <= maxDistanceSqr && distanceSqr < bestSqr)
                 {
                     float segmentY = Mathf.Lerp(a3.y, b3.y, t);
                     if (Mathf.Abs(position.y - segmentY) <= 3.5f)
                     {
-                        return true;
+                        bestSqr = distanceSqr;
                     }
                 }
             }
-            return false;
+            return bestSqr == float.MaxValue ? -1f : Mathf.Sqrt(bestSqr);
         }
 
         private void RecordCompletedJourney()

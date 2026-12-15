@@ -9,6 +9,21 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — ValleyTrail, sửa nhãn lối đi bị ghi "Cả hai lối" khi chỉ đi Lối thoải
+
+Không build lại `.app`; bản playtest đã giao không thay đổi.
+
+- **Lỗi:** đi trọn Lối thoải (cả lượt đi lẫn lượt về) vẫn bị ghi là "Cả hai lối" (`Mixed`) trên HUD và trong nhật ký hành trình. Nguyên nhân: ngay sau ngã rẽ, hành lang Lối dốc chồng lên Lối thoải và luôn được xét trước. Ngoài ra, khi tới đài bằng Lối thoải, chỗ đứng ở đài vẫn nằm trong hành lang Lối thoải, nên lượt về bằng Lối dốc cũng bị ghi lẫn.
+- **Sửa:** mỗi vị trí được tính cho lối có tim đường gần nhất trong số các lối thỏa phép thử hành lang (bề rộng và chênh cao 3,5 m giữ nguyên). Khi hai tim đường gần như cách đều nhau (chênh dưới 1 m, khoảng một bề ngang người đi), vị trí được coi là đoạn chung và không tính cho lối nào. Vùng đến ngã rẽ và đài ngắm cảnh cũng là chỗ chung nên không tính cho lối nào. Không dùng lối đã chọn bằng 1/2 để gán nhãn. Không tạo đối tượng mới mỗi khung hình.
+- **Không đổi:** luật checkpoint, phép thử ngoài lối và chênh cao, HUD, GPS, bản đồ, cách phân lối theo vùng hình hộp cũ của `MovementPrototype`. Bản ghi nhật ký cũ không bị chuyển đổi hay ghi lại.
+
+**Kiểm thử:** Unity 6000.6.10f1 chạy `-batchmode -nographics` trên bản sao cô lập (HOME, tên công ty/sản phẩm và bundle id riêng, save và cài đặt HUD trỏ vào sandbox trước khi nạp scene). Người đi bộ được điều khiển bằng phím W ảo và chuột ảo theo các điểm lối của scene, không đặt checkpoint trực tiếp. Cùng một bộ kiểm thử chạy trên code cũ và code mới:
+- Code cũ: Lối dốc khứ hồi đạt 38/38. Lối thoải khứ hồi bị ghi `Mixed/Mixed`, còn đi Lối thoải về Lối dốc cũng bị ghi `Mixed/Mixed` (mỗi ca 35/38).
+- Code mới: Lối dốc `Direct/Direct`, Lối thoải `Gentle/Gentle`, đi Lối thoải về Lối dốc `Gentle/Direct`. Lượt đi cố ý rẽ vào Lối thoải khoảng 26 m rồi quay lại theo Lối dốc vẫn được ghi `Mixed`. Mỗi ca đạt 38/38, nhật ký lưu đúng các giá trị này.
+- Đối chứng trên cả code cũ lẫn mới: phím G/M/N/U/H, đi tắt tới đài không qua ngã rẽ (không được tính), lấy nước ở trạm và ở suối, ghế khu trại, bản ghi nhật ký `Mixed` cũ giữ nguyên từng byte (126/126). `MovementPrototype` cho kết quả giống hệt (7/7). 0 lỗi console.
+
+**Giới hạn:** batch không vẽ HUD, nên chưa xem tận mắt chữ trên HUD hay nhật ký. Việc không cấp phát mỗi khung hình mới được xác nhận qua đọc code, chưa đo bằng profiler. Mỗi lần mở Editor vẫn ghi đường dẫn dự án gần nhất và bộ đếm phiên vào EditorPrefs thật của Unity, đồng thời tạo một plist mang tên bản sao.
+
 ### 2026-12-16 — ValleyTrail, xem trước ánh sáng ngày đêm theo World Clock (chỉ dành cho nhà phát triển, mặc định TẮT)
 
 Đã kiểm thử trong phạm vi làm việc qua đêm Huy cho phép. Không build lại `.app`; bản playtest đã giao không thay đổi.
