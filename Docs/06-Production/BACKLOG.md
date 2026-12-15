@@ -19,7 +19,7 @@
 | DESIGN-002.02 | Player Movement & Traversal | P0 | Done | DESIGN-002.01 | Player Movement & Traversal v0.1 đã được Product Owner phê duyệt. Các thông số cân bằng và kiến trúc kỹ thuật vẫn để ngỏ. Phạm vi Initial Prototype không thay đổi. |
 | DESIGN-002.03 | Survival & Character Condition | P0 | Done | DESIGN-002.02 | Survival & Character Condition v0.1 và DEC-004 đã được Product Owner phê duyệt. |
 | PROTO-001 | ValleyTrail 3D Trekking & Survival Slice | P0 | Done | DESIGN-002.03 | Đã hoàn thiện chuyển động theo độ dốc/bề mặt, nhịp đi, góc nhìn 1P/3P, Stamina/Fatigue/Hydration/Rest + UI 3 lớp, slot `.glb`, Play Mode và 2 bản build Intel. |
-| ART-001 | Custom 3D `.glb` Assets for ValleyTrail | P1 | In Progress | PROTO-001 | Đã tích hợp 4/6 model `.glb` (`hiker_trekker`, `trailhead_shelter`, `lookout_platform`, `trail_signpost`); còn lại `pine_tree_01..03.glb` và `boulder_01..03.glb` / `trail_cairn.glb`. |
+| ART-001 | Custom 3D `.glb` Assets for ValleyTrail | P1 | Done | PROTO-001 | Đã tích hợp 11 file GLB thuộc 6 nhóm. Product Owner đã duyệt 3 mẫu thông, 3 mẫu đá tảng và 1 mẫu ụ đá trong Game View. |
 
 ## Thứ tự ưu tiên
 

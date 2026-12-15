@@ -234,7 +234,7 @@ namespace TrekkingOnline.Prototype
                     new[] { pineTrunkMat, pineFoliageA, pineFoliageB, pineFoliageC }, castShadows: false);
             }
 
-            CreateBoulders(sceneryRoot.transform, SampleY, denseDirect, denseGentle,
+            CreateBoulders(sceneryRoot.transform, terrainData, SampleY, denseDirect, denseGentle,
                 graniteMat != null ? graniteMat : timberMat);
 
             GameObject cairn = LoadSceneryModel("trail_cairn");
@@ -993,13 +993,19 @@ namespace TrekkingOnline.Prototype
             if (data.treeInstanceCount == 0) return false;
 
             var prototypes = data.treePrototypes;
+            var trees = data.treeInstances;
             for (int i = 1; i <= 3; i++)
             {
                 GameObject pine = LoadSceneryModel($"pine_tree_{i:00}");
                 if (pine == null) continue;
-                int index = Array.FindIndex(prototypes, prototype => prototype.prefab == pine);
-                if (index >= 0 && Array.Exists(data.treeInstances, tree => tree.prototypeIndex == index))
-                    return true;
+                for (int index = 0; index < prototypes.Length; index++)
+                {
+                    // Terrain uses LODGroup variants of the imported GLB to avoid legacy billboards.
+                    GameObject prefab = prototypes[index].prefab;
+                    if (prefab == null || (prefab != pine &&
+                        PrefabUtility.GetCorrespondingObjectFromOriginalSource(prefab) != pine)) continue;
+                    if (Array.Exists(trees, tree => tree.prototypeIndex == index)) return true;
+                }
             }
             return false;
         }
@@ -1010,7 +1016,7 @@ namespace TrekkingOnline.Prototype
             instance.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
         }
 
-        private static void CreateBoulders(Transform parent, Func<float, float, float> sampleY,
+        private static void CreateBoulders(Transform parent, TerrainData terrainData, Func<float, float, float> sampleY,
             Vector3[] directSamples, Vector3[] gentleSamples, Material material)
         {
             var models = new List<GameObject>();
@@ -1021,10 +1027,29 @@ namespace TrekkingOnline.Prototype
             }
 
             Transform group = null;
+
+            void PlaceRock(int variant, float x, float z, float yaw)
+            {
+                var prefab = models[variant % models.Count];
+                var rock = (GameObject)PrefabUtility.InstantiatePrefab(prefab, group);
+                Vector3 normal = terrainData.GetInterpolatedNormal(
+                    (x - TerrainOrigin.x) / TerrainSize.x, (z - TerrainOrigin.z) / TerrainSize.z);
+                var rotation = Quaternion.FromToRotation(Vector3.up, normal) * Quaternion.Euler(0f, yaw, 0f);
+                rock.transform.SetPositionAndRotation(new Vector3(x, sampleY(x, z) - 0.14f, z), rotation);
+            }
+
             if (models.Count > 0)
             {
                 group = new GameObject("Valley Boulders").transform;
                 group.SetParent(parent, false);
+
+                // Frame the approach to the fork without obscuring the cairn or either trail.
+                PlaceRock(0, -5.1f, -24.3f, 50f);
+                PlaceRock(1, -4.2f, -24.9f, 15f);
+                PlaceRock(2, 4.6f, -27f, 95f);
+                PlaceRock(0, 5.5f, -26.3f, 115f);
+                PlaceRock(2, -4.8f, -18.6f, 30f);
+                PlaceRock(1, -5.6f, -18f, 70f);
             }
 
             var vertices = new List<Vector3>();
@@ -1043,13 +1068,12 @@ namespace TrekkingOnline.Prototype
                 ClosestPointOnPolyline(x, z, gentleSamples, out float gDist, out _, out _);
                 if (dDist < 4.2f || gDist < 4.4f) continue;
 
-                float y = sampleY(x, z);
                 if (group != null)
                 {
-                    var model = models[rng.Next(models.Count)];
-                    PlaceScenery(model, group, new Vector3(x, y - 0.08f, z), 360f * (float)rng.NextDouble());
+                    PlaceRock(rng.Next(models.Count), x, z, 360f * (float)rng.NextDouble());
                     continue;
                 }
+                float y = sampleY(x, z);
                 float radius = Mathf.Lerp(0.45f, 1.35f, (float)rng.NextDouble());
                 AddBoulder(new Vector3(x, y + radius * 0.22f, z), radius, rng, vertices, triangles);
             }
