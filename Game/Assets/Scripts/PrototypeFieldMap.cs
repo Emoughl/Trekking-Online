@@ -622,15 +622,15 @@ namespace TrekkingOnline.Prototype
         }
 
         // Compact +/− rail with one pip per level (lit up to the current one). Hover follows the IMGUI mouse like the other HUD
-        // buttons; a disabled end is dimmed and has no hover. Glyphs are drawn lines: no strings or GUIContent per frame.
+        // buttons; a disabled end uses the shared recessed action visual with no hover. Glyphs are drawn lines: no strings or GUIContent per frame.
         private void DrawMinimapZoomRail(MinimapLayout layout)
         {
             float scale = PrototypeHud.Scale;
             Vector2 mouse = Event.current.mousePosition;
             MinimapZoomInRect = layout.ZoomIn;
             MinimapZoomOutRect = layout.ZoomOut;
-            DrawZoomButton(layout.ZoomIn, layout.ButtonRadius, CanZoomMinimapIn, true, mouse, scale);
-            DrawZoomButton(layout.ZoomOut, layout.ButtonRadius, CanZoomMinimapOut, false, mouse, scale);
+            DrawZoomButton(layout.ZoomIn, layout.ButtonRadius, true, mouse, scale);
+            DrawZoomButton(layout.ZoomOut, layout.ButtonRadius, false, mouse, scale);
 
             float pip = PipSize(scale);
             float step = pip + Mathf.Round(4f * scale);
@@ -647,20 +647,23 @@ namespace TrekkingOnline.Prototype
             }
         }
 
-        private static void DrawZoomButton(Rect r, float radius, bool enabled, bool plus, Vector2 mouse, float scale)
+        internal PrototypeHud.ActionButtonVisual ResolveZoomButtonVisual(bool plus, Rect r, float radius, Vector2 mouse)
         {
-            bool hover = enabled && RoundedContains(r, radius, mouse);
-            Color fill = !enabled ? PrototypeHud.BackgroundDeep : hover ? PrototypeHud.PanelHeader : PrototypeHud.PanelInner;
-            Color border = !enabled ? PrototypeHud.Divider : hover ? PrototypeHud.WarmBorderStrong : PrototypeHud.WarmBorder;
-            PrototypeHud.DrawRoundedPanel(r, fill, border, radius, 1f);
-            Color glyph = enabled ? PrototypeHud.Cream : new Color(PrototypeHud.CreamMuted.r, PrototypeHud.CreamMuted.g, PrototypeHud.CreamMuted.b, .38f);
+            bool enabled = plus ? CanZoomMinimapIn : CanZoomMinimapOut;
+            return PrototypeHud.ResolveActionButtonVisual(enabled, RoundedContains(r, radius, mouse));
+        }
+
+        private void DrawZoomButton(Rect r, float radius, bool plus, Vector2 mouse, float scale)
+        {
+            PrototypeHud.ActionButtonVisual visual = ResolveZoomButtonVisual(plus, r, radius, mouse);
+            PrototypeHud.DrawRoundedPanel(r, visual.Fill, visual.Border, radius, visual.BorderWidth);
             float half = Mathf.Round(r.width * .27f);
             float stroke = Mathf.Max(1.6f, Mathf.Round(2f * scale));
             Vector2 c = r.center;
-            PrototypeHud.DrawLine(new Vector2(c.x - half, c.y), new Vector2(c.x + half, c.y), stroke, glyph);
+            PrototypeHud.DrawLine(new Vector2(c.x - half, c.y), new Vector2(c.x + half, c.y), stroke, visual.Content);
             if (plus)
             {
-                PrototypeHud.DrawLine(new Vector2(c.x, c.y - half), new Vector2(c.x, c.y + half), stroke, glyph);
+                PrototypeHud.DrawLine(new Vector2(c.x, c.y - half), new Vector2(c.x, c.y + half), stroke, visual.Content);
             }
         }
 

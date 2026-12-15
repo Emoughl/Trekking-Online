@@ -56,6 +56,58 @@ namespace TrekkingOnline.Prototype
         public static readonly Color CompleteGreen = new(0.48f, 0.79f, 0.43f, 1f);
         public static readonly Color TextShadow = new(0.008f, 0.012f, 0.009f, 0.84f);
 
+        // Shared action-button palette (minimap zoom +/− and U-panel "Về mặc định"), derived from the existing PC palette.
+        // Enabled actions sit on a slightly raised obsidian-olive fill with WarmBorder and Cream; unavailable actions recede
+        // into a flat BackgroundDeep well with a faint WarmBorder hairline and subdued CreamMuted content.
+        public static readonly Color ActionFill = new(
+            Mathf.Lerp(PanelInner.r, PanelHeader.r, 0.45f),
+            Mathf.Lerp(PanelInner.g, PanelHeader.g, 0.45f),
+            Mathf.Lerp(PanelInner.b, PanelHeader.b, 0.45f),
+            PanelInner.a);
+        public static readonly Color ActionDisabledFill = new(BackgroundDeep.r, BackgroundDeep.g, BackgroundDeep.b, 0.94f);
+        public static readonly Color ActionDisabledBorder = new(WarmBorder.r, WarmBorder.g, WarmBorder.b, 0.13f);
+        public static readonly Color ActionDisabledContent = new(CreamMuted.r * 0.28f, CreamMuted.g * 0.28f, CreamMuted.b * 0.28f, CreamMuted.a);
+
+        public enum ActionButtonState
+        {
+            Disabled,
+            Enabled,
+            Hovered
+        }
+
+        public readonly struct ActionButtonVisual
+        {
+            public readonly ActionButtonState State;
+            public readonly Color Fill;
+            public readonly Color Border;
+            public readonly Color Content;
+            public readonly float BorderWidth;
+
+            public ActionButtonVisual(ActionButtonState state, Color fill, Color border, Color content, float borderWidth)
+            {
+                State = state;
+                Fill = fill;
+                Border = border;
+                Content = content;
+                BorderWidth = borderWidth;
+            }
+        }
+
+        // Pure, allocation-free render-state selector shared by unavailable/available HUD action controls.
+        // Hovered is ignored while disabled so unavailable controls never react visually to pointer hover.
+        public static ActionButtonVisual ResolveActionButtonVisual(bool enabled, bool hovered)
+        {
+            if (!enabled)
+            {
+                return new ActionButtonVisual(ActionButtonState.Disabled, ActionDisabledFill, ActionDisabledBorder, ActionDisabledContent, 1f);
+            }
+            if (hovered)
+            {
+                return new ActionButtonVisual(ActionButtonState.Hovered, PanelHeader, WarmBorderStrong, Cream, 1.25f);
+            }
+            return new ActionButtonVisual(ActionButtonState.Enabled, ActionFill, WarmBorder, Cream, 1.15f);
+        }
+
         private static Texture2D horizontalFadeTex;
         private static Texture2D downTriangleTex;
         private static Texture2D discTex;

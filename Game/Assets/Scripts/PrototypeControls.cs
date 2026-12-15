@@ -528,6 +528,11 @@ namespace TrekkingOnline.Prototype
             }
         }
 
+        internal PrototypeHud.ActionButtonVisual ResolveResetButtonVisual(Rect resetRect, Vector2 mouse)
+        {
+            return PrototypeHud.ResolveActionButtonVisual(!HudChoicesAtDefaults, resetRect.Contains(mouse));
+        }
+
         private bool DrawHudPanel()
         {
             if (!IsHudPanelOpen || OtherOverlayOpen)
@@ -557,11 +562,10 @@ namespace TrekkingOnline.Prototype
             clipped |= Buttons(layout.Minimap, MinimapChoiceNames, fieldMap.MinimapEnabled ? 0 : 1);
             clipped |= Buttons(layout.Compass, CompassChoiceNames, compassPreference ? 0 : 1);
 
-            // "Về mặc định" is an action, not a choice: never drawn as selected. Dimmed with no hover when there is nothing to reset.
-            bool atDefaults = HudChoicesAtDefaults, resetHover = !atDefaults && layout.Reset.Contains(mouse);
-            PrototypeHud.DrawRoundedPanel(layout.Reset, resetHover ? PrototypeHud.PanelHeader : PrototypeHud.PanelInner,
-                resetHover ? PrototypeHud.WarmBorderStrong : PrototypeHud.WarmBorder, Mathf.Round(6f * s));
-            actionLabel.normal.textColor = atDefaults ? PrototypeHud.CreamMuted : PrototypeHud.Cream;
+            // "Về mặc định" is an action, not a choice: never drawn as selected. Uses the shared recessed disabled visual when already default.
+            PrototypeHud.ActionButtonVisual resetVisual = ResolveResetButtonVisual(layout.Reset, mouse);
+            PrototypeHud.DrawRoundedPanel(layout.Reset, resetVisual.Fill, resetVisual.Border, Mathf.Round(6f * s), resetVisual.BorderWidth);
+            actionLabel.normal.textColor = resetVisual.Content;
             GUI.Label(layout.Reset, ResetLabel, actionLabel);
             clipped |= PrototypeHud.IsTextClipped(ResetLabel, actionLabel, layout.Reset.width - 4f);
             LastHudPanelTextClipped = clipped;

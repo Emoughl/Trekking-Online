@@ -9,6 +9,22 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — ValleyTrail và MovementPrototype, phân biệt rõ trạng thái không khả dụng ở nút phóng to/thu nhỏ bản đồ nhỏ và “Về mặc định” (U)
+
+Đã kiểm thử trong phạm vi làm việc qua đêm Huy cho phép. Không build lại `.app`; bản playtest đã giao không thay đổi.
+
+- **Hiển thị thống nhất cho nút thao tác không khả dụng:** thêm bộ token và hàm chọn trạng thái dùng chung trong `PrototypeHud` (`ActionFill`, `ActionDisabledFill`, `ActionDisabledBorder`, `ActionDisabledContent`, `ActionButtonState`, `ActionButtonVisual`, `ResolveActionButtonVisual`), dẫn xuất trực tiếp từ bảng màu PC hiện có (`PanelInner`, `PanelHeader`, `BackgroundDeep`, `WarmBorder`, `WarmBorderStrong`, `Cream`, `CreamMuted`).
+  - **Khả dụng (nhàn rỗi / rê chuột):** nền ô-liu tối hơi nổi (`ActionFill`, rê chuột lên `PanelHeader`), viền đồng ấm `WarmBorder` (`1,15 px`; rê chuột `WarmBorderStrong` `1,25 px`), dấu/chữ `Cream`.
+  - **Không khả dụng (`+` ở mức tối đa 2, `−` ở mức mặc định 0, “Về mặc định” khi cả bốn lựa chọn bảng U đã ở mặc định):** nền chìm phẳng `ActionDisabledFill` (`BackgroundDeep` alpha `0,94`), viền mảnh dịu `ActionDisabledBorder` (`WarmBorder` alpha `0,13`, `1 px`), dấu `+`/`−` và nhãn “Về mặc định” màu kem dịu `ActionDisabledContent` (`CreamMuted × 0,28`), không phản hồi hover.
+- **Độ tương phản và tách biệt (Linear URP, cả ba mức nền 95% Đậm / 90% Vừa / 85% Nhẹ và nền bản đồ nhỏ trên trời đen / mờ sương / trắng):** chữ/dấu trạng thái không khả dụng giữ tương phản 3,61:1–4,19:1 (vẫn dễ nhận dạng ký hiệu và nhãn, trong khi thấp hơn 5,0× độ sáng tuyến tính so với trạng thái khả dụng 10,77:1–11,55:1); viền dịu hơn 4,11×–4,66× (tương phản 1,75:1–1,90:1 so với 3,44:1–3,66:1); nền chìm tối hơn 2,76×–6,28×.
+- **Không đổi:** giữ nguyên kích thước tối thiểu (`≥ 20 px` cho nút phóng, khớp cột nút “Tắt” cho “Về mặc định”), vị trí, hình vùng bấm (kể cả góc bo), hành vi chặn/nuốt cú bấm, giá trị, nhãn, mức phóng mặc định, phạm vi “Về mặc định” (không chạm `guideFolded` và mức phóng), cài đặt lưu và tệp scene. Không thêm texture, asset, font hay cài đặt.
+- **Code:** `PrototypeHud` (token và `ResolveActionButtonVisual`), `PrototypeFieldMap` (`ResolveZoomButtonVisual` và `DrawZoomButton`), `PrototypeControls` (`ResolveResetButtonVisual` và `DrawHudPanel`).
+
+**Kiểm thử:** Unity 6000.6.10f1 `-batchmode -nographics` trên bản sao cô lập (danh tính dự án, thư mục người dùng, cài đặt và nhật ký riêng). Kết quả: 108/108 kiểm tra đạt (`ValleyTrail` 102/102, `MovementPrototype` 6/6), 0 lỗi console, mã thoát 0 ở cả ba lượt (`prepare`, `valley`, `movement`).
+- Đã kiểm: toán học chọn trạng thái (vô hiệu hóa bỏ qua hover, thống nhất giữa cột phóng và “Về mặc định”), ma trận tương phản trên cả 3 mức nền (95%/90%/85%) và `BackgroundDeep` trên 3 nền trời, cú bấm chuột ảo qua Input System ở mức phóng đầu/cuối và “Về mặc định” khi bật/tắt (gồm giữ nguyên `guideFolded` và mức phóng, không ghi tệp khi đang mặc định hoặc khi bấm phóng), bố cục không chồng chéo ở 720p/900p/1080p × Nhỏ/Mặc định/Lớn, 0 byte tăng heap qua 20.000 lần gọi mỗi hàm (đối chứng dương `new object()` tăng 569.344 byte), và đối khớp SHA-256 toàn bộ `Assets/Scripts/*.cs`.
+
+**Giới hạn:** phiên kiểm thử chỉ chạy `-batchmode -nographics` nên pixel IMGUI thực tế **chưa được xem trực tiếp**; phần hình ảnh và độ tương phản được xác minh theo phép tính từ đúng selector và bảng màu chạy thật.
+
 ### 2026-12-16 — ValleyTrail, lưu trạng thái thu gọn bảng hướng dẫn (H) giữa các lần mở game
 
 Đã kiểm thử trong phạm vi làm việc qua đêm Huy cho phép. Không build lại `.app`; bản playtest đã giao không thay đổi.
