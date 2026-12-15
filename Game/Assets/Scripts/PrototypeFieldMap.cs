@@ -7,7 +7,7 @@ namespace TrekkingOnline.Prototype
     public sealed class PrototypeFieldMap : MonoBehaviour
     {
         private static readonly Rect DefaultMapBounds = new(-18f, -17f, 52f, 48f);
-        private static readonly Color PanelColor = new(0.10f, 0.16f, 0.14f, 0.96f);
+        private static readonly Color PanelColor = new(0.012f, 0.026f, 0.023f, 0.96f);
         private static readonly Color BrownTrail = new(0.79f, 0.44f, 0.20f);
         private static readonly Color BlueTrail = new(0.27f, 0.68f, 0.92f);
         private static readonly Color WalkedTrail = new(0.99f, 0.96f, 0.84f);
@@ -134,8 +134,8 @@ namespace TrekkingOnline.Prototype
             int previousDepth = GUI.depth;
             GUI.depth = -10;
             DrawRect(panel, PanelColor);
-            GUI.Label(new Rect(left + 10f, 17f, width - 20f, 24f), "Field map", titleStyle);
-            GUI.Label(new Rect(panel.xMax - 84f, 19f, 76f, 22f), "M  close");
+            GUI.Label(new Rect(left + 10f, 17f, width - 20f, 24f), "Bản đồ", titleStyle);
+            GUI.Label(new Rect(panel.xMax - 84f, 19f, 76f, 22f), "M   Đóng");
 
             Rect map = new(left + (panelWidth - width) * 0.5f, 48f, width, height);
             GUI.DrawTexture(map, reliefMap);
@@ -145,10 +145,10 @@ namespace TrekkingOnline.Prototype
             GUI.EndGroup();
 
             float footer = map.yMax + 5f;
-            DrawLegend(left + 10f, footer, BrownTrail, "Brown");
-            DrawLegend(left + 80f, footer, BlueTrail, "Blue");
-            DrawLegend(left + 137f, footer, WalkedTrail, "Walked");
-            string goal = route.ReturnedToTrailhead ? "Round trip complete" : route.ReachedDestination ? "Goal  White trailhead" : "Goal  Golden lookout";
+            DrawLegend(left + 10f, footer, BrownTrail, "Dốc");
+            DrawLegend(left + 80f, footer, BlueTrail, "Thoải");
+            DrawLegend(left + 137f, footer, WalkedTrail, "Đã đi");
+            string goal = route.ReturnedToTrailhead ? "Đã về trạm" : route.ReachedDestination ? "Về trạm nghỉ" : "Đến đài ngắm cảnh";
             GUI.Label(new Rect(left + 10f, footer + 21f, panelWidth - 20f, 20f), goal);
             GUI.depth = previousDepth;
         }
@@ -165,18 +165,18 @@ namespace TrekkingOnline.Prototype
                 previous = next;
             }
 
-            DrawWaypoint(map, directTrail[0], "Trailhead", WalkedTrail);
+            DrawWaypoint(map, directTrail[0], "Trạm nghỉ", WalkedTrail);
             if (junctionPoint.HasValue)
             {
-                DrawWaypoint(map, junctionPoint.Value, "Fork", JunctionColor, 6f);
+                DrawWaypoint(map, junctionPoint.Value, "Ngã rẽ", JunctionColor, 6f);
             }
-            DrawWaypoint(map, directTrail[^1], "Lookout", LookoutColor);
-            GUI.Label(new Rect(12f, 8f, 40f, 23f), "N ↑");
+            DrawWaypoint(map, directTrail[^1], "Đài ngắm", LookoutColor);
+            GUI.Label(new Rect(12f, 8f, 40f, 23f), "Bắc ↑");
 
             Vector2 position = ToGroundPoint(walker.transform.position);
             if (!mapBounds.Contains(position))
             {
-                GUI.Label(new Rect(11f, map.height - 27f, map.width - 22f, 22f), "You are outside the map");
+                GUI.Label(new Rect(11f, map.height - 27f, map.width - 22f, 22f), "Bạn đã ra ngoài bản đồ");
                 return;
             }
             Vector2 center = Project(position, map);

@@ -154,6 +154,7 @@ namespace TrekkingOnline.Prototype
 
             // Trailhead and lookout ground markers
             var markersRoot = new GameObject("Markers");
+            markersRoot.SetActive(false); // Prototype pads remain available for debugging.
             markersRoot.transform.SetParent(root.transform, false);
             Vector3 trailheadPos = OnGround(DirectControlPoints[0]);
             Vector3 junctionPos = OnGround(DirectControlPoints[1]);
@@ -249,6 +250,14 @@ namespace TrekkingOnline.Prototype
             serializedCourse.FindProperty("valleyTerrain").objectReferenceValue = terrain;
             serializedCourse.FindProperty("hikerMaterial").objectReferenceValue = hikerMaterial;
             serializedCourse.FindProperty("customHikerModelPrefab").objectReferenceValue = hikerGlb;
+            serializedCourse.FindProperty("trailLabel").objectReferenceValue =
+                AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Models/trail_label_vi.glb");
+            serializedCourse.FindProperty("expeditionPack").objectReferenceValue =
+                AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Models/expedition_pack.glb");
+            serializedCourse.FindProperty("alpineSky").objectReferenceValue =
+                AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Highlands/AlpineSky.mat");
+            serializedCourse.FindProperty("meadowMaterial").objectReferenceValue =
+                AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Highlands/Meadow.mat");
             serializedCourse.FindProperty("trailheadPoint").objectReferenceValue = trailheadT;
             serializedCourse.FindProperty("junctionPoint").objectReferenceValue = junctionT;
             serializedCourse.FindProperty("lookoutPoint").objectReferenceValue = lookoutT;
@@ -267,17 +276,19 @@ namespace TrekkingOnline.Prototype
         {
             return new[]
             {
-                CreateTerrainLayer("ValleyMeadow", new Color(0.28f, 0.43f, 0.25f), new Color(0.23f, 0.37f, 0.21f), 14f, 101),
-                CreateTerrainLayer("ValleyRock", new Color(0.46f, 0.47f, 0.45f), new Color(0.36f, 0.37f, 0.36f), 12f, 202),
-                CreateTerrainLayer("DirectTrailDirt", new Color(0.58f, 0.42f, 0.25f), new Color(0.49f, 0.35f, 0.20f), 8f, 303),
-                CreateTerrainLayer("GentleTrailGravel", new Color(0.34f, 0.50f, 0.58f), new Color(0.28f, 0.43f, 0.51f), 8f, 404)
+                CreateTerrainLayer("ValleyMeadow", "leafy_grass", new Color(0.28f, 0.43f, 0.25f), new Color(0.23f, 0.37f, 0.21f), 3.3f, 101),
+                CreateTerrainLayer("ValleyRock", "marble_cliff_02", new Color(0.46f, 0.47f, 0.45f), new Color(0.36f, 0.37f, 0.36f), 6.8f, 202),
+                CreateTerrainLayer("DirectTrailDirt", "rocky_trail_02", new Color(0.58f, 0.42f, 0.25f), new Color(0.49f, 0.35f, 0.20f), 2.6f, 303),
+                CreateTerrainLayer("GentleTrailGravel", "rocky_trail", new Color(0.34f, 0.50f, 0.58f), new Color(0.28f, 0.43f, 0.51f), 2.5f, 404)
             };
         }
 
-        private static TerrainLayer CreateTerrainLayer(string name, Color baseColor, Color accentColor, float tileSize, int seed)
+        private static TerrainLayer CreateTerrainLayer(string name, string source, Color baseColor, Color accentColor, float tileSize, int seed)
         {
             string texPath = $"{AssetRoot}/{name}Albedo.png";
-            Texture2D texture = CreateTileTexture(texPath, baseColor, accentColor, seed);
+            string path = $"Assets/Art/Highlands/{source}";
+            Texture2D texture = AssetDatabase.LoadAssetAtPath<Texture2D>(path + "_Diffuse.jpg");
+            if (texture == null) texture = CreateTileTexture(texPath, baseColor, accentColor, seed);
 
             string layerPath = $"{AssetRoot}/{name}.terrainlayer";
             TerrainLayer layer = AssetDatabase.LoadAssetAtPath<TerrainLayer>(layerPath);
@@ -286,7 +297,14 @@ namespace TrekkingOnline.Prototype
                 layer = new TerrainLayer();
                 AssetDatabase.CreateAsset(layer, layerPath);
             }
+            layer.diffuseRemapMax = name switch
+            {
+                "ValleyMeadow" => new Vector4(.48f, .83f, .54f, 1f),
+                "ValleyRock" => new Vector4(.43f, .56f, .67f, 1f),
+                _ => Vector4.one
+            };
             layer.diffuseTexture = texture;
+            layer.normalMapTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(path + "_nor_gl.jpg");
             layer.tileSize = new Vector2(tileSize, tileSize);
             layer.tileOffset = Vector2.zero;
             layer.metallic = 0f;

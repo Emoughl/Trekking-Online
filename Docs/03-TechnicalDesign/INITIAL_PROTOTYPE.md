@@ -80,17 +80,23 @@ Scene `Assets/Scenes/ValleyTrail.unity` là cung trekking 3D đầu tiên trên 
 
 Mở thư mục `Game/` bằng Unity 6000.6.10f1, mở `Assets/Scenes/ValleyTrail.unity` rồi vào Play Mode. Điều khiển cơ bản giống `MovementPrototype` và bổ sung thêm nhịp đi, chuyển góc nhìn và sinh tồn cơ bản:
 
-- **Di chuyển và nhịp đi**: `WASD` hoặc mũi tên để đi bộ, giữ **Shift** để chạy nhanh hơn, giữ **Ctrl** để đi chậm giữ sức. Độ dốc làm chậm tốc độ leo (đoạn dốc ~22° chậm rõ rệt so với đoạn thoải ~11°), đi lệch khỏi đường mòn (`Off-trail Meadow` / `Alpine Rock`) đi chậm hơn và tốn sức hơn.
-- **Camera**: giữ chuột phải rê chuột để xoay, bấm **V** hoặc nút **1st/3rd View** để đổi giữa góc nhìn thứ ba (làm mượt theo địa hình) và góc nhìn thứ nhất.
-- **Hành trình và bản đồ**: bấm **1** / **2** ở ô trắng để chọn kế hoạch lối nâu / xanh, **M**, **Tab** hoặc nút **Map** để bật bản đồ, **R**, **Backspace** hoặc nút **Reset** để về điểm xuất phát và đặt lại cả tuyến, dấu đường lẫn chỉ số sinh tồn.
+- **Di chuyển và nhịp đi**: `WASD` hoặc mũi tên để đi bộ, giữ **Shift** để chạy nhanh hơn, giữ **Ctrl** để đi chậm giữ sức. Độ dốc làm chậm tốc độ leo (đoạn dốc ~22° chậm rõ rệt so với đoạn thoải ~11°), đi lệch khỏi đường mòn (`Đồng cỏ` / `Sườn đá`) đi chậm hơn và tốn sức hơn.
+- **Camera**: giữ chuột phải rê chuột để xoay, bấm **V** hoặc nút **Đổi góc** để đổi giữa góc nhìn thứ ba (làm mượt theo địa hình) và góc nhìn thứ nhất.
+- **Hành trình và bản đồ**: bấm **1** / **2** tại trạm nghỉ để chọn kế hoạch lối nâu / xanh, **M**, **Tab** hoặc nút **Bản đồ** để bật bản đồ, **R**, **Backspace** hoặc nút **Đặt lại** để về điểm xuất phát và đặt lại cả tuyến, dấu đường lẫn chỉ số sinh tồn.
 - **Sinh tồn cơ bản (Stamina / Fatigue / Hydration / Rest)**:
   - Leo dốc và chạy làm giảm **Stamina** và tích lũy **Fatigue**; Fatigue kéo trần hồi tối đa của Stamina xuống (`EffectiveMaxStamina`) để phân biệt rõ mệt tức thời và mệt tích lũy. Khi Stamina thấp, nhân vật ngừng chạy nhanh và đi chậm lại nhưng vẫn giữ quyền điều khiển.
-  - Bấm **E** hoặc nút **Rest** để nghỉ (tự hủy khi bấm di chuyển); nghỉ cạnh nhà nghỉ xuất phát hoặc sàn ngắm cảnh hồi nhanh hơn.
-  - Nhân vật mang bình nước 3 ngụm; bấm **F** hoặc nút **Drink / Refill** để uống (+32% Hydration) hoặc lấy đầy bình khi đứng gần nhà nghỉ xuất phát hoặc dòng suối phía đông. Thiếu nước làm chậm tốc độ hồi Stamina.
-  - HUD gồm 3 lớp: thanh gọn ở góc dưới phải (kèm cảnh báo chữ và thông số bề mặt/độ dốc), biểu hiện nhịp thở/tư thế nghỉ trên nhân vật, và bảng chi tiết mở bằng **C** hoặc nút **Status**.
-  - Đã tích hợp 11 model `.glb` qua `com.unity.cloud.gltfast` trong `ValleyTrail.unity`: nhân vật có xương `hiker_trekker.glb` (điều khiển bước đi, gập gối, đánh tay, nhịp thở và dáng nghỉ bằng thủ tục trong `PrototypeHikerVisual`), `trailhead_shelter.glb` (`ValleyTrailheadShelter.prefab`), `lookout_platform.glb` (`ValleyLookoutPlatform.prefab`) `trail_signpost.glb` (5 cột biển chỉ đường), 3 mẫu cây thông, 3 mẫu đá tảng và 1 mẫu ụ đá. Xem chi tiết trong [ASSET_REGISTRY.md](../04-ArtDirection/ASSET_REGISTRY.md).
+  - Bấm **E** hoặc nút **Nghỉ** để nghỉ (tự hủy khi bấm di chuyển); nghỉ cạnh nhà nghỉ xuất phát hoặc sàn ngắm cảnh hồi nhanh hơn.
+  - Nhân vật mang bình nước 3 ngụm; bấm **F** hoặc nút **Uống / Lấy nước** để uống (+32% Hydration) hoặc lấy đầy bình khi đứng gần nhà nghỉ xuất phát hoặc dòng suối phía đông. Thiếu nước làm chậm tốc độ hồi Stamina.
+  - HUD gồm 3 lớp: thanh gọn ở góc dưới phải (kèm cảnh báo chữ và thông số bề mặt/độ dốc), biểu hiện nhịp thở/tư thế nghỉ trên nhân vật, và bảng chi tiết mở bằng **C** hoặc nút **Tình trạng**.
+  - Đã tích hợp 13 model `.glb` qua `com.unity.cloud.gltfast` trong `ValleyTrail.unity`: nhân vật có xương `hiker_trekker.glb` (điều khiển bước đi, gập gối, đánh tay, nhịp thở và dáng nghỉ bằng thủ tục trong `PrototypeHikerVisual`), `trailhead_shelter.glb` (`ValleyTrailheadShelter.prefab`), `lookout_platform.glb` (`ValleyLookoutPlatform.prefab`), `trail_signpost.glb` (5 cột biển chỉ đường), 3 mẫu cây thông, 3 mẫu đá tảng, 1 mẫu ụ đá, balô và lớp chữ tiếng Việt trên biển. Xem chi tiết trong [ASSET_REGISTRY.md](../04-ArtDirection/ASSET_REGISTRY.md).
 
-Khởi hành từ ô trắng cạnh nhà nghỉ, đi theo đoạn đường chung tới cột biển ở ngã rẽ. Lối nâu rẽ trái lên sườn núi, dài khoảng 71 m với độ dốc địa hình tối đa khoảng 22°. Lối xanh vòng sang phải về phía suối rồi ôm vai núi, dài khoảng 116 m với độ dốc tối đa khoảng 11°. Hai lối gặp nhau ở ô vàng cạnh sàn ngắm cảnh. Cột biển trên đỉnh chỉ hướng cả hai lối về. Dọc lối nâu có một cột biển, dọc lối xanh có hai cột biển ở khúc quanh ven suối và vai núi. Mặt đất của lối nâu dùng lớp đất nâu, lối xanh dùng lớp sỏi xanh để người chơi nhận ra chỗ rẽ.
+Khởi hành từ trạm nghỉ, đi theo đoạn đường chung tới cột biển ở ngã rẽ. Lối nâu rẽ trái lên sườn núi, dài khoảng 71 m với độ dốc địa hình tối đa khoảng 22°. Lối xanh vòng sang phải về phía suối rồi ôm vai núi, dài khoảng 116 m với độ dốc tối đa khoảng 11°. Hai lối gặp nhau ở sàn ngắm cảnh. Cột biển trên đỉnh chỉ hướng cả hai lối về. Dọc lối nâu có một cột biển, dọc lối xanh có hai cột biển ở khúc quanh ven suối và vai núi. Màu nâu và xanh dùng trên bản đồ và biển chỉ đường. Mặt đất dùng texture đất và sỏi tự nhiên. Hai ô đánh dấu cũ được giữ trong nhóm `Markers` đã tắt.
+
+### Bản xem trước chuyển động và giao diện tiếng Việt
+
+Giữ phím điều khiển và tốc độ của prototype. Góc thứ ba nhìn qua vai, mặc định cách nhân vật 4,36 m. Trong `PrototypeHikerVisual`, quãng đường điều khiển pha bước. Mỗi chân ước lượng độ cao nơi đặt giày theo Terrain. Thân người nghiêng theo độ dốc, tốc độ và sức lực. Khi bấm **V**, camera chuyển sang tầm mắt và ẩn cả nhân vật lẫn balô.
+
+Kiểm tra đi chậm, đi bộ, chạy qua ngã rẽ rồi nghỉ giữa dốc. Quan sát đế giày, đầu gối và dây đeo ở cả góc sau và góc bên. Kiểm tra tiếng Việt trên biển, bản đồ, bảng tình trạng và cảnh báo. Chuyển động đang dùng rig hiện có, chưa có bộ clip mocap. Phần bám chân chỉ lấy mẫu Terrain, chưa dò riêng sàn công trình hoặc đá rời.
 
 ### Chỉnh scene trong Unity
 
@@ -99,16 +105,16 @@ Khởi hành từ ô trắng cạnh nhà nghỉ, đi theo đoạn đường chun
 - Dời các điểm trong `Waypoints` để thay đổi tuyến trên bản đồ và vùng ghi nhận lối đi. Khi vào Play Mode, các điểm được hạ xuống mặt Terrain.
 - Chọn **Trekking Online → Rebuild Valley Trail Scene** để dựng lại scene, Terrain và asset cảnh quan từ script. Lệnh này ghi đè các chỉnh sửa thủ công trong scene và trong `Assets/Environment/ValleyTrail/`.
 
-Bản đồ lấy độ cao từ Terrain để vẽ bóng địa hình, đường đồng mức và suối. Tuyến nâu, tuyến xanh và điểm ngã rẽ `Fork` lấy từ `Waypoints`. Đường trắng ghi lại hướng đi thực tế và được đặt lại khi reset.
+Bản đồ lấy độ cao từ Terrain để vẽ bóng địa hình, đường đồng mức và suối. Tuyến nâu, tuyến xanh và điểm ngã rẽ lấy từ `Waypoints`. Đường trắng ghi lại hướng đi thực tế và được đặt lại khi reset.
 
 ### Kết quả kiểm tra ValleyTrail
 
 **Kiểm tra bố cục HUD khi đổi kích thước Game View**
 
 1. Tại điểm xuất phát, thu nhỏ Game View về khoảng 691 × 343. Kiểm tra đủ sáu nút và khoảng trống giữa hàng nút với các thanh sinh tồn.
-2. Bấm **Status** rồi **Map**. Bảng chỉ số nằm bên trái, bản đồ bên phải. Khi thiếu chỗ, phần tóm tắt hành trình tạm ẩn và mục tiêu vẫn hiện dưới bản đồ.
-3. Bấm **Rest**. Thông báo nghỉ thay dòng gợi ý phím trong bảng chi tiết. Kiểm tra cả dòng cuối và hàng nút vẫn đọc được.
-4. Bấm **Close**, **Stand**, **Hide** để trở về HUD gọn. Lặp lại khi phóng lớn Game View và kiểm tra vị trí bấm vẫn khớp với từng nút.
+2. Bấm **Tình trạng** rồi **Bản đồ**. Bảng chỉ số nằm bên trái, bản đồ bên phải. Khi thiếu chỗ, phần tóm tắt hành trình tạm ẩn và mục tiêu vẫn hiện dưới bản đồ.
+3. Bấm **Nghỉ**. Thông báo nghỉ thay dòng gợi ý phím trong bảng chi tiết. Kiểm tra cả dòng cuối và hàng nút vẫn đọc được.
+4. Bấm **Đóng**, **Đứng dậy**, **Thu gọn** để trở về HUD gọn. Lặp lại khi phóng lớn Game View và kiểm tra vị trí bấm vẫn khớp với từng nút.
 
 Play Mode headless bằng bàn phím ảo đã xác nhận:
 

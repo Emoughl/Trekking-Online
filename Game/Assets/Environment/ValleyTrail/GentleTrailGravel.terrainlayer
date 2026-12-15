@@ -7,10 +7,10 @@ TerrainLayer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: GentleTrailGravel
-  m_DiffuseTexture: {fileID: 2800000, guid: 4509c62ed91d14dd69adf30822c45401, type: 3}
-  m_NormalMapTexture: {fileID: 0}
+  m_DiffuseTexture: {fileID: 2800000, guid: 46f4109bfe650478ab964e232ad517d5, type: 3}
+  m_NormalMapTexture: {fileID: 2800000, guid: cd57ab27f9fec4929aba61d87238e8a5, type: 3}
   m_MaskMapTexture: {fileID: 0}
-  m_TileSize: {x: 8, y: 8}
+  m_TileSize: {x: 2.5, y: 2.5}
   m_TileOffset: {x: 0, y: 0}
   m_Specular: {r: 0, g: 0, b: 0, a: 0}
   m_Metallic: 0

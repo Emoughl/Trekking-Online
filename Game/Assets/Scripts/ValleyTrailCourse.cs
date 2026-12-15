@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace TrekkingOnline.Prototype
@@ -16,6 +17,12 @@ namespace TrekkingOnline.Prototype
 
         [Header("Optional Custom 3D Model (.glb / Prefab)")]
         [SerializeField] private GameObject customHikerModelPrefab;
+
+        [SerializeField] private GameObject expeditionPack;
+        [SerializeField] private GameObject trailLabel;
+        [SerializeField] private Material alpineSky;
+        [SerializeField] private Material meadowMaterial;
+        private readonly List<Mesh> meadowMeshes = new();
 
         [Header("Trail & Map Tuning")]
         [SerializeField] private float trailCorridorHalfWidth = 4.6f;
@@ -70,7 +77,12 @@ namespace TrekkingOnline.Prototype
                 fogStartDistance: 65f,
                 fogEndDistance: 240f);
             PrototypeHikerVisual hikerVisual = player.GetComponentInChildren<PrototypeHikerVisual>();
-            orbitCamera.ConfigureValleyCamera(hikerVisual != null ? hikerVisual.gameObject : null, enableSmoothing: true);
+            if (hikerVisual != null)
+            {
+                hikerVisual.SetGround(valleyTerrain);
+                hikerVisual.EquipPack(expeditionPack);
+            }
+            orbitCamera.ConfigureValleyCamera(hikerVisual != null ? hikerVisual.gameObject : null, enableSmoothing: true, ground: valleyTerrain);
             player.SetOrbitCamera(orbitCamera);
             fieldMap.Initialize(player, orbitCamera, route);
 
@@ -83,7 +95,40 @@ namespace TrekkingOnline.Prototype
             controls.EnableExtendedControls(orbitCamera, survival);
             player.SetControls(controls);
 
+            // Overlay both faces of the existing model without changing the source GLB.
+            Transform signs = transform.Find("Signposts");
+            if (trailLabel != null && signs != null)
+            {
+                foreach (Transform sign in signs)
+                {
+                    Transform board = sign.Find("Signpost Model");
+                    if (board != null) Instantiate(trailLabel, board, false);
+                }
+            }
+
             EnsureSunLight();
+            if (alpineSky != null)
+            {
+                RenderSettings.skybox = alpineSky;
+                RenderSettings.fogColor = new Color(.73f, .81f, .86f);
+                RenderSettings.fogStartDistance = 18f;
+                RenderSettings.fogEndDistance = 173f;
+                RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+                RenderSettings.ambientSkyColor = new Color(.68f,.75f,.85f);
+                RenderSettings.ambientEquatorColor = new Color(.48f,.52f,.53f);
+                RenderSettings.ambientGroundColor = new Color(.43f,.38f,.30f);
+                Light sun = RenderSettings.sun;
+                sun.transform.rotation = Quaternion.Euler(31f, -54f, 0f);
+                sun.color = new Color(1f, .94f, .84f);
+                sun.intensity = 1.42f;
+            }
+            if (valleyTerrain != null && meadowMaterial != null)
+                ValleyMeadow.Populate(valleyTerrain, meadowMaterial, meadowMeshes);
+        }
+
+        private void OnDestroy()
+        {
+            foreach (Mesh mesh in meadowMeshes) Destroy(mesh);
         }
 
         public float SampleGroundHeight(float x, float z)
@@ -99,11 +144,11 @@ namespace TrekkingOnline.Prototype
         {
             if (HorizontalDistance(worldPosition, resolvedTrailhead) <= 7.5f)
             {
-                return new PrototypeWalker.SurfaceInfo("Trailhead", 1f, 0.9f, isOffTrail: false);
+                return new PrototypeWalker.SurfaceInfo("Trạm nghỉ", 1f, 0.9f, isOffTrail: false);
             }
             if (HorizontalDistance(worldPosition, resolvedLookout) <= 6.8f)
             {
-                return new PrototypeWalker.SurfaceInfo("Lookout", 1f, 0.9f, isOffTrail: false);
+                return new PrototypeWalker.SurfaceInfo("Đài ngắm cảnh", 1f, 0.9f, isOffTrail: false);
             }
 
             float directDist = DistanceToPolylineXZ(worldPosition, resolvedDirectTrail);
@@ -111,11 +156,11 @@ namespace TrekkingOnline.Prototype
             if (directDist <= onTrailSurfaceHalfWidth || gentleDist <= onTrailSurfaceHalfWidth)
             {
                 return directDist <= gentleDist
-                    ? new PrototypeWalker.SurfaceInfo("Direct Dirt", 1f, 1f, isOffTrail: false)
-                    : new PrototypeWalker.SurfaceInfo("Gentle Gravel", 1f, 1f, isOffTrail: false);
+                    ? new PrototypeWalker.SurfaceInfo("Đường đất", 1f, 1f, isOffTrail: false)
+                    : new PrototypeWalker.SurfaceInfo("Đường sỏi", 1f, 1f, isOffTrail: false);
             }
 
-            string offTrailLabel = worldPosition.y > 21f ? "Alpine Rock" : "Off-trail Meadow";
+            string offTrailLabel = worldPosition.y > 21f ? "Sườn đá" : "Đồng cỏ";
             return new PrototypeWalker.SurfaceInfo(offTrailLabel, 0.84f, 1.25f, isOffTrail: true);
         }
 

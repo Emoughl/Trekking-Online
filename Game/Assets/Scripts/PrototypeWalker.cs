@@ -54,7 +54,7 @@ namespace TrekkingOnline.Prototype
         public float SignedTravelGrade { get; private set; }
         public float CurrentSpeed { get; private set; }
         public float CurrentSlopeSpeedFactor { get; private set; } = 1f;
-        public string CurrentSurface { get; private set; } = "Trail";
+        public string CurrentSurface { get; private set; } = "Đường mòn";
         public bool IsOffTrail { get; private set; }
         public float CurrentSurfaceExertion { get; private set; } = 1f;
         public MovementPace CurrentPace { get; private set; } = MovementPace.Idle;
@@ -166,7 +166,7 @@ namespace TrekkingOnline.Prototype
                 CurrentSlopeDegrees = 0f;
                 SignedTravelGrade = 0f;
                 CurrentSlopeSpeedFactor = 1f;
-                CurrentSurface = "Course";
+                CurrentSurface = "Đường thử";
                 IsOffTrail = false;
                 CurrentSurfaceExertion = 1f;
                 CurrentPace = hasMoveInput ? MovementPace.Walk : MovementPace.Idle;
@@ -200,7 +200,7 @@ namespace TrekkingOnline.Prototype
                 {
                     visual.SetExertion(survival.Fatigue / 100f, survival.Stamina / 100f, survival.IsResting);
                 }
-                visual.ApplyMotion(actualDisplacement, grounded, deltaTime);
+                visual.ApplyMotion(actualDisplacement, grounded, deltaTime, SignedTravelGrade);
             }
         }
 
@@ -268,7 +268,7 @@ namespace TrekkingOnline.Prototype
             }
             else
             {
-                CurrentSurface = "Terrain";
+                CurrentSurface = "Địa hình";
                 surfaceSpeedFactor = 1f;
                 CurrentSurfaceExertion = 1f;
                 IsOffTrail = false;

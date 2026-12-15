@@ -15,10 +15,9 @@ namespace TrekkingOnline.Prototype
             Mixed = Direct | Gentle
         }
 
-        private const string GoalText = "Walk to the golden lookout marker.";
-        private const string ReturnText = "Lookout reached. Return to the white trailhead marker.";
-        private const string CompleteText = "Round trip complete. Press R for another walk.";
-        private const string ControlsText = "WASD / arrows   Right-drag camera";
+        private GUIStyle heading;
+        private GUIStyle caption;
+        private GUIStyle line;
 
         private PrototypeWalker walker;
         private PrototypeFieldMap fieldMap;
@@ -149,52 +148,62 @@ namespace TrekkingOnline.Prototype
 
         private void OnGUI()
         {
+            if (Event.current.type != EventType.Repaint) return;
             bool mapOpen = fieldMap != null && fieldMap.IsOpen;
-            // The map repeats the current goal. Leave room for condition data on short screens.
             if (mapOpen && survival != null && (survival.IsConditionPanelOpen || Screen.height < 460)) return;
-            float reserved = mapOpen ? 445f : PrototypeHud.StatusWidth;
-            float width = Mathf.Min(445f, Screen.width - reserved - 3f * PrototypeHud.Margin);
-            if (mapOpen && width < 285f) return;
-            GUILayout.BeginArea(new Rect(12f, 12f, width, 245f));
-            GUILayout.BeginVertical(GUI.skin.box);
-            GUILayout.Label(ReturnedToTrailhead ? CompleteText : ReachedDestination ? ReturnText : GoalText);
-            if (!startedAt.HasValue)
+            float width = Mathf.Min(310f, Screen.width - (mapOpen ? 445f : PrototypeHud.StatusWidth) - 36f);
+            if (width < 260f) return;
+
+            heading ??= new GUIStyle(GUI.skin.label) { fontSize = 16, fontStyle = FontStyle.Bold };
+            line ??= new GUIStyle(GUI.skin.label) { fontSize = 12 };
+            caption ??= new GUIStyle(line) { fontSize = 11, fontStyle = FontStyle.Bold,
+                normal = { textColor = PrototypeHud.Accent } };
+            bool planning = !startedAt.HasValue;
+            bool history = planning || ReturnedToTrailhead;
+            int extras = history ? (previousResult != null ? 1 : 0) + (lastDirectOutbound != null ? 1 : 0)
+                + (lastGentleOutbound != null ? 1 : 0) + (planning && lastCompletedJourney != null ? 1 : 0) : 0;
+            float height = (planning || ReturnedToTrailhead ? 110f : 88f) + extras * 19f;
+            Rect panel = new(12f, 12f, width, height);
+            PrototypeHud.Fill(panel, PrototypeHud.Background);
+            PrototypeHud.Fill(new Rect(panel.x, panel.y, 3f, panel.height), PrototypeHud.Accent);
+            float y = 20f;
+            void Row(string text, GUIStyle style, float h = 19f)
             {
-                GUILayout.Label("Plan a trail before leaving   1 Brown / 2 Blue");
+                GUI.Label(new Rect(26f, y, width - 18f, h), text, style);
+                y += h;
             }
-            GUILayout.Label($"Plan   {DescribeTrail(PlannedTrail, "Free choice")}");
-            GUILayout.Label($"Outbound   {DescribeTrail(OutboundTrail, "Unmarked")}   {FormatResult(ElapsedSeconds, HorizontalDistance)}");
-            if (ReturnedToTrailhead)
+            Row(ReturnedToTrailhead ? "ĐÃ HOÀN THÀNH" : ReachedDestination ? "LƯỢT VỀ" :
+                planning ? "THUNG LŨNG THÔNG" : "LƯỢT ĐI", caption);
+            Row(ReturnedToTrailhead ? "Đã về trạm nghỉ" : ReachedDestination ?
+                "Quay về trạm nghỉ" : "Đến đài ngắm cảnh", heading, 26f);
+            if (planning)
             {
-                GUILayout.Label($"Return   {DescribeTrail(ReturnTrail, "Unmarked")}");
-                GUILayout.Label($"Round trip   {FormatResult(RoundTripElapsedSeconds, RoundTripDistance)}");
+                Row(PlannedTrail == Trail.None ? "Chọn lối     1   Đường dốc     2   Đường thoải" :
+                    $"Đã chọn {DescribeTrail(PlannedTrail, "")}     1 / 2   Đổi lối", line, 22f);
+                Row("WASD  Di chuyển     Giữ chuột phải  Xoay", line);
             }
-            if (lastCompletedJourney != null && !ReturnedToTrailhead)
+            else
             {
-                GUILayout.Label(lastCompletedJourney);
+                Trail trail = ReachedDestination ? ReturnTrail : OutboundTrail;
+                string label = DescribeTrail(trail, DescribeTrail(PlannedTrail, "Đường chung"));
+                double elapsed = ReturnedToTrailhead ? RoundTripElapsedSeconds : Time.timeAsDouble - startedAt.Value;
+                Row($"{label}    {FormatResult(elapsed, RoundTripDistance)}", line);
+                if (ReturnedToTrailhead) Row("Nhấn R để bắt đầu chuyến mới", line);
             }
-            if (previousResult != null)
+            if (history)
             {
-                GUILayout.Label(previousResult);
+                if (planning && lastCompletedJourney != null) Row(lastCompletedJourney, line);
+                if (previousResult != null) Row(previousResult, line);
+                if (lastDirectOutbound != null) Row(lastDirectOutbound, line);
+                if (lastGentleOutbound != null) Row(lastGentleOutbound, line);
             }
-            if (lastDirectOutbound != null)
-            {
-                GUILayout.Label(lastDirectOutbound);
-            }
-            if (lastGentleOutbound != null)
-            {
-                GUILayout.Label(lastGentleOutbound);
-            }
-            GUILayout.Label(ControlsText);
-            GUILayout.EndVertical();
-            GUILayout.EndArea();
         }
 
         private void ResetRoute()
         {
             if (ReachedDestination)
             {
-                previousResult = $"Previous outbound   {FormatResult(ElapsedSeconds, HorizontalDistance)}";
+                previousResult = $"Lượt đi trước   {FormatResult(ElapsedSeconds, HorizontalDistance)}";
             }
             ReachedDestination = false;
             ReturnedToTrailhead = false;
@@ -259,15 +268,15 @@ namespace TrekkingOnline.Prototype
 
         private void RecordCompletedJourney()
         {
-            lastCompletedJourney = $"Previous round trip   {FormatResult(RoundTripElapsedSeconds, RoundTripDistance)}";
+            lastCompletedJourney = $"Khứ hồi trước   {FormatResult(RoundTripElapsedSeconds, RoundTripDistance)}";
             string outbound = FormatResult(ElapsedSeconds, HorizontalDistance);
             switch (OutboundTrail)
             {
                 case Trail.Direct:
-                    lastDirectOutbound = $"Last brown outbound   {outbound}";
+                    lastDirectOutbound = $"Lối dốc lần trước   {outbound}";
                     break;
                 case Trail.Gentle:
-                    lastGentleOutbound = $"Last blue outbound   {outbound}";
+                    lastGentleOutbound = $"Lối thoải lần trước   {outbound}";
                     break;
             }
         }
@@ -276,9 +285,9 @@ namespace TrekkingOnline.Prototype
         {
             return trail switch
             {
-                Trail.Direct => "Brown / direct",
-                Trail.Gentle => "Blue / gentle",
-                Trail.Mixed => "Brown and blue",
+                Trail.Direct => "Lối dốc",
+                Trail.Gentle => "Lối thoải",
+                Trail.Mixed => "Cả hai lối",
                 _ => emptyLabel
             };
         }
@@ -291,7 +300,7 @@ namespace TrekkingOnline.Prototype
 
         private static string FormatResult(double elapsedSeconds, float horizontalDistance)
         {
-            return $"Time {elapsedSeconds:F1} s   Distance {horizontalDistance:F1} m";
+            return $"{horizontalDistance:F0} m     {elapsedSeconds:F1} giây";
         }
 
         private void OnDestroy()

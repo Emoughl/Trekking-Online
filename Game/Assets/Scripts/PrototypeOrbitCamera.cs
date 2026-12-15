@@ -8,18 +8,20 @@ namespace TrekkingOnline.Prototype
     {
         private const float DefaultPitch = 30f;
         private const float FirstPersonEyeHeight = 1.62f;
-        private const float OrbitDistance = 9f;
+        private float orbitDistance = 9f;
+        private float homePitch = DefaultPitch;
         private const float LookSensitivity = 0.2f;
         private const float ObstructionRadius = 0.2f;
         private const float ObstructionPadding = 0.05f;
 
         private Transform target;
+        private Terrain terrain;
         private GameObject hikerVisualRoot;
         private bool smoothTerrainFollow;
         private float yaw;
         private float pitch = DefaultPitch;
         private float smoothedPivotY;
-        private float currentDistance = OrbitDistance;
+        private float currentDistance = 9f;
         private bool hasSmoothedState;
 
         public Quaternion Heading => Quaternion.Euler(0f, yaw, 0f);
@@ -32,12 +34,20 @@ namespace TrekkingOnline.Prototype
             FollowTarget(snap: true);
         }
 
-        public void ConfigureValleyCamera(GameObject visualRoot, bool enableSmoothing)
+        public void ConfigureValleyCamera(GameObject visualRoot, bool enableSmoothing, Terrain ground = null)
         {
             hikerVisualRoot = visualRoot;
+            terrain = ground;
+            orbitDistance = 4.36f;
+            homePitch = pitch = 1.5f;
+            Camera camera = GetComponent<Camera>();
+            camera.fieldOfView = 54f;
+            camera.nearClipPlane = 0.07f;
+            camera.clearFlags = CameraClearFlags.Skybox;
             smoothTerrainFollow = enableSmoothing;
             SnapFollowState();
             ApplyVisualVisibility();
+            FollowTarget(snap: true);
         }
 
         public void SetFirstPerson(bool firstPerson)
@@ -47,7 +57,7 @@ namespace TrekkingOnline.Prototype
                 return;
             }
             IsFirstPerson = firstPerson;
-            pitch = IsFirstPerson ? Mathf.Clamp(pitch - 20f, -55f, 60f) : Mathf.Clamp(DefaultPitch, 10f, 65f);
+            pitch = IsFirstPerson ? EyePitch() : homePitch;
             ApplyVisualVisibility();
             FollowTarget(snap: true);
         }
@@ -60,9 +70,20 @@ namespace TrekkingOnline.Prototype
         public void Recenter()
         {
             yaw = 0f;
-            pitch = IsFirstPerson ? 4f : DefaultPitch;
+            pitch = IsFirstPerson ? EyePitch() : homePitch;
             SnapFollowState();
             FollowTarget(snap: true);
+        }
+
+        // Align the initial view with the path. Subsequent mouse input remains unrestricted.
+        private float EyePitch()
+        {
+            if (terrain == null || target == null) return 4f;
+            const float lookAhead = 3f;
+            Vector3 ahead = target.position + Heading * Vector3.forward * lookAhead;
+            float rise = terrain.SampleHeight(ahead) - terrain.SampleHeight(target.position);
+            float incline = Mathf.Atan2(rise, lookAhead) * Mathf.Rad2Deg;
+            return 4f - Mathf.Clamp(incline, -22f, 22f);
         }
 
         private void Update()
@@ -75,8 +96,8 @@ namespace TrekkingOnline.Prototype
 
             Vector2 delta = mouse.delta.ReadValue() * LookSensitivity;
             yaw = Mathf.Repeat(yaw + delta.x, 360f);
-            float minPitch = IsFirstPerson ? -60f : 10f;
-            float maxPitch = IsFirstPerson ? 65f : 65f;
+            float minPitch = IsFirstPerson ? -60f : (smoothTerrainFollow ? -8f : 10f);
+            const float maxPitch = 65f;
             pitch = Mathf.Clamp(pitch - delta.y, minPitch, maxPitch);
         }
 
@@ -92,7 +113,7 @@ namespace TrekkingOnline.Prototype
                 smoothedPivotY = target.position.y + 1.2f;
                 hasSmoothedState = true;
             }
-            currentDistance = OrbitDistance;
+            currentDistance = orbitDistance;
         }
 
         private void ApplyVisualVisibility()
@@ -131,10 +152,14 @@ namespace TrekkingOnline.Prototype
             }
 
             Vector3 pivot = new(target.position.x, smoothedPivotY, target.position.z);
+            if (smoothTerrainFollow)
+            {
+                pivot += Heading * Vector3.right * 0.56f + Vector3.up * 0.08f;
+            }
             Vector3 backwards = rotation * Vector3.back;
-            float targetDistance = OrbitDistance;
+            float targetDistance = orbitDistance;
             if (Physics.SphereCast(pivot, ObstructionRadius, backwards, out RaycastHit hit,
-                    OrbitDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                    orbitDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {
                 targetDistance = Mathf.Max(0.4f, hit.distance - ObstructionPadding);
             }

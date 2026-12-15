@@ -51,3 +51,23 @@ Lưu bản sao scene và TerrainData trước khi chạy **Trekking Online → R
 - Ghi nguồn, tác giả và giấy phép thương mại (CC0 / tự dựng / bản quyền mua) cho từng file `.glb` khi đưa vào `Game/Assets/Art/Models/`.
 
 Bảy model cây thông, đá tảng và ụ đá do dự án tự dựng bằng [generate_scenery.py](../../ArtSource/generate_scenery.py). Mesh, màu đỉnh và texture hạt 256 × 256 đều sinh từ mã nguồn, không dùng asset bên thứ ba. Chạy `python3 ArtSource/generate_scenery.py` để tạo lại các file trong thư mục mới và so sánh trước khi thay bản trong Unity.
+
+### Bản xem trước thung lũng và nhân vật v0.2
+
+**Draft, chờ Product Owner duyệt.** Tất cả texture bên ngoài nằm trong `Game/Assets/Art/Highlands/`, lấy theo [giấy phép CC0 của Poly Haven](https://polyhaven.com/license). Giữ tên tác giả để truy xuất nguồn.
+
+| Nguồn | Tác giả | Cách dùng |
+| --- | --- | --- |
+| [Alps Field](https://polyhaven.com/a/alps_field) | Andreas Mischok | `Alps.hdr` 2K làm phông xa. Không xác định địa danh của game. |
+| [Leafy Grass](https://polyhaven.com/a/leafy_grass) | Charlotte Baglioni | Đồng cỏ, diffuse và normal OpenGL 1K |
+| [Marble Cliff 02](https://polyhaven.com/a/marble_cliff_02) | Amal Kumar | Sườn đá, diffuse và normal OpenGL 1K |
+| [Rocky Trail 02](https://polyhaven.com/a/rocky_trail_02) | Amal Kumar | Lối dốc, diffuse và normal OpenGL 1K |
+| [Rocky Trail](https://polyhaven.com/a/rocky_trail) | Amal Kumar | Lối thoải, diffuse và normal OpenGL 1K |
+| [Fir Tree 01](https://polyhaven.com/a/fir_tree_01) | Rob Tuytel và Rico Cilliers | Chỉ dùng texture 1K vỏ cây, cành và mặt nạ lá cho mesh gần |
+
+Các script trong `ArtSource/` chạy bằng Python 3 và in đường dẫn thư mục kết quả tạm. Giữ nguyên GUID của asset khi cập nhật model đã duyệt.
+
+- [generate_pack.py](../../ArtSource/generate_pack.py) tạo `expedition_pack.glb` 2.400 tam giác. Gốc đặt tại xương Chest. Balô, bình nước và cuộn đệm chỉ phục vụ hình ảnh.
+- [generate_sign_label.py](../../ArtSource/generate_sign_label.py) tạo `trail_label_vi.glb` 124 tam giác. Hai mặt chữ “LỐI MÒN” gắn lên biển GLB gốc khi vào Play Mode.
+- [generate_branches.py](../../ArtSource/generate_branches.py) tạo `Branches01.obj` đến `Branches03.obj` cho LOD gần, lần lượt 1.038, 1.110 và 858 tam giác. Các prefab ValleyPine giữ GLB cũ làm LOD xa. Shader Conifer dùng vùng UV riêng cho thân và lá.
+- `ValleyMeadow` tạo các cụm cỏ theo trọng số lớp đồng cỏ trên Terrain khi vào Play Mode. Shader Meadow làm ngọn cỏ đung đưa, không thêm collider.

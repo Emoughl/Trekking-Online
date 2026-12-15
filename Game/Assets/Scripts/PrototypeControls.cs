@@ -185,22 +185,22 @@ namespace TrekkingOnline.Prototype
 
             if (!extendedControls)
             {
-                GUI.Box(ButtonRect(0), fieldMap.IsOpen ? "Close map  M" : "Map  M / Tab", GUI.skin.button);
-                GUI.Box(ButtonRect(1), "Reset  R", GUI.skin.button);
+                GUI.Box(ButtonRect(0), fieldMap.IsOpen ? "Đóng  M" : "Bản đồ  M / Tab", GUI.skin.button);
+                GUI.Box(ButtonRect(1), "Đặt lại  R", GUI.skin.button);
                 return;
             }
 
-            DrawAction(0, fieldMap.IsOpen ? "Close" : "Map", "M / Tab", fieldMap.IsOpen);
-            DrawAction(1, "Reset", "R");
+            DrawAction(0, fieldMap.IsOpen ? "Đóng" : "Bản đồ", "M", fieldMap.IsOpen);
+            DrawAction(1, "Đặt lại", "R");
             if (orbitCamera != null)
             {
-                DrawAction(2, orbitCamera.IsFirstPerson ? "3rd View" : "1st View", "V");
+                DrawAction(2, "Đổi góc", "V");
             }
             if (survival != null)
             {
-                DrawAction(3, survival.IsResting ? "Stand" : "Rest", "E", survival.IsResting);
-                DrawAction(4, survival.CanRefillWater ? "Refill" : $"Drink ({survival.WaterSips})", "F");
-                DrawAction(5, survival.IsConditionPanelOpen ? "Hide" : "Status", "C", survival.IsConditionPanelOpen);
+                DrawAction(3, survival.IsResting ? "Đứng dậy" : "Nghỉ", "E", survival.IsResting);
+                DrawAction(4, survival.CanRefillWater ? "Lấy nước" : $"Uống ({survival.WaterSips})", "F");
+                DrawAction(5, survival.IsConditionPanelOpen ? "Thu gọn" : "Tình trạng", "C", survival.IsConditionPanelOpen);
             }
         }
 

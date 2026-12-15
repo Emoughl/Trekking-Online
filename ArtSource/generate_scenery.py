@@ -64,9 +64,9 @@ class Model:
             self.face(lower[i-1], upper[i-1], lower[i], color)
             self.face(lower[i], upper[i-1], upper[i], color)
 
-    def export(self, name):
+    def export(self, name, *, output=None, budget=800):
         count = len(self.points)
-        assert count % 3 == 0 and count // 3 <= (1200 if name.startswith("pine") else 800)
+        assert count % 3 == 0 and count // 3 <= (1200 if name.startswith("pine") else budget)
         lo, hi = ([f(axis) for axis in zip(*self.points)] for f in (min, max))
         print(name, count // 3, "tris", [round(b-a, 2) for a,b in zip(lo,hi)])
         png = texture(self.seed, name.startswith("pine"))
@@ -87,7 +87,7 @@ class Model:
         header = json.dumps(doc, separators=(",",":")).encode()
         header += b" " * (-len(header) % 4)
         data += bytes(-len(data) % 4)
-        with (OUTPUT / (name + ".glb")).open("wb") as out:
+        with ((output or OUTPUT) / (name + ".glb")).open("wb") as out:
             out.write(struct.pack("<4s4I", b"glTF", 2, 28+len(header)+len(data), len(header), 0x4e4f534a))
             out.write(header + struct.pack("<I4s",len(data),b"BIN\0") + data)
 

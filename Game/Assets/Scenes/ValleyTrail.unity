@@ -3374,7 +3374,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &686561934
 Transform:
   m_ObjectHideFlags: 0
@@ -10638,6 +10638,10 @@ MonoBehaviour:
   - {fileID: 5746857}
   - {fileID: 50404375}
   customHikerModelPrefab: {fileID: 3988620556233854340, guid: 2c75ab0772d2446168e45f98c5b9933e, type: 3}
+  expeditionPack: {fileID: -5539449680017577808, guid: f85136943722d4e29b384d59c34ab202, type: 3}
+  trailLabel: {fileID: -6047126121676233771, guid: ffb4ff904e6524fa284d3784f79417c3, type: 3}
+  alpineSky: {fileID: 2100000, guid: c1ee67e402b984507b9b238147d2ed9f, type: 2}
+  meadowMaterial: {fileID: 2100000, guid: e81aaa4b2916c46d0948580f9bcb5859, type: 2}
   trailCorridorHalfWidth: 4.6
   onTrailSurfaceHalfWidth: 3.6
   arrivalHalfExtent: 1.6

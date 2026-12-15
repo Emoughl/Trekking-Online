@@ -62,8 +62,8 @@ namespace TrekkingOnline.Prototype
         {
             IsResting = !IsResting;
             ShowNotice(IsResting
-                ? (IsAtRestSpot ? "Resting at shelter/lookout (fast recovery)" : "Resting on trail")
-                : "Resumed trek");
+                ? (IsAtRestSpot ? "Đang nghỉ, hồi sức nhanh" : "Đang nghỉ ven đường")
+                : "Tiếp tục hành trình");
         }
 
         public void StopResting()
@@ -84,25 +84,25 @@ namespace TrekkingOnline.Prototype
             if (CanRefillWater && WaterSips < MaxWaterSips)
             {
                 WaterSips = MaxWaterSips;
-                ShowNotice("Water bottle refilled (3/3 sips)");
+                ShowNotice("Đã lấy đầy nước (3/3 ngụm)");
                 return true;
             }
 
             if (WaterSips <= 0)
             {
-                ShowNotice("Bottle empty — refill at Shelter or Mountain Creek");
+                ShowNotice("Hết nước. Lấy thêm ở trạm hoặc suối.");
                 return false;
             }
 
             if (Hydration >= 99f)
             {
-                ShowNotice("Hydration already full");
+                ShowNotice("Bạn chưa khát");
                 return false;
             }
 
             WaterSips--;
             Hydration = Mathf.Min(100f, Hydration + 32f);
-            ShowNotice($"Drank water (+32% hydration, {WaterSips}/{MaxWaterSips} sips left)");
+            ShowNotice($"Đã uống nước. Còn {WaterSips}/{MaxWaterSips} ngụm.");
             return true;
         }
 
@@ -226,35 +226,43 @@ namespace TrekkingOnline.Prototype
 
             if (IsConditionPanelOpen)
             {
-                GUI.Label(new Rect(x, y, innerW, 22f), "Character condition", boldLabel);
-                GUI.Label(new Rect(x, y, innerW, 22f), "C  close", valueLabel);
+                GUI.Label(new Rect(x, y, innerW, 22f), "Tình trạng cơ thể", boldLabel);
+                GUI.Label(new Rect(x, y, innerW, 22f), "C   Đóng", valueLabel);
                 y += 26f;
             }
 
             DrawStaminaBar(x, y, innerW);
             y += 22f;
-            DrawMeter(x, y, innerW, "Fatigue", Fatigue, 100f, FatigueColor, $"{Fatigue:F0}%");
+            DrawMeter(x, y, innerW, "Mệt mỏi", Fatigue, 100f, FatigueColor, $"{Fatigue:F0}%");
             y += 22f;
-            DrawMeter(x, y, innerW, "Hydration", Hydration, 100f,
+            DrawMeter(x, y, innerW, "Nước", Hydration, 100f,
                 IsDehydrated ? HydrationLowColor : HydrationColor, $"{Hydration:F0}%  ({WaterSips}/{MaxWaterSips})");
             y += 24f;
 
-            string viewTag = orbitCamera != null && orbitCamera.IsFirstPerson ? "1P" : "3P";
-            string telemetry = $"{walker.CurrentSurface}   {walker.CurrentSlopeDegrees:F0}°   {walker.CurrentPace}   [{viewTag}]";
+            string pace = walker.CurrentPace switch
+            {
+                PrototypeWalker.MovementPace.Run => "Chạy",
+                PrototypeWalker.MovementPace.SlowWalk => "Đi chậm",
+                PrototypeWalker.MovementPace.Walk => "Đi bộ",
+                PrototypeWalker.MovementPace.Resting => "Nghỉ",
+                _ => "Đứng yên"
+            };
+            string viewTag = orbitCamera != null && orbitCamera.IsFirstPerson ? "Góc 1" : "Góc 3";
+            string telemetry = $"{walker.CurrentSurface}   {walker.CurrentSlopeDegrees:F0}°   {pace}   {viewTag}";
             GUI.Label(new Rect(x, y, innerW, 20f), telemetry, smallLabel);
             y += 20f;
             if (IsConditionPanelOpen)
             {
                 PrototypeHud.Fill(new Rect(x, y, innerW, 1f), BarTrack);
                 y += 4f;
-                Detail("Speed", $"{walker.CurrentSpeed:F1} m/s");
-                Detail("Slope speed factor", $"{walker.CurrentSlopeSpeedFactor * 100f:F0}%");
-                Detail("Stamina recovery", $"{HydrationRecoveryMultiplier * 100f:F0}%");
-                Detail("Rest spot", IsAtRestSpot ? "Shelter / lookout bonus" : "Open trail");
-                Detail("Water source", CanRefillWater ? "In range • F to refill" : "Shelter or creek");
+                Detail("Tốc độ", $"{walker.CurrentSpeed:F1} m/s");
+                Detail("Tốc độ theo dốc", $"{walker.CurrentSlopeSpeedFactor * 100f:F0}%");
+                Detail("Hồi thể lực", $"{HydrationRecoveryMultiplier * 100f:F0}%");
+                Detail("Nơi nghỉ", IsAtRestSpot ? "Hồi sức nhanh" : "Ven đường");
+                Detail("Nguồn nước", CanRefillWater ? "Nhấn F để lấy nước" : "Trạm nghỉ hoặc suối");
                 if (!hasAlert)
                 {
-                    GUI.Label(new Rect(x, y, innerW, 20f), "Shift  Run     Ctrl  Slow     E  Rest     F  Drink", smallLabel);
+                    GUI.Label(new Rect(x, y, innerW, 20f), "Shift  Chạy     Ctrl  Đi chậm     E  Nghỉ     F  Uống", smallLabel);
                 }
             }
             if (hasAlert)
@@ -273,7 +281,7 @@ namespace TrekkingOnline.Prototype
 
         private void DrawStaminaBar(float x, float y, float width)
         {
-            GUI.Label(new Rect(x, y - 2f, 68f, 20f), "Stamina", smallLabel);
+            GUI.Label(new Rect(x, y - 2f, 68f, 20f), "Thể lực", smallLabel);
             Rect bar = new(x + 68f, y + 2f, width - 134f, 12f);
             PrototypeHud.Fill(bar, BarTrack);
 
@@ -309,19 +317,19 @@ namespace TrekkingOnline.Prototype
             }
             if (IsExhausted)
             {
-                return "! Low stamina — slow down or Rest (E)";
+                return "Sắp kiệt sức. Đi chậm hoặc nghỉ (E).";
             }
             if (IsDehydrated)
             {
-                return "! Thirsty — Drink (F) or refill";
+                return "Đang khát. Uống nước (F).";
             }
             if (walker.IsOffTrail)
             {
-                return "Off trail — rough terrain (slower)";
+                return "Ngoài đường mòn, di chuyển chậm hơn";
             }
             if (CanRefillWater && WaterSips < MaxWaterSips)
             {
-                return "Near water — press F to refill";
+                return "Gần nguồn nước. Nhấn F để lấy thêm.";
             }
             return null;
         }
