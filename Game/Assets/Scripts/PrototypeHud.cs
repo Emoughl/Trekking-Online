@@ -64,7 +64,8 @@ namespace TrekkingOnline.Prototype
         public static float BaseScale => Mathf.Clamp(Mathf.Min(Screen.width / 1660f,
             (Screen.height + 420f) / 1500f, Screen.height / 920f), .58f, 1.3f);
 
-        // Player HUD size (session-only). Presets multiply BaseScale; the default preset is exactly BaseScale.
+        // Player HUD size, remembered between launches by HudPreferencesStore. Presets multiply BaseScale; the default
+        // preset is exactly BaseScale. SizeIndex is the nominal choice; Scale fits it to the current resolution.
         public static readonly int[] SizePresets = { 75, 100, 125 };
         public static readonly string[] SizeNames = { "Nhỏ", "Mặc định", "Lớn" };
         public const int DefaultSizeIndex = 1;
@@ -107,7 +108,7 @@ namespace TrekkingOnline.Prototype
             return true;
         }
 
-        // Panel background opacity (session-only). Index 0 is the original 94.5% fill. Only Background changes:
+        // Panel background opacity, remembered between launches. Index 0 is the original 94.5% fill. Only Background changes:
         // keycaps, badges, slot tiles, warning banner, meters, map terrain and all text/icons keep their colours.
         // Floor 85%: measured in ValleyTrail Play Mode against the brightest sky/haze behind the panels, the dimmest
         // panel text keeps WCAG AA 4.5:1 at 85% (4.98:1) but drops to 4.1:1 at 80% and 1.4:1 at 20%.
@@ -125,6 +126,13 @@ namespace TrekkingOnline.Prototype
             if (IsDefaultSize) return false;
             SizeIndex = DefaultSizeIndex;
             return true;
+        }
+
+        // Applies saved presets at startup; -1 (absent or invalid) means that setting's default.
+        public static void ApplySavedPresets(int sizeIndex, int opacityIndex)
+        {
+            SizeIndex = sizeIndex >= 0 && sizeIndex < SizePresets.Length ? sizeIndex : DefaultSizeIndex;
+            OpacityIndex = opacityIndex >= 0 && opacityIndex < OpacityPresets.Length ? opacityIndex : 0;
         }
 
         public static int FontSize(int at1080) => Mathf.Max(10, Mathf.RoundToInt(at1080 * Scale));

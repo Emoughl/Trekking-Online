@@ -23,6 +23,46 @@ namespace TrekkingOnline.Prototype
         private float flashUntil;
         public Rect GuideRect { get; private set; }
 
+        private HudPreferencesStore hudPreferences;
+
+        public string HudPreferencesPath => hudPreferences?.FilePath;
+        public string HudPreferencesLoadStatus => hudPreferences?.LastLoadStatus;
+        public int HudPreferencesSaveCount { get; private set; }
+        public string LastHudPreferencesError { get; private set; }
+
+        // Loads the remembered HUD size and background opacity before the first HUD frame is drawn.
+        private void Awake()
+        {
+            hudPreferences = new HudPreferencesStore(HudPreferencesStore.DefaultRoot);
+            hudPreferences.Load(PrototypeHud.SizePresets, PrototypeHud.OpacityPresets, out int size, out int opacity);
+            PrototypeHud.ApplySavedPresets(size, opacity);
+            if (hudPreferences.LastLoadStatus == "unreadable" || hudPreferences.LastLoadStatus == "invalid"
+                || hudPreferences.LastLoadStatus == "partial")
+            {
+                Debug.LogWarning($"HUD preferences: saved file was {hudPreferences.LastLoadStatus}; invalid values use defaults.");
+            }
+        }
+
+        // Called only after the player actually changed a preset, never from drawing.
+        private void SaveHudPreferences()
+        {
+            if (hudPreferences == null)
+            {
+                return;
+            }
+            if (hudPreferences.TrySave(PrototypeHud.SizePresets[PrototypeHud.SizeIndex],
+                    PrototypeHud.OpacityPresets[PrototypeHud.OpacityIndex], out string error))
+            {
+                HudPreferencesSaveCount++;
+                LastHudPreferencesError = null;
+            }
+            else
+            {
+                LastHudPreferencesError = error;
+                Debug.LogWarning($"HUD preferences could not be saved ({error}); the choice applies to this session only.");
+            }
+        }
+
         private void Start()
         {
             watch = GetComponent<PrototypeGpsWatch>();
@@ -167,6 +207,7 @@ namespace TrekkingOnline.Prototype
             if (opacityKey != null && opacityKey.wasPressedThisFrame)
             {
                 PrototypeHud.CycleOpacity();
+                SaveHudPreferences();
                 string hint = PrototypeHud.IsDefaultOpacity ? " (mặc định)" : " · O đổi tiếp, Đậm là mặc định";
                 survival?.ShowHudNotice($"Nền HUD: {PrototypeHud.OpacityName} {PrototypeHud.OpacityPresets[PrototypeHud.OpacityIndex]}%{hint}");
             }
@@ -180,6 +221,10 @@ namespace TrekkingOnline.Prototype
             }
 
             bool changed = reset ? PrototypeHud.ResetSize() : PrototypeHud.StepSize(larger ? 1 : -1);
+            if (changed)
+            {
+                SaveHudPreferences();
+            }
             if (survival == null)
             {
                 return;

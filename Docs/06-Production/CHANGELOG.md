@@ -9,6 +9,29 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-15 — ValleyTrail, nhớ cỡ HUD và nền HUD giữa các lần chơi trên PC
+
+- Cỡ HUD (**- = 0**) và nền bảng (**O**) giờ được nhớ sau khi tắt game. Phím, các mức, ô thông báo, bảng H và giao diện giữ nguyên; không thêm menu, mức mới hay dải độ đục.
+- Lưu **mức người chơi chọn**, không lưu cỡ đã bị co theo màn hình. Chọn **Lớn** ở 1080p rồi mở lại ở 720p, HUD vẫn là Lớn nhưng hiện khoảng 110% theo giới hạn vừa màn hình sẵn có; về lại 1080p thì trở lại 125%.
+- **0** chỉ đặt lại cỡ và lưu việc đặt lại đó; nền bảng giữ nguyên.
+- Tệp riêng `Settings/hud-preferences.json` dưới `Application.persistentDataPath` (JSON có `schemaVersion`, `hudSizePercent`, `panelOpacityPercent`), tách khỏi nhật ký J; không dùng PlayerPrefs. Ghi qua tệp tạm rồi thay thế.
+- Chỉ ghi khi mức thật sự đổi. Không ghi lúc khởi động, lúc vẽ HUD, khi bấm ở mức biên, khi bấm 0 lúc đã ở mặc định, hay khi dùng phím khác.
+- Lần đầu chạy, hoặc tệp hỏng, rỗng, quá 4 KB hay giá trị ngoài các mức: giá trị không hợp lệ dùng mặc định, giá trị hợp lệ còn lại vẫn được giữ. Tệp không bị ghi đè lúc tải; lần đổi mức kế tiếp mới ghi lại tệp sạch. Có cảnh báo (warning) trong console.
+- Nếu không ghi được (thư mục chỉ đọc, đường dẫn bị chặn), lựa chọn vẫn áp dụng trong phiên, game chạy bình thường, console có cảnh báo. Chỉ bắt các lỗi lưu trữ đã biết (IO, quyền truy cập, đường dẫn), không nuốt lỗi khác.
+- Nhật ký hành trình J không thay đổi.
+
+**Kiểm thử** — Unity 6000.6.10f1, Play Mode `ValleyTrail.unity` trên bản sao cô lập. Thư mục cài đặt và nhật ký được trỏ vào sandbox qua `HudPreferencesStore.StorageRootOverride` và `PrototypeJournal.StorageRootOverride`. Năm tiến trình Unity độc lập dùng chung một thư mục cài đặt sandbox; lượt cuối đạt 67/67 kiểm tra (14 + 12 + 11 + 23 + 7).
+- Lần 1, chưa có tệp: mặc định 100% + Đậm. Mở M/M+C/C/J/G và vẽ nhiều khung hình không tạo tệp. Phím thật **=** → Lớn, **O O** → Nhẹ, mỗi lần đổi ghi đúng một lần; **=** ở mức Lớn không ghi.
+- Lần 2, khởi động ở 720p: Lớn vẫn được chọn, hiện 110%, nền Nhẹ, không ghi. Đổi Game View sang 1080p trong cùng tiến trình thì về 125%. Tệp vẫn ghi 125, không phải 110.
+- Lần 3, khởi động ở 1080p: Lớn 125% + Nhẹ. Phím lối 1/2, H, M, C, J, G không ghi. **0** thật → 100% + Nhẹ và được lưu; bấm **0** lần nữa không ghi.
+- Lần 4: mở lại vẫn là mặc định + Nhẹ; H gập/mở bình thường. Tải lại scene với tệp hỏng, rỗng, thiếu một giá trị, ngoài phạm vi, số âm, mảng JSON, quá cỡ: đều đúng như mô tả ở trên. Thư mục chỉ đọc và đường dẫn bị chặn: đổi mức vẫn có tác dụng, lưu thất bại an toàn, vẫn đi bộ được.
+- Lần 5, tệp có cỡ sai và nền Vừa: cỡ mặc định, giữ Vừa.
+- Ở mọi tổ hợp đã thử: không chồng bảng, không cắt chữ, không ra ngoài màn hình. Nhật ký sandbox giữ nguyên hash ở mọi lần. Ảnh chụp sau khi khởi động lại ở 720p và 1080p cùng góc đã được xem lại. Lỗi console duy nhất là lỗi `SearchDatabase` của Editor đã có từ trước.
+
+**Giới hạn** — Chưa thử bản build độc lập, Windows, ổ đầy, hay nhiều phiên game chạy cùng lúc (lần ghi sau thắng). Ở cỡ Lớn (720p và 1080p), bảng H chỉ hiện tiêu đề theo luật vừa màn hình đã có, nên dòng “Cỡ HUD” chỉ thấy khi mở rộng được. Người chơi chưa được báo trên màn hình khi lưu thất bại, chỉ có cảnh báo trong console. Chưa có test tự động trong repo vì dự án chưa cài Unity Test Framework.
+
+_Huy đồng ý push ngày 2026-12-15._
+
 ### 2026-12-15 — ValleyTrail, độ đục nền bảng HUD trên PC
 
 - Ba mức nền bảng: **Đậm 95%** (mặc định, đúng α 0,945 cũ), **Vừa 90%**, **Nhẹ 85%**. Phím **O** đổi vòng Đậm → Vừa → Nhẹ → Đậm, nên về mặc định sau tối đa hai lần nhấn. Mỗi lần nhấn, ô thông báo sẵn có hiện mức đang dùng, ví dụ “Nền HUD: Nhẹ 85% · O đổi tiếp, Đậm là mặc định”. Bảng **H** thêm dòng [O] “Nền HUD …”. Phím cỡ HUD (**- = 0**) và phím lối **1/2** giữ nguyên; **0** chỉ đặt lại cỡ.

@@ -1,0 +1,131 @@
+using System;
+using System.IO;
+using System.Text;
+using UnityEngine;
+
+namespace TrekkingOnline.Prototype
+{
+    // On-disk shape of the PC HUD preferences. Values are the nominal preset percentages the player picked
+    // (never the resolution-fitted size), so a preset clamped at a small resolution recovers at a larger one.
+    [Serializable]
+    public sealed class HudPreferencesData
+    {
+        public int schemaVersion;
+        public int hudSizePercent;
+        public int panelOpacityPercent;
+    }
+
+    // Small settings file for the HUD size and background-opacity presets, kept apart from the expedition journal.
+    // Each value is validated on its own: a missing, unknown or out-of-range value falls back to its default without
+    // discarding the other. Read and write failures only cost the remembered choice, never gameplay.
+    public sealed class HudPreferencesStore
+    {
+        // Test harnesses point this at a sandbox folder before the scene loads. Null means Application.persistentDataPath.
+        public static string StorageRootOverride;
+
+        public const int SchemaVersion = 1;
+        public const string FileName = "hud-preferences.json";
+        private const string FolderName = "Settings";
+        private const int MaxFileBytes = 4 * 1024;
+
+        private readonly string directory;
+
+        public HudPreferencesStore(string rootDirectory)
+        {
+            directory = Path.Combine(rootDirectory, FolderName);
+        }
+
+        public static string DefaultRoot => string.IsNullOrEmpty(StorageRootOverride) ? Application.persistentDataPath : StorageRootOverride;
+
+        public string FilePath => Path.Combine(directory, FileName);
+
+        // Short description of the last load, for diagnostics: "missing", "loaded", "partial", "invalid", "unreadable".
+        public string LastLoadStatus { get; private set; } = "missing";
+
+        // Returns preset indices; each is -1 when that value is absent or invalid (caller keeps its default).
+        public void Load(int[] sizePresets, int[] opacityPresets, out int sizeIndex, out int opacityIndex)
+        {
+            sizeIndex = -1;
+            opacityIndex = -1;
+            LastLoadStatus = "missing";
+            HudPreferencesData data;
+            try
+            {
+                var info = new FileInfo(FilePath);
+                if (!info.Exists)
+                {
+                    return;
+                }
+                if (info.Length > MaxFileBytes)
+                {
+                    LastLoadStatus = "unreadable";
+                    return;
+                }
+
+                string json = File.ReadAllText(FilePath, Encoding.UTF8);
+                data = string.IsNullOrWhiteSpace(json) ? null : JsonUtility.FromJson<HudPreferencesData>(json);
+            }
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException
+                || exception is ArgumentException || exception is NotSupportedException)
+            {
+                // ArgumentException is also what JsonUtility throws for malformed JSON.
+                LastLoadStatus = "unreadable";
+                return;
+            }
+
+            if (data == null)
+            {
+                LastLoadStatus = "unreadable";
+                return;
+            }
+
+            sizeIndex = Array.IndexOf(sizePresets, data.hudSizePercent);
+            opacityIndex = Array.IndexOf(opacityPresets, data.panelOpacityPercent);
+            LastLoadStatus = sizeIndex >= 0 && opacityIndex >= 0 ? "loaded"
+                : sizeIndex >= 0 || opacityIndex >= 0 ? "partial" : "invalid";
+        }
+
+        // Writes both current presets via a temporary file. Returns false (with a short reason) on storage failure.
+        public bool TrySave(int hudSizePercent, int panelOpacityPercent, out string error)
+        {
+            error = null;
+            var data = new HudPreferencesData
+            {
+                schemaVersion = SchemaVersion,
+                hudSizePercent = hudSizePercent,
+                panelOpacityPercent = panelOpacityPercent
+            };
+
+            string temp = FilePath + ".tmp";
+            try
+            {
+                Directory.CreateDirectory(directory);
+                File.WriteAllText(temp, JsonUtility.ToJson(data, true), new UTF8Encoding(false));
+                if (File.Exists(FilePath))
+                {
+                    File.Replace(temp, FilePath, null);
+                }
+                else
+                {
+                    File.Move(temp, FilePath);
+                }
+                return true;
+            }
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException
+                || exception is ArgumentException || exception is NotSupportedException
+                || exception is PlatformNotSupportedException)
+            {
+                error = $"{exception.GetType().Name}: {exception.Message}";
+                try
+                {
+                    if (File.Exists(temp)) File.Delete(temp);
+                }
+                catch (Exception cleanup) when (cleanup is IOException || cleanup is UnauthorizedAccessException)
+                {
+                    // A stray temp file is harmless; the settings file itself was not replaced.
+                }
+                return false;
+            }
+        }
+    }
+}
