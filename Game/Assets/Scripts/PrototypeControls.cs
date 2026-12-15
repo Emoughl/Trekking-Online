@@ -90,6 +90,11 @@ namespace TrekkingOnline.Prototype
             Vector2 pointer = clicked ? mouse.position.ReadValue() : Vector2.zero;
             pointer.y = Screen.height - pointer.y;
 
+            if (keyboard != null)
+            {
+                HandleHudSizeKeys(keyboard);
+            }
+
             if (extendedControls && guideHeader.width > 0f && ((keyboard != null && guideKey != null && guideKey.wasPressedThisFrame)
                 || (clicked && guideHeader.Contains(pointer))))
             {
@@ -153,6 +158,27 @@ namespace TrekkingOnline.Prototype
             Movement = ReadMovement(keyboard);
             RunHeld = extendedControls && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed);
             SlowWalkHeld = extendedControls && (keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed);
+        }
+
+        // HUD size: - smaller, = / + larger, 0 back to default. Physical keys that no other control uses.
+        private void HandleHudSizeKeys(Keyboard keyboard)
+        {
+            bool smaller = keyboard.minusKey.wasPressedThisFrame || keyboard.numpadMinusKey.wasPressedThisFrame;
+            bool larger = keyboard.equalsKey.wasPressedThisFrame || keyboard.numpadPlusKey.wasPressedThisFrame;
+            bool reset = keyboard.digit0Key.wasPressedThisFrame || keyboard.numpad0Key.wasPressedThisFrame;
+            if (!smaller && !larger && !reset)
+            {
+                return;
+            }
+
+            bool changed = reset ? PrototypeHud.ResetSize() : PrototypeHud.StepSize(larger ? 1 : -1);
+            if (survival == null)
+            {
+                return;
+            }
+            string limit = changed || reset ? "" : (larger ? " (lớn nhất)" : " (nhỏ nhất)");
+            string back = PrototypeHud.IsDefaultSize ? "" : " · 0 về mặc định";
+            survival.ShowHudNotice($"Cỡ HUD: {PrototypeHud.SizeName} {PrototypeHud.EffectiveSizePercent}%{limit}{back}");
         }
 
         private void ClearMotionInputs()
@@ -329,8 +355,11 @@ namespace TrekkingOnline.Prototype
             ("WASD", "Di chuyển"), ("Shift", "Chạy"), ("Ctrl", "Đi chậm"),
             ("Chuột phải", "Xoay góc nhìn"), ("V", "Đổi góc nhìn"),
             ("E", "Nghỉ / Đứng"), ("F", "Uống / Lấy nước"), ("M", "Bản đồ"),
-            ("C", "Tình trạng"), ("J", "Nhật ký"), ("R", "Bắt đầu lại")
+            ("C", "Tình trạng"), ("J", "Nhật ký"), ("R", "Bắt đầu lại"),
+            ("- + 0", null)
         };
+
+        private static string HudSizeGuideText => $"Cỡ HUD {PrototypeHud.EffectiveSizePercent}%";
 
         private bool DrawGuide()
         {
@@ -365,12 +394,20 @@ namespace TrekkingOnline.Prototype
             for (int i = 0; i < GuideRows.Length; i++)
             {
                 var (keys, action) = GuideRows[i];
+                bool sizeRow = action == null;
+                action ??= HudSizeGuideText;
                 float y = guideHeader.yMax + i * row + 2f * s;
                 float top = Mathf.Round(y + (row - keyH) * .5f);
                 if (i == 0)
                 {
                     for (int k = 0; k < 4; k++)
                         clipped |= DrawKey(new Rect(left + k * 25f * s, top, 22f * s, keyH), keys[k].ToString(), false);
+                }
+                else if (sizeRow)
+                {
+                    string[] caps = keys.Split(' ');
+                    for (int k = 0; k < caps.Length; k++)
+                        clipped |= DrawKey(new Rect(left + k * 25f * s, top, 22f * s, keyH), caps[k], false);
                 }
                 else
                 {

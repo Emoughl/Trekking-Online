@@ -46,8 +46,58 @@ namespace TrekkingOnline.Prototype
         private static Texture2D discTex;
 
         // Constrain both axes so a laptop Game View can fit the cards and the six actions.
-        public static float Scale => Mathf.Clamp(Mathf.Min(Screen.width / 1660f,
+        public static float BaseScale => Mathf.Clamp(Mathf.Min(Screen.width / 1660f,
             (Screen.height + 420f) / 1500f, Screen.height / 920f), .58f, 1.3f);
+
+        // Player HUD size (session-only). Presets multiply BaseScale; the default preset is exactly BaseScale.
+        public static readonly int[] SizePresets = { 75, 100, 125 };
+        public static readonly string[] SizeNames = { "Nhỏ", "Mặc định", "Lớn" };
+        public const int DefaultSizeIndex = 1;
+        public static int SizeIndex { get; private set; } = DefaultSizeIndex;
+        public static bool IsDefaultSize => SizeIndex == DefaultSizeIndex;
+
+        // Explicit fit, measured in ValleyTrail Play Mode: every panel keeps its approved anchor, so a preset
+        // may only grow while the tallest right-rail stack (elevation card + re-plan route card with previous
+        // trips + C panel) still fits the height (fits at 864 px per unit scale, collides at ~830), and the
+        // bottom cluster + right rail still fit side by side. Below 0.76 the C panel text clips, so Small
+        // stops there; at 720p (default 0.76) Small therefore equals the default.
+        public const float RailWidthBudget = 1400f;
+        public const float RailHeightBudget = 864f;
+        public const float MinReadableScale = .76f;
+
+        public static float FitMaxScale => Mathf.Min(Screen.width / RailWidthBudget, Screen.height / RailHeightBudget);
+
+        public static float Scale
+        {
+            get
+            {
+                float baseScale = BaseScale;
+                if (IsDefaultSize) return baseScale;
+                float wanted = baseScale * SizePresets[SizeIndex] / 100f;
+                return SizeIndex > DefaultSizeIndex
+                    ? Mathf.Max(baseScale, Mathf.Min(wanted, FitMaxScale))
+                    : Mathf.Min(baseScale, Mathf.Max(wanted, MinReadableScale));
+            }
+        }
+
+        // Percent actually applied relative to the default layout at this resolution (after fitting).
+        public static int EffectiveSizePercent => Mathf.RoundToInt(Scale / BaseScale * 100f);
+        public static string SizeName => SizeNames[SizeIndex];
+
+        public static bool StepSize(int delta)
+        {
+            int next = Mathf.Clamp(SizeIndex + delta, 0, SizePresets.Length - 1);
+            if (next == SizeIndex) return false;
+            SizeIndex = next;
+            return true;
+        }
+
+        public static bool ResetSize()
+        {
+            if (IsDefaultSize) return false;
+            SizeIndex = DefaultSizeIndex;
+            return true;
+        }
 
         public static int FontSize(int at1080) => Mathf.Max(10, Mathf.RoundToInt(at1080 * Scale));
         public static float Margin => Mathf.Round(18f * Scale);

@@ -215,6 +215,9 @@ namespace TrekkingOnline.Prototype
             Hydration = Mathf.Max(0f, Hydration - hydrationDrain * dt);
         }
 
+        // Short confirmation for HUD settings, shown in the same just-performed slot as other actions.
+        public void ShowHudNotice(string text) => ShowNotice(text);
+
         private void ShowNotice(string text)
         {
             statusNotice = text;

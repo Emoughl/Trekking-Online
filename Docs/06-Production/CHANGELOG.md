@@ -9,6 +9,23 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-15 — ValleyTrail, chọn cỡ HUD trên PC
+
+- Ba mức cỡ HUD: **Nhỏ 75%**, **Mặc định 100%**, **Lớn 125%**. Phím **-** giảm, **=** (phím +) tăng, **0** về mặc định; numpad -, +, 0 cũng dùng được. Các phím này chưa dùng cho việc khác; **1/2** vẫn chọn lối. Bảng “Phím điều khiển” (**H**) thêm dòng [-][+][0] “Cỡ HUD 100%”. Mỗi lần đổi cỡ, ô thông báo sẵn có hiện mức đang áp dụng, ví dụ “Cỡ HUD: Lớn 125% · 0 về mặc định”. Không thêm bảng mới.
+- Mức cỡ nhân với scale theo độ phân giải sẵn có, qua `PrototypeHud.Scale`. Mặc định dùng đúng `BaseScale` cũ. Tất cả bảng HUD, chữ và bản đồ M đổi cỡ theo; điểm neo, màu, độ mờ, phím, gameplay, bản đồ, scene và lưu nhật ký giữ nguyên.
+- Giới hạn vừa màn hình được đo trong Play Mode. Mức **Lớn** tăng tới min(W/1400, H/864), giới hạn do cột phải khi lập lại hành trình và mở **C**: thẻ nhiệm vụ chồng lên bảng C ở scale 1,30 (1080p) và 0,874 (720p). Kết quả là 125% ở 1080p nhưng chỉ 110% ở 720p. Mức **Nhỏ** dừng ở scale 0,76; từ 0,70 trở xuống chữ bảng C bị cắt. Vì vậy ở 1080p mức Nhỏ là 76%, còn ở 720p bằng mặc định. Không có mức 150% vì scale 1,40–1,50 ở 1080p làm các bảng chồng nhau, lấn vào giữa màn hình và tràn ra ngoài.
+- Cỡ HUD chỉ giữ trong phiên: giữ qua **R**, trở về mặc định khi khởi động lại. Không ghi PlayerPrefs hay tệp.
+
+**Kiểm thử** — Chạy Unity 6000.6.10f1 Play Mode qua `ValleyTrail.unity` trên bản sao cô lập mới, không có Library hay Temp cũ; nhật ký lưu trong sandbox. Lượt đo trên mã HEAD đạt 12/12 kiểm tra, lượt cuối đạt 230/230.
+- Mọi mức × 1080p/720p, ở ba trạng thái: trước xuất phát, sau 3/3 (đi bộ thật, 182,91 m) và sau **R**. Mở bằng phím thật HUD thường, **M**, **M+C**, **C**, **J**, **G**. Không bảng nào chồng nhau, ra ngoài màn hình hay lấn vào vùng giữa 40%. Không chữ nào bị cắt. Dấu nghỉ, dấu nước và chú thích nằm trong bản đồ M.
+- Đổi cỡ không làm đổi lối đã chọn, vị trí, M/C/J/G hay nước. **1/2** vẫn chọn lối ở mọi mức.
+- So 36 trạng thái mặc định với HEAD: 271/276 khung trùng khít. 5 khung khác đều là bảng hướng dẫn, do thêm một dòng (1080p: mép trên lên 32 px; 720p: hàng 21 → 19 px).
+- Ảnh 1080p (mặc định, nhỏ, lớn), 720p (mặc định, lớn) và 720p lớn sau 3/3 có bản đồ M đã được xem lại. Lỗi console duy nhất là lỗi `SearchDatabase` của Editor đã có từ trước.
+
+**Giới hạn** — Ở 720p, Lớn chỉ 110% và Nhỏ không nhỏ hơn mặc định. Ở mức Lớn, bảng hướng dẫn tự thu gọn theo luật sẵn có nên không thấy dòng Cỡ HUD. Cách quay về vẫn hiện trong thông báo. Chưa so ảnh từng pixel với HEAD. Chưa thử nhấp chuột ở mức khác mặc định, bàn phím không phải US, tỷ lệ khác 16:9, góc nhìn 1P, scene khác và bản build độc lập. Chưa đo FPS.
+
+_Huy đã duyệt ảnh Play Mode và đồng ý push ngày 2026-12-15._
+
 ### 2026-12-15 — ValleyTrail, điểm lấy nước trên bản đồ lớn
 
 - Bản đồ lớn (**M**) đánh dấu hai điểm lấy nước bằng giọt nước xanh nhạt, viền tối, không khung (16 px ở 1080p, 12 px ở 720p). Hình này khác dấu nghỉ vuông có lều, khác chấm mốc tròn và khác nét tuyến. Chân bản đồ thêm dòng “Lấy nước · F khi đến gần” ngay dưới dòng chỗ nghỉ. Hai nhãn đầy đủ không vừa một hàng ở 720p, nên dùng hai dòng thay vì rút gọn chữ; bảng cao thêm 20 px (15 px ở 720p). Không có cờ, khoảng cách hay mục tiêu mới.
