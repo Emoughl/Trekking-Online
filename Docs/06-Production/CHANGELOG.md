@@ -9,6 +9,18 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-15 — ValleyTrail, khoảng trống cắm trại bên lối thoải
+
+- `ValleyCampsite` dựng một điểm dừng nhỏ trên vai đất bằng phía nam đoạn `Gentle_06`–`Gentle_07`, tâm lều tại `(13.0, 28.1)`. Vị trí chọn theo heightmap và waypoint thật: chênh cao dưới lều khoảng 0,33 m, cách thân thông gần nhất 4,2 m, cách tim suối hơn 37 m. Các bộ phận gồm lều chữ A màu ô liu (cao 1,31 m tính cả đầu cột), cột nhôm chữ V hai đầu, dây néo và cọc, cửa nửa mở có cuộn vạt. Bên cạnh có ghế gỗ bổ đôi trên hai gốc, túi đồ, cuộn đệm màu đất son và vài hòn đá. Tổng cộng 3 mesh với 672 tam giác. Mesh tạo một lần khi nạp cảnh và giữ `UploadMeshData(true)`.
+- Shader `Trekking/Camp Prop` và `CampProp.mat` dùng màu đỉnh. Texture vỏ cây và đá lấy lại từ asset CC0 đã ghi trong danh mục, không thêm asset bên ngoài. `ValleyMeadow` nhận tùy chọn bỏ cỏ trong khoảng trống trại và vẫn rút đủ số ngẫu nhiên, nên cỏ ở các vùng khác giữ nguyên.
+- Trại chỉ để hiển thị. Không có collider, trigger, POI bản đồ, vùng nghỉ hay vùng lấy nước. Tuyến, mốc, địa hình, nước, HUD, input và sinh tồn giữ nguyên. Builder chỉ nạp `CampProp.mat` sẵn có, không tạo lại vật liệu. Scene thêm đúng một tham chiếu `campMaterial`.
+
+**Kiểm thử** — Chạy Unity 6000.6.10f1 Play Mode với `Assets/Scenes/ValleyTrail.unity` ở Game View 1920×1080, trên bản sao cô lập. Lượt sau sửa đạt 58/58 kiểm tra, baseline cùng harness đạt 48/48, cả hai không có lỗi console mới. Lộ trình đi bằng input: chọn lối thoải bằng **2**, qua ngã rẽ (1/3), đi 3P, nhấn **V** sang 1P để đi ngang trại, nhấn **V** về 3P, lên đài ngắm cảnh (2/3), rồi về trạm theo lối dốc (3/3). Quãng đường 112,63 m, khứ hồi 183,05 m, khớp baseline. Đo trên chính hình học do generator tạo, trại cách tim lối thoải 5,30 m, cách lối dốc 11,13 m và cách tim suối 37,60 m. Đứng cạnh trại, nhấn **F** chỉ uống một ngụm, không nạp nước. Ở bờ suối, **F** vẫn nạp đầy tại 6,1 m. Collider giữ 17, cảnh vẫn một camera. Camera 3P/1P không giật, khoảng cách 3P từ 4,49 đến 4,58 m ở cả hai lượt. Có 5 cặp ảnh trước và sau ở cùng vị trí, gồm 2 khung rõ tại trại.
+
+**Giới hạn** — Lều và ghế không có collider nên nhân vật có thể đi xuyên qua nếu rời tuyến. Shadow pass của shader dùng lại `Lit/ShadowCaster`. Chưa đo FPS hoặc thời gian GPU, chưa thử bản build độc lập. Lỗi `SearchDatabase` của Editor đã có từ trước, xuất hiện ở cả hai lượt và được ghi riêng.
+
+_Đã được Product Owner duyệt ngày 2026-12-15._
+
 ### 2026-12-15 — ValleyTrail, mặt suối và bờ đá
 
 - Giữ nguyên mesh mặt nước và địa hình. Shader URP tạo hai lớp gợn trôi xuôi dòng theo chiều giảm Z. Nước trong hơn ở rìa nông, có vệt bọt gần đá và phản chiếu nhẹ từ ảnh nền trời Alps sẵn có. Cảnh vẫn dùng một camera.

@@ -23,6 +23,7 @@ namespace TrekkingOnline.Prototype
         [SerializeField] private Material alpineSky;
         [SerializeField] private Material meadowMaterial;
         [SerializeField] private Material creekBankMaterial;
+        [SerializeField] private Material campMaterial;
         private readonly List<Mesh> sceneryMeshes = new();
 
         [Header("Trail & Map Tuning")]
@@ -130,9 +131,14 @@ namespace TrekkingOnline.Prototype
                 sun.color = new Color(1f, .94f, .84f);
                 sun.intensity = 1.42f;
             }
+            Transform scenery = transform.Find("Valley Scenery");
+            bool camp = valleyTerrain != null && campMaterial != null && scenery != null
+                && ValleyCampsite.SiteIsClear(resolvedGentleTrail, resolvedDirectTrail);
+            if (camp)
+                new ValleyCampsite(valleyTerrain).Build(scenery, campMaterial, sceneryMeshes);
             if (valleyTerrain != null && meadowMaterial != null)
             {
-                ValleyMeadow.Populate(valleyTerrain, meadowMaterial, sceneryMeshes);
+                ValleyMeadow.Populate(valleyTerrain, meadowMaterial, sceneryMeshes, camp ? ValleyCampsite.IsCleared : null);
                 Transform creek = transform.Find("Valley Scenery/Mountain Creek");
                 if (creek != null && creekBankMaterial != null)
                     new ValleyCreekBanks(valleyTerrain).Populate(creek, creekBankMaterial, meadowMaterial, sceneryMeshes);

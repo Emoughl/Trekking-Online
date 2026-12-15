@@ -259,6 +259,8 @@ namespace TrekkingOnline.Prototype
                 AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Highlands/Meadow.mat");
             serializedCourse.FindProperty("creekBankMaterial").objectReferenceValue =
                 AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Highlands/CreekBank.mat");
+            serializedCourse.FindProperty("campMaterial").objectReferenceValue =
+                AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Highlands/CampProp.mat");
             serializedCourse.FindProperty("trailheadPoint").objectReferenceValue = trailheadT;
             serializedCourse.FindProperty("junctionPoint").objectReferenceValue = junctionT;
             serializedCourse.FindProperty("lookoutPoint").objectReferenceValue = lookoutT;

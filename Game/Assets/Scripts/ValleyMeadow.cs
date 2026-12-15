@@ -7,7 +7,8 @@ namespace TrekkingOnline.Prototype
     // Build small, independently culled patches. Paint weights keep the footpaths clear.
     internal static class ValleyMeadow
     {
-        public static void Populate(Terrain terrain, Material material, List<Mesh> meshes)
+        public static void Populate(Terrain terrain, Material material, List<Mesh> meshes,
+            System.Func<float, float, bool> cleared = null)
         {
             TerrainData data = terrain.terrainData;
             int width = data.alphamapWidth, height = data.alphamapHeight;
@@ -36,6 +37,8 @@ namespace TrekkingOnline.Prototype
 
                     float y = data.GetInterpolatedHeight(u, v);
                     if (y > 26f) continue;
+                    // Skip blades in cleared spots after drawing their random values, so the rest of the meadow is unchanged.
+                    bool skip = cleared != null && cleared(px + terrain.transform.position.x, pz + terrain.transform.position.z);
                     float h = (.12f + Sample() * .29f) * meadow * (clump + .55f);
                     Color tip = Color.Lerp(new Color(.105f,.17f,.034f), new Color(.48f,.36f,.103f),
                         Mathf.Clamp01(Mathf.PerlinNoise(px * .22f, pz * .22f) * 1.6f - .48f + Sample() * .2f));
@@ -48,6 +51,7 @@ namespace TrekkingOnline.Prototype
                         Vector3 side = Vector3.Cross(dir, Vector3.up) * (.012f + Sample() * .022f);
                         Vector3 start = new Vector3(px, y - .055f, pz) + dir * (.1f * Sample());
                         Vector3 end = start + (dir * Sample() * .8f + Vector3.up * (.65f + .65f * Sample())) * h;
+                        if (skip) continue;
                         int first = vertices.Count;
                         vertices.Add(start - side);
                         vertices.Add(start + side);
