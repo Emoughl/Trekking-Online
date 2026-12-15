@@ -75,6 +75,34 @@ namespace TrekkingOnline.Prototype
         public Rect MinimapViewBounds { get; private set; }
         public float MinimapCanvasAspect => MinimapCanvasRect.height > 1f ? MinimapCanvasRect.width / MinimapCanvasRect.height : 0f;
         public float MinimapScaleUniformityError { get; private set; }
+
+        // Minimap zoom: mouse-only +/− rail right of the canvas. Session-local (never saved); a new scene starts at level 0,
+        // which is exactly the original minimap range. Higher levels narrow the same north-up, isotropic window around the player.
+        public const int MinimapZoomLevelCount = 3;
+        private static readonly float[] ZoomFactors = { 1f, 1.5f, 2.25f };
+        public static float MinimapZoomFactor(int level) => ZoomFactors[Mathf.Clamp(level, 0, MinimapZoomLevelCount - 1)];
+        public int MinimapZoomLevel { get; private set; }
+        public bool CanZoomMinimapIn => MinimapZoomLevel < MinimapZoomLevelCount - 1;
+        public bool CanZoomMinimapOut => MinimapZoomLevel > 0;
+        // Rects of the last repaint (Rect.zero while the minimap is hidden), for tests and layout checks.
+        public Rect MinimapZoomInRect { get; private set; }
+        public Rect MinimapZoomOutRect { get; private set; }
+
+        public readonly struct MinimapLayout
+        {
+            public readonly Rect Panel, Canvas, ZoomIn, ZoomOut, View;
+            public readonly float ButtonRadius;
+
+            public MinimapLayout(Rect panel, Rect canvas, Rect zoomIn, Rect zoomOut, Rect view, float buttonRadius)
+            {
+                Panel = panel;
+                Canvas = canvas;
+                ZoomIn = zoomIn;
+                ZoomOut = zoomOut;
+                View = view;
+                ButtonRadius = buttonRadius;
+            }
+        }
         public Vector2 MinimapPlayerScreenPos { get; private set; }
         public Vector2 MinimapPlayerHeading2D { get; private set; }
         public Vector2? MinimapObjectiveScreenPos { get; private set; }
@@ -220,6 +248,128 @@ namespace TrekkingOnline.Prototype
             MinimapEnabled = enabled;
         }
 
+        // Moves one zoom level in or out; false (nothing changes) at either end.
+        public bool StepMinimapZoom(int delta)
+        {
+            int next = Mathf.Clamp(MinimapZoomLevel + delta, 0, MinimapZoomLevelCount - 1);
+            if (next == MinimapZoomLevel) return false;
+            MinimapZoomLevel = next;
+            return true;
+        }
+
+        // Left click in GUI space (top-left origin). True when it landed on the visible minimap panel: the click is used there
+        // and goes no further. Only the drawn (rounded) shape of an enabled button changes the zoom; a disabled end, the gap
+        // or the map itself does nothing. Lays out only when called, so idle frames cost nothing.
+        public bool HandleMinimapClick(Vector2 point)
+        {
+            if (!TryGetMinimapLayout(out MinimapLayout layout) || !layout.Panel.Contains(point))
+            {
+                return false;
+            }
+            if (RoundedContains(layout.ZoomIn, layout.ButtonRadius, point))
+            {
+                StepMinimapZoom(1);
+            }
+            else if (RoundedContains(layout.ZoomOut, layout.ButtonRadius, point))
+            {
+                StepMinimapZoom(-1);
+            }
+            return true;
+        }
+
+        // Same geometry and world window the minimap is drawn with. False while it is hidden (N off, full map open, no trails,
+        // screen too small). Allocation-free.
+        public bool TryGetMinimapLayout(out MinimapLayout layout)
+        {
+            layout = default;
+            if (IsOpen || !MinimapEnabled || walker == null || route == null || directTrail == null || directTrail.Length == 0
+                || gentleTrail == null || gentleTrail.Length == 0
+                || !ComputeMinimapFrame(out Rect panel, out Rect canvas, out Rect zoomIn, out Rect zoomOut, out float radius))
+            {
+                return false;
+            }
+            layout = new MinimapLayout(panel, canvas, zoomIn, zoomOut, ComputeMinimapView(canvas), radius);
+            return true;
+        }
+
+        // The canvas, panel height and footer keep their original geometry; the zoom rail only widens the panel to the right,
+        // so it never covers map data.
+        private static bool ComputeMinimapFrame(out Rect panel, out Rect canvas, out Rect zoomIn, out Rect zoomOut, out float radius)
+        {
+            panel = canvas = zoomIn = zoomOut = Rect.zero;
+            radius = 0f;
+            float scale = PrototypeHud.Scale;
+            float margin = PrototypeHud.Margin;
+            float pad = Mathf.Round(5f * scale);
+            float footerH = Mathf.Round(32f * scale);
+            float canvasW = Mathf.Min(Mathf.Round(360f * scale), Mathf.Floor(PrototypeHud.ScreenWidth * .30f)) - pad * 2f;
+            float canvasH = Mathf.Floor(canvasW / TargetMinimapAspect);
+            if (canvasW < 150f || canvasH < 88f)
+            {
+                return false;
+            }
+
+            float button = Mathf.Max(20f, Mathf.Round(26f * scale));
+            float panelWidth = canvasW + pad * 2f + button + pad;
+            float panelHeight = pad + canvasH + footerH + Mathf.Round(4f * scale);
+            float centerY = Mathf.Min(PrototypeHud.ScreenHeight * .57f, PrototypeHud.DockTop - margin - panelHeight * .5f);
+            panel = new Rect(margin, Mathf.Round(centerY - panelHeight * .5f), panelWidth, panelHeight);
+            canvas = new Rect(panel.x + pad, panel.y + pad, canvasW, canvasH);
+
+            // + on top, − below, level pips between them; the group is centred on the canvas height.
+            float gap = Mathf.Round(4f * scale);
+            float group = button * 2f + gap * 2f + PipColumnHeight(scale);
+            float top = Mathf.Round(canvas.y + (canvasH - group) * .5f);
+            zoomIn = new Rect(canvas.xMax + pad, top, button, button);
+            zoomOut = new Rect(zoomIn.x, top + group - button, button, button);
+            radius = Mathf.Round(5f * scale);
+            return true;
+        }
+
+        private static float PipSize(float scale) => Mathf.Max(4f, Mathf.Round(6f * scale));
+        private static float PipColumnHeight(float scale) => PipSize(scale) * MinimapZoomLevelCount + Mathf.Round(4f * scale) * (MinimapZoomLevelCount - 1);
+
+        // Strictly uniform-scale north-up world window inside mapBounds (zero geometry distortion). Level 0 is the original
+        // framing (player plus a lean toward the next checkpoint); closer levels keep the player at the centre. Both clamp to mapBounds.
+        private Rect ComputeMinimapView(Rect canvas)
+        {
+            float actualAspect = canvas.width / canvas.height;
+            float viewW = Mathf.Min(mapBounds.width, mapBounds.height * actualAspect) / MinimapZoomFactor(MinimapZoomLevel);
+            float viewH = viewW / actualAspect;
+
+            Vector2 playerXZ = ToGroundPoint(walker.transform.position);
+            float targetX = playerXZ.x;
+            float targetZ = playerXZ.y;
+            Vector3? activeObj = ActiveObjectivePoint;
+            if (MinimapZoomLevel == 0 && activeObj.HasValue)
+            {
+                targetX = Mathf.Lerp(playerXZ.x, activeObj.Value.x, 0.30f);
+                // Leave room for the pennant above the next checkpoint without pushing the player off the map.
+                float playerInset = viewH * .12f;
+                float desiredZ = Mathf.Lerp(playerXZ.y, activeObj.Value.z, .50f) + viewH * .05f;
+                targetZ = Mathf.Clamp(desiredZ, playerXZ.y - viewH * .5f + playerInset,
+                    playerXZ.y + viewH * .5f - playerInset);
+            }
+
+            float minCX = mapBounds.xMin + viewW * 0.5f;
+            float maxCX = mapBounds.xMax - viewW * 0.5f;
+            float minCZ = mapBounds.yMin + viewH * 0.5f;
+            float maxCZ = mapBounds.yMax - viewH * 0.5f;
+            float centerX = minCX <= maxCX ? Mathf.Clamp(targetX, minCX, maxCX) : mapBounds.center.x;
+            float centerZ = minCZ <= maxCZ ? Mathf.Clamp(targetZ, minCZ, maxCZ) : mapBounds.center.y;
+            return new Rect(centerX - viewW * 0.5f, centerZ - viewH * 0.5f, viewW, viewH);
+        }
+
+        // Point inside the rounded rect exactly as DrawRoundedRect draws it (corner cut-outs excluded).
+        public static bool RoundedContains(Rect r, float radius, Vector2 p)
+        {
+            if (!r.Contains(p)) return false;
+            float rad = Mathf.Min(radius, Mathf.Min(r.width, r.height) * 0.5f);
+            float dx = Mathf.Max(Mathf.Max(r.xMin + rad - p.x, p.x - (r.xMax - rad)), 0f);
+            float dy = Mathf.Max(Mathf.Max(r.yMin + rad - p.y, p.y - (r.yMax - rad)), 0f);
+            return dx * dx + dy * dy <= rad * rad;
+        }
+
         private void LateUpdate()
         {
             if (walker == null)
@@ -272,6 +422,7 @@ namespace TrekkingOnline.Prototype
             IsMinimapVisible = false;
             MinimapPanelRect = Rect.zero;
             MinimapCanvasRect = Rect.zero;
+            MinimapZoomInRect = MinimapZoomOutRect = Rect.zero;
             MinimapObjectiveScreenPos = null;
             EnsureMinimapStyles();
 
@@ -370,6 +521,7 @@ namespace TrekkingOnline.Prototype
                 IsMinimapVisible = false;
                 MinimapPanelRect = Rect.zero;
                 MinimapCanvasRect = Rect.zero;
+                MinimapZoomInRect = MinimapZoomOutRect = Rect.zero;
                 MinimapObjectiveScreenPos = null;
                 return;
             }
@@ -377,57 +529,28 @@ namespace TrekkingOnline.Prototype
             if (directTrail == null || directTrail.Length == 0 || gentleTrail == null || gentleTrail.Length == 0)
             {
                 IsMinimapVisible = false;
+                MinimapZoomInRect = MinimapZoomOutRect = Rect.zero;
                 return;
             }
 
             EnsureMinimapStyles();
 
             float scale = PrototypeHud.Scale;
-            float margin = PrototypeHud.Margin;
             float pad = Mathf.Round(5f * scale);
             float footerH = Mathf.Round(32f * scale);
-            float canvasW = Mathf.Min(Mathf.Round(360f * scale), Mathf.Floor(Screen.width * .30f)) - pad * 2f;
-            float canvasH = Mathf.Floor(canvasW / TargetMinimapAspect);
-            if (canvasW < 150f || canvasH < 88f)
+            if (!TryGetMinimapLayout(out MinimapLayout layout))
             {
                 IsMinimapVisible = false;
                 MinimapPanelRect = Rect.zero;
                 MinimapCanvasRect = Rect.zero;
+                MinimapZoomInRect = MinimapZoomOutRect = Rect.zero;
                 return;
             }
 
-            float panelWidth = canvasW + pad * 2f;
-            float panelHeight = pad + canvasH + footerH + Mathf.Round(4f * scale);
-            float centerY = Mathf.Min(Screen.height * .57f, PrototypeHud.DockTop - margin - panelHeight * .5f);
-            Rect panel = new(margin, Mathf.Round(centerY - panelHeight * .5f), panelWidth, panelHeight);
-            Rect canvas = new(panel.x + pad, panel.y + pad, canvasW, canvasH);
-
-            // Compute a strictly uniform-scale north-up world window inside mapBounds (zero geometry distortion).
-            float actualAspect = canvas.width / canvas.height;
-            float viewW = Mathf.Min(mapBounds.width, mapBounds.height * actualAspect);
-            float viewH = viewW / actualAspect;
-
-            Vector2 playerXZ = ToGroundPoint(walker.transform.position);
+            Rect panel = layout.Panel;
+            Rect canvas = layout.Canvas;
             Vector3? activeObj = ActiveObjectivePoint;
-            float targetX = activeObj.HasValue ? Mathf.Lerp(playerXZ.x, activeObj.Value.x, 0.30f) : playerXZ.x;
-            // Leave room for the pennant above the next checkpoint without pushing the player off the map.
-            float targetZ = playerXZ.y;
-            if (activeObj.HasValue)
-            {
-                float playerInset = viewH * .12f;
-                float desiredZ = Mathf.Lerp(playerXZ.y, activeObj.Value.z, .50f) + viewH * .05f;
-                targetZ = Mathf.Clamp(desiredZ, playerXZ.y - viewH * .5f + playerInset,
-                    playerXZ.y + viewH * .5f - playerInset);
-            }
-
-            float minCX = mapBounds.xMin + viewW * 0.5f;
-            float maxCX = mapBounds.xMax - viewW * 0.5f;
-            float minCZ = mapBounds.yMin + viewH * 0.5f;
-            float maxCZ = mapBounds.yMax - viewH * 0.5f;
-            float centerX = minCX <= maxCX ? Mathf.Clamp(targetX, minCX, maxCX) : mapBounds.center.x;
-            float centerZ = minCZ <= maxCZ ? Mathf.Clamp(targetZ, minCZ, maxCZ) : mapBounds.center.y;
-
-            Rect viewBounds = new(centerX - viewW * 0.5f, centerZ - viewH * 0.5f, viewW, viewH);
+            Rect viewBounds = layout.View;
             MinimapViewBounds = viewBounds;
             MinimapScaleUniformityError = Mathf.Abs((canvas.width / viewBounds.width) - (canvas.height / viewBounds.height));
 
@@ -454,9 +577,12 @@ namespace TrekkingOnline.Prototype
             DrawMinimapContents(localMap, canvas.position, viewBounds);
             GUI.EndGroup();
 
+            DrawMinimapZoomRail(layout);
+
             // Sleek lower telemetry strip: active next checkpoint, real straight-line distance, and [M] hint.
+            // Spans the canvas width only, exactly as before the zoom rail widened the panel.
             float footerY = canvas.yMax + Mathf.Round(2f * scale);
-            PrototypeHud.Fill(new Rect(panel.x + pad, footerY, panel.width - pad * 2f, 1f), PrototypeHud.Divider);
+            PrototypeHud.Fill(new Rect(panel.x + pad, footerY, canvas.width, 1f), PrototypeHud.Divider);
             float stripY = footerY + Mathf.Round(2f * scale);
 
             string objectiveText = MinimapObjectiveLabel;
@@ -478,9 +604,10 @@ namespace TrekkingOnline.Prototype
                 PrototypeHud.DrawDiamond(iconRect.center, 7f * scale, PrototypeHud.CompleteGreen);
             }
 
-            Rect objRect = new(textLeft, stripY, panel.xMax - pad - hintW - metricW - textLeft - 4f, footerH);
-            Rect metricRect = new(panel.xMax - pad - hintW - metricW, stripY, metricW, footerH);
-            Rect hintRect = new(panel.xMax - pad - hintW, stripY, hintW, footerH);
+            float footerRight = canvas.xMax;
+            Rect objRect = new(textLeft, stripY, footerRight - hintW - metricW - textLeft - 4f, footerH);
+            Rect metricRect = new(footerRight - hintW - metricW, stripY, metricW, footerH);
+            Rect hintRect = new(footerRight - hintW, stripY, hintW, footerH);
 
             PrototypeHud.DrawShadowLabel(objRect, objectiveText, miniFooterStyle);
             GUI.Label(metricRect, metricText, miniMetricStyle);
@@ -492,6 +619,49 @@ namespace TrekkingOnline.Prototype
                 || PrototypeHud.IsTextClipped(hintText, miniHintStyle, hintRect.width);
 
             GUI.depth = previousDepth;
+        }
+
+        // Compact +/− rail with one pip per level (lit up to the current one). Hover follows the IMGUI mouse like the other HUD
+        // buttons; a disabled end is dimmed and has no hover. Glyphs are drawn lines: no strings or GUIContent per frame.
+        private void DrawMinimapZoomRail(MinimapLayout layout)
+        {
+            float scale = PrototypeHud.Scale;
+            Vector2 mouse = Event.current.mousePosition;
+            MinimapZoomInRect = layout.ZoomIn;
+            MinimapZoomOutRect = layout.ZoomOut;
+            DrawZoomButton(layout.ZoomIn, layout.ButtonRadius, CanZoomMinimapIn, true, mouse, scale);
+            DrawZoomButton(layout.ZoomOut, layout.ButtonRadius, CanZoomMinimapOut, false, mouse, scale);
+
+            float pip = PipSize(scale);
+            float step = pip + Mathf.Round(4f * scale);
+            float gap = Mathf.Round(4f * scale);
+            float x = layout.ZoomIn.center.x;
+            // Top pip = closest level, next to +; bottom pip = the original range, next to −.
+            float y = layout.ZoomIn.yMax + gap + pip * .5f;
+            for (int i = MinimapZoomLevelCount - 1; i >= 0; i--)
+            {
+                bool lit = i <= MinimapZoomLevel;
+                PrototypeHud.DrawDisc(new Vector2(x, y), pip + 2f, MarkerHalo);
+                PrototypeHud.DrawDisc(new Vector2(x, y), pip, lit ? PrototypeHud.Accent : PrototypeHud.WarmBorder);
+                y += step;
+            }
+        }
+
+        private static void DrawZoomButton(Rect r, float radius, bool enabled, bool plus, Vector2 mouse, float scale)
+        {
+            bool hover = enabled && RoundedContains(r, radius, mouse);
+            Color fill = !enabled ? PrototypeHud.BackgroundDeep : hover ? PrototypeHud.PanelHeader : PrototypeHud.PanelInner;
+            Color border = !enabled ? PrototypeHud.Divider : hover ? PrototypeHud.WarmBorderStrong : PrototypeHud.WarmBorder;
+            PrototypeHud.DrawRoundedPanel(r, fill, border, radius, 1f);
+            Color glyph = enabled ? PrototypeHud.Cream : new Color(PrototypeHud.CreamMuted.r, PrototypeHud.CreamMuted.g, PrototypeHud.CreamMuted.b, .38f);
+            float half = Mathf.Round(r.width * .27f);
+            float stroke = Mathf.Max(1.6f, Mathf.Round(2f * scale));
+            Vector2 c = r.center;
+            PrototypeHud.DrawLine(new Vector2(c.x - half, c.y), new Vector2(c.x + half, c.y), stroke, glyph);
+            if (plus)
+            {
+                PrototypeHud.DrawLine(new Vector2(c.x, c.y - half), new Vector2(c.x, c.y + half), stroke, glyph);
+            }
         }
 
         private string BuildMinimapMetricText(Vector3? activeObj)

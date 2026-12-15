@@ -173,6 +173,13 @@ namespace TrekkingOnline.Prototype
                 clicked = false;
             }
 
+            // Minimap zoom +/−: mouse only, session-local, never saved. A click on the visible minimap is used there and goes
+            // no further (no guide fold, no hotbar action), whether or not it changed the zoom.
+            if (clicked && fieldMap != null && fieldMap.HandleMinimapClick(pointer))
+            {
+                clicked = false;
+            }
+
             if (extendedControls && guideHeader.width > 0f && ((keyboard != null && guideKey != null && guideKey.wasPressedThisFrame)
                 || (clicked && guideHeader.Contains(pointer))))
             {

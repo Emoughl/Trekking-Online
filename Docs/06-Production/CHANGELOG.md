@@ -9,6 +9,34 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — ValleyTrail và MovementPrototype, nút phóng to/thu nhỏ bản đồ nhỏ (GDD v1 §08)
+
+Đã kiểm thử trong phạm vi làm việc qua đêm Huy cho phép. Không build lại `.app`; bản playtest đã giao không thay đổi.
+
+- **Hiển thị:** bản đồ nhỏ có thêm một cột điều khiển hẹp bên phải, đúng như ảnh tham chiếu GDD §08: nút **+** ở trên, nút **−** ở dưới, giữa hai nút là ba chấm báo mức (chấm sáng màu hổ phách tới mức hiện tại). Cột này nằm **ngoài** khung bản đồ: khung bản đồ, vị trí, chiều cao bảng và dải chân (mốc kế tiếp, số mét, [M]) giữ nguyên từng pixel. Bảng chỉ rộng thêm bằng một nút cộng một lề (31 px ở 1080p Mặc định, 24 px ở 720p). Chữ B chỉ hướng bắc, mũi tên người chơi, lối đi và cờ mốc vẫn nằm trong khung như cũ, không bị nút che.
+- **Ba mức, chỉ trong phiên chơi:** mức 0 (mặc định khi vào scene) là đúng phạm vi bản đồ nhỏ trước đây, kể cả cách khung nghiêng về phía mốc kế tiếp. Mức 1 và mức 2 thu hẹp cửa sổ 1,5 và 2,25 lần (ValleyTrail: rộng 189 m → 126 m → 84 m), lấy người chơi làm tâm và chỉ dịch khi chạm mép bản đồ. Bản đồ luôn hướng bắc lên trên và cùng tỉ lệ hai trục. Mức 0 vốn đã là cửa sổ rộng nhất nằm trọn trong bản đồ (vừa khít chiều ngang), nên không có mức “xa hơn mặc định”.
+- **Nút ở đầu mút:** ở mức 0, nút **−** mờ đi; ở mức 2, nút **+** mờ đi. Bấm vào nút mờ không làm gì. Nút có góc bo, và vùng bấm khớp đúng hình bo được vẽ (bấm vào góc ngoài phần bo thì không tính).
+- **Chỉ dùng chuột:** không thêm phím tắt; các phím = - 0, PgUp/PgDn và con lăn chuột không đổi mức. Mọi cú bấm trái rơi trên bản đồ nhỏ (nút, khe giữa hai nút, khung bản đồ) đều dừng ở đó, không lọt xuống bảng H hay hotbar. Bấm ngoài bản đồ nhỏ vẫn hoạt động như trước. Chuột phải để xoay camera không bị ảnh hưởng.
+- **Không lưu, không đổi schema:** mức phóng không ghi vào tệp cài đặt HUD và không thuộc “Về mặc định”. Mở scene mới hay mở lại game thì về mức 0. Trong phiên, mức được giữ qua N tắt/bật, M mở/đóng, R, đổi cỡ HUD và đổi độ phân giải.
+- **Không đổi:** bản đồ lớn (M) giữ nguyên kích thước và nội dung ở mọi mức. Khi N tắt bản đồ nhỏ hoặc khi M đang mở, cột nút ẩn theo và không nhận bấm. Bảng U, C, J, đồng hồ G vẫn theo quy tắc cũ; bản đồ nhỏ vẫn hiện khi chúng mở nên vẫn bấm được nút. Lối đang chọn, mốc kế tiếp, cờ mốc (nằm sát mép khi ra ngoài cửa sổ), nhãn mốc, số mét và trạng thái “Hoàn thành” khi hết hành trình đều không phụ thuộc mức phóng.
+- **Scene không có điều khiển mở rộng** (MovementPrototype): bản đồ nhỏ vốn có ở đó nên cũng có cột nút. N vẫn không có tác dụng ở scene này như trước.
+- **Bộ nhớ:** hàm bố cục `TryGetMinimapLayout` được dùng chung cho cả vẽ lẫn kiểm tra bấm, và chỉ được gọi khi có cú bấm, nên khung `Update` rỗi không tốn gì thêm. Phần vẽ cột nút dùng nét vẽ thay cho chữ, không tạo chuỗi hay `GUIContent` mỗi khung.
+- **Code:** chỉ `PrototypeFieldMap` và một nhánh trong `PrototypeControls.Update`. Phần mới gồm `MinimapZoomLevel`, `StepMinimapZoom`, `HandleMinimapClick`, `TryGetMinimapLayout` (struct `MinimapLayout`), `RoundedContains` và phần vẽ cột nút. Khung bản đồ nhỏ giờ đọc `PrototypeHud.ScreenWidth/ScreenHeight`; hai giá trị này bằng đúng `Screen.width/height` khi không có override dùng cho kiểm thử. Không đổi scene, `HudPreferencesStore` hay bản đồ lớn.
+
+**Kiểm thử:** Unity 6000.6.10f1 trên bản sao cô lập (tên công ty/sản phẩm riêng, HOME riêng, cài đặt và nhật ký trỏ vào sandbox). Không dùng tự động hóa hệ điều hành; bàn phím và chuột ảo đi qua Input System, bấm vào đúng hit rect.
+- **Batch** (`-batchmode`, ba tiến trình độc lập): ValleyTrail lần đầu cài 239/239, ValleyTrail tiến trình mới 17/17, MovementPrototype 24/24. Tổng 280/280, 0 lỗi console.
+  - Bố cục ở 720p, 900p, 1080p × Nhỏ/Mặc định/Lớn: khung bản đồ và vị trí/chiều cao bảng trùng công thức cũ. Nút nằm trong cột phải, không đè khung bản đồ. Bảng rộng thêm vẫn không chạm hotbar, dải chỉ số, banner cảnh báo rộng nhất, cột phải, la bàn hay bảng U. Nút nhỏ nhất 20 px (720p).
+  - Mức 0 trùng khung nhìn cũ ở mọi độ phân giải, mọi cỡ HUD, ở trạm, ngã rẽ, đài ngắm cảnh và khi đã về trạm. Mức 1 và 2 đúng tỉ lệ, đặt người chơi ở tâm, chỉ dịch ở mép bản đồ (đã thử bốn góc) và luôn nằm trong bản đồ.
+  - Bấm thật: +, + rồi + mờ, góc ngoài phần bo, mép trong, khe giữa hai nút, khung bản đồ, −, −, − mờ. Lối 1/2 ở trạm, đi qua ngã rẽ → đài → về trạm, R. N, M, U (kể cả Về mặc định), C, J, G.
+  - Không có cú bấm phóng nào ghi tệp cài đặt. Tiến trình mới bắt đầu ở mức 0 và không ghi lại tệp.
+  - Cấp phát bộ nhớ, mỗi phép đo 20.000 lần gọi: `TryGetMinimapLayout`, `HandleMinimapClick` (cả khi bấm ngoài lẫn khi bấm nút mờ) và `PrototypeControls.Update` khi rỗi đều 0 lần cấp phát. Đối chứng dương thấy đủ 20.000 lần.
+- **Game View thật** (Editor có giao diện, Play Mode, chụp `ScreenCapture`): 126/126. Có 16 ảnh khung hình đầy đủ: 1080p mức 0/1/2, M khi đang ở mức 2, mức 2 sau ngã rẽ, mức 1 khi đã về trạm, mức 0 sau R, cả ba cỡ HUD ở 1080p và 720p, 720p mức 0 và 2, N tắt.
+  - Trong mọi ảnh, hình chữ nhật đã vẽ của bảng, khung, cửa sổ thế giới và hai nút trùng với hàm kiểm tra bấm. Viền bo hiện ở mép nút nhưng không ở góc ngoài, khớp vùng bấm.
+  - Mức 0 trùng công thức cũ. Bản đồ lớn ở mức 2 giống hệt ở mức 0. Chữ ở chân bản đồ nhỏ không bị cắt. Bảng rộng thêm không chồng lên hình chữ nhật đã vẽ của phần HUD nào khác. Bấm vào tiêu đề bảng H vẫn gập được bảng.
+  - Vẽ cột nút 20.000 lần trong một lần Repaint: trung vị 0 byte. Có một lần duy nhất tăng 24 KB, đúng lúc Unity ghi cảnh báo hết bộ đệm đồ họa (“Ran out of Graphics Ring Buffer”) kèm stack trace vì vòng thử vẽ quá nhiều trong một khung; nhiều khả năng phần tăng này là của dòng log đó. Nếu mỗi lần vẽ tạo một đối tượng 16 byte thì sẽ là 320 KB.
+
+**Giới hạn:** ở mức 2, nền địa hình (một texture 448 px cho cả bản đồ) hơi mờ hơn vì được phóng to; lối đi, mũi tên và cờ vẫn sắc nét. Nút mờ chỉ khác nút thường ở độ sáng viền và dấu, nên trên màn hình sáng có thể khó nhận ra. Trạng thái hover theo con trỏ thật của hệ điều hành nên chưa được chụp. Bộ đếm cấp phát của Unity không thấy được cấp phát trong OnGUI ở Editor có giao diện, nên phần vẽ được đo bằng chênh lệch `GC.GetTotalMemory`, độ chính xác theo khối heap.
+
 ### 2026-12-16 — ValleyTrail, nút “Về mặc định” trong bảng “Tùy chỉnh HUD”
 
 Đã kiểm thử trong phạm vi làm việc qua đêm Huy cho phép. Không build lại `.app`; bản playtest đã giao không thay đổi.
