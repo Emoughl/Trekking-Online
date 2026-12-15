@@ -36,11 +36,17 @@ namespace TrekkingOnline.Prototype
         // (EnableExtendedControls), so a course without N never starts with a minimap it cannot bring back.
         private bool minimapPreference = true;
 
-        // Loads the remembered HUD size, background opacity and minimap choice before the first HUD frame is drawn.
+        // "La bàn" choice (top compass strip only), remembered on disk and written back with every save. Mouse-only, no key.
+        private bool compassPreference = true;
+        private PrototypeCompass compass;
+        public bool CompassPreference => compassPreference;
+
+        // Loads the remembered HUD size, background opacity, minimap and compass choices before the first HUD frame is drawn.
         private void Awake()
         {
             hudPreferences = new HudPreferencesStore(HudPreferencesStore.DefaultRoot);
-            hudPreferences.Load(PrototypeHud.SizePresets, PrototypeHud.OpacityPresets, out int size, out int opacity, out minimapPreference);
+            hudPreferences.Load(PrototypeHud.SizePresets, PrototypeHud.OpacityPresets, out int size, out int opacity, out minimapPreference,
+                out compassPreference);
             PrototypeHud.ApplySavedPresets(size, opacity);
             if (hudPreferences.LastLoadStatus == "unreadable" || hudPreferences.LastLoadStatus == "invalid"
                 || hudPreferences.LastLoadStatus == "partial")
@@ -57,7 +63,7 @@ namespace TrekkingOnline.Prototype
                 return;
             }
             if (hudPreferences.TrySave(PrototypeHud.SizePresets[PrototypeHud.SizeIndex],
-                    PrototypeHud.OpacityPresets[PrototypeHud.OpacityIndex], minimapPreference, out string error))
+                    PrototypeHud.OpacityPresets[PrototypeHud.OpacityIndex], minimapPreference, compassPreference, out string error))
             {
                 HudPreferencesSaveCount++;
                 LastHudPreferencesError = null;
@@ -74,6 +80,8 @@ namespace TrekkingOnline.Prototype
             watch = GetComponent<PrototypeGpsWatch>();
             route = GetComponent<PrototypeRoute>();
             journal = GetComponent<PrototypeJournal>();
+            compass = GetComponent<PrototypeCompass>();
+            compass?.SetStripEnabled(compassPreference);
         }
 
         private void Flash(int index)
@@ -112,7 +120,7 @@ namespace TrekkingOnline.Prototype
         private KeyControl minimapKey;
         private KeyControl hudPanelKey;
 
-        // "Tùy chỉnh HUD": small mouse panel for the existing size, background and minimap choices. Closed by default;
+        // "Tùy chỉnh HUD": small mouse panel for the size, background, minimap and compass-strip choices. Closed by default;
         // U or the U cap in the H guide header opens it; U, Esc or × closes it. Never open together with M, C, G or J.
         public bool IsHudPanelOpen { get; private set; }
         public bool HudPanelKeyBound => hudPanelKey != null;
@@ -271,6 +279,15 @@ namespace TrekkingOnline.Prototype
             SaveHudPreferences();
         }
 
+        // Panel-only: shows or hides the top compass strip. Nothing else (GPS, map, minimap) follows this choice.
+        private void ToggleCompassChoice()
+        {
+            compassPreference = !compassPreference;
+            if (compass == null) compass = GetComponent<PrototypeCompass>();
+            compass?.SetStripEnabled(compassPreference);
+            SaveHudPreferences();
+        }
+
         private bool OtherOverlayOpen => fieldMap.IsOpen || (survival != null && survival.IsConditionPanelOpen)
             || (watch != null && watch.IsVisible) || (journal != null && journal.IsOpen);
 
@@ -332,18 +349,27 @@ namespace TrekkingOnline.Prototype
                     ToggleMinimapChoice();
                 }
             }
+            for (int i = 0; i < layout.Compass.Length; i++)
+            {
+                if (layout.Compass[i].Contains(pointer) && compassPreference != (i == 0))
+                {
+                    ToggleCompassChoice();
+                }
+            }
             return true;
         }
 
         public sealed class HudPanelLayout
         {
             public Rect Panel, Header, Close, Footer;
-            public Rect[] Size, Opacity, Minimap;
+            public Rect[] Size, Opacity, Minimap, Compass;
             // Non-button text: (rect, text, font size at 1080p). Buttons use 14 bold, the title 18 bold.
             public readonly List<(Rect rect, string text, int fontAt1080)> Texts = new();
         }
 
         public static readonly string[] MinimapChoiceNames = { "Bật", "Tắt" };
+        public static readonly string[] CompassChoiceNames = { "Bật", "Tắt" };
+        private const int HudPanelRows = 4;
 
         // Centred above the bottom cluster and its warning banner, clear of the minimap and the right rail.
         public HudPanelLayout CurrentHudPanelLayout()
@@ -352,7 +378,7 @@ namespace TrekkingOnline.Prototype
             float w = Mathf.Round(392f * s), pad = Mathf.Round(14f * s), headerH = Mathf.Round(44f * s);
             float rowH = Mathf.Round(50f * s), footerH = Mathf.Round(28f * s), labelW = Mathf.Round(104f * s);
             float gap = Mathf.Round(6f * s), buttonH = Mathf.Round(34f * s);
-            float h = headerH + rowH * 3f + footerH + gap;
+            float h = headerH + rowH * HudPanelRows + footerH + gap;
             float lowest = PrototypeHud.DockTop - Mathf.Round(36f * s) - PrototypeHud.PanelGap * 3f;
             float y = Mathf.Round(Mathf.Max(PrototypeHud.Margin, Mathf.Min((PrototypeHud.ScreenHeight - h) * .5f, lowest - h)));
             var layout = new HudPanelLayout { Panel = new Rect(Mathf.Round((PrototypeHud.ScreenWidth - w) * .5f), y, w, h) };
@@ -369,7 +395,8 @@ namespace TrekkingOnline.Prototype
             layout.Size = Row(0, "Cỡ HUD", sizeValue, PrototypeHud.SizeNames.Length);
             layout.Opacity = Row(1, "Nền HUD", opacityValue, PrototypeHud.OpacityNames.Length);
             layout.Minimap = Row(2, "Bản đồ nhỏ", minimapValue, MinimapChoiceNames.Length);
-            layout.Footer = new Rect(p.x + pad, p.y + headerH + rowH * 3f, w - 2f * pad, footerH);
+            layout.Compass = Row(3, "La bàn", "dải trên cùng", CompassChoiceNames.Length);
+            layout.Footer = new Rect(p.x + pad, p.y + headerH + rowH * HudPanelRows, w - 2f * pad, footerH);
             layout.Texts.Add((layout.Footer, hudPanelKey != null ? "U hoặc Esc: đóng · tự lưu" : "Esc: đóng · tự lưu", 12));
             return layout;
 
@@ -428,6 +455,7 @@ namespace TrekkingOnline.Prototype
             clipped |= Buttons(layout.Size, PrototypeHud.SizeNames, PrototypeHud.SizeIndex);
             clipped |= Buttons(layout.Opacity, PrototypeHud.OpacityNames, PrototypeHud.OpacityIndex);
             clipped |= Buttons(layout.Minimap, MinimapChoiceNames, fieldMap.MinimapEnabled ? 0 : 1);
+            clipped |= Buttons(layout.Compass, CompassChoiceNames, compassPreference ? 0 : 1);
             LastHudPanelTextClipped = clipped;
             return clipped;
 

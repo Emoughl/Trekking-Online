@@ -9,6 +9,22 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — ValleyTrail, bật/tắt La bàn trong bảng “Tùy chỉnh HUD”
+
+Đã kiểm thử trong phạm vi làm việc qua đêm Huy cho phép. Không build lại `.app`; bản playtest đã giao không thay đổi.
+
+- **Hiển thị:** bảng **U** có thêm dòng thứ tư **La bàn** (dòng phụ “dải trên cùng”) với hai nút **Bật / Tắt**, cùng kiểu và cùng cột với dòng Bản đồ nhỏ. Chỉ dùng chuột, không thêm phím tắt.
+- **Phạm vi:** **Tắt** chỉ ẩn dải la bàn trên cùng và ô số độ bên dưới. Đồng hồ GPS (G), bản đồ lớn (M), bản đồ nhỏ (N), camera (V) và R không đổi. Phần đọc hướng của la bàn vẫn cập nhật khi dải bị ẩn.
+- **Lưu:** dùng chung tệp cài đặt HUD. Schema lên 3 với `compassState` (1 = Bật, 2 = Tắt). Mặc định là Bật, kể cả khi tệp cũ không có giá trị này hoặc giá trị không hợp lệ. Tệp cũ được đọc mà không ghi lại; chỉ ghi khi người chơi thực sự đổi một lựa chọn, và mọi lựa chọn khác được giữ nguyên.
+- **Code:** `HudPreferencesStore` (thêm trường, đọc/ghi), `PrototypeCompass` (`SetStripEnabled`, OnGUI bỏ qua khi tắt), `PrototypeControls` (thêm dòng vào bảng, dùng chung hit rect cho vẽ và bấm chuột). Không đổi scene.
+
+**Kiểm thử:** Unity 6000.6.10f1 `-batchmode`, Play Mode `ValleyTrail.unity` trên bản sao cô lập (tên công ty/sản phẩm riêng, HOME riêng, cài đặt và nhật ký trỏ vào sandbox). Bàn phím và chuột ảo qua Input System, bấm đúng hit rect của bảng. Bốn tiến trình Editor độc lập: lần đầu cài, mở lại, tệp schema 2, giá trị hỏng. Kết quả: 158/158 kiểm tra đạt, 0 lỗi console.
+- **Bố cục:** đo ở 720p, 900p, 1080p với cả ba cỡ HUD. Chữ không bị cắt, các nút không chồng nhau, và bảng không đè lên la bàn, thanh hotbar, banner cảnh báo, bản đồ nhỏ hay cột phải. Nút nhỏ nhất 26 px (ở 720p).
+- **Thao tác:** Bật/Tắt ghi đúng một lần; bấm lại lựa chọn đang chọn hoặc bấm vào khe giữa hai nút thì không ghi. Đổi cỡ, nền, bản đồ nhỏ, N, 0, O vẫn giữ lựa chọn La bàn. R, V, G và việc M/C/J đóng bảng hay tạm ẩn GPS vẫn như cũ, và không gây ghi tệp.
+- **Chuyển đổi tệp:** tệp schema 2 vẫn giữ 125/90/bản đồ nhỏ Tắt và hiện la bàn. Lần đổi đầu tiên ghi schema 3 và giữ mọi giá trị cũ. Giá trị `compassState` 7 hoặc −1, JSON hỏng, tệp rỗng hay tệp v1 đều quay về Bật mà không đụng tới tệp.
+
+**Giới hạn:** batch mode không chạy OnGUI nên chưa có ảnh chụp, chưa thấy tận mắt dải la bàn biến mất hay xuất hiện lại. Bố cục được đo bằng hàm layout dùng chung và CalcSize, không phải ảnh thật.
+
 ### 2026-12-16 — ValleyTrail, đồng hồ GPS (G) ước tính quãng đường theo lối tới mốc kế tiếp
 
 Đã kiểm thử trong phạm vi làm việc qua đêm Huy cho phép. Không build lại `.app`; bản playtest đã giao không thay đổi.

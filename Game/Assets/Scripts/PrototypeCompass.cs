@@ -29,6 +29,27 @@ namespace TrekkingOnline.Prototype
         public float ObjectiveMarkerX { get; private set; }
         public bool LastCompassTextClipped { get; private set; }
 
+        // "La bàn" choice from the "Tùy chỉnh HUD" panel. False hides only this top strip and its bearing pill; bearing telemetry
+        // keeps updating and the GPS watch, full map and minimap are unaffected.
+        public bool StripEnabled { get; private set; } = true;
+
+        public void SetStripEnabled(bool enabled)
+        {
+            StripEnabled = enabled;
+            if (!enabled)
+            {
+                ClearRects();
+            }
+        }
+
+        private void ClearRects()
+        {
+            IsVisible = false;
+            CompassBarRect = Rect.zero;
+            BearingBadgeRect = Rect.zero;
+            FullBoundsRect = Rect.zero;
+        }
+
         public void Initialize(PrototypeWalker player, PrototypeRoute journey, PrototypeFieldMap map)
         {
             walker = player;
@@ -93,12 +114,9 @@ namespace TrekkingOnline.Prototype
 
             float scale = PrototypeHud.Scale;
             float width = PrototypeHud.CompassWidth;
-            if (width < 220f)
+            if (width < 220f || !StripEnabled)
             {
-                IsVisible = false;
-                CompassBarRect = Rect.zero;
-                BearingBadgeRect = Rect.zero;
-                FullBoundsRect = Rect.zero;
+                ClearRects();
                 return;
             }
 
