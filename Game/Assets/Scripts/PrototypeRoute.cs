@@ -21,6 +21,15 @@ namespace TrekkingOnline.Prototype
         private const string ControlsText = "WASD / arrows   Right-drag camera";
 
         private PrototypeWalker walker;
+        private PrototypeFieldMap fieldMap;
+        private PrototypeSurvival survival;
+
+        private void Start()
+        {
+            fieldMap = GetComponent<PrototypeFieldMap>();
+            survival = GetComponent<PrototypeSurvival>();
+        }
+
         private Bounds trailhead;
         private Bounds destination;
         private Bounds directSection;
@@ -140,7 +149,13 @@ namespace TrekkingOnline.Prototype
 
         private void OnGUI()
         {
-            GUILayout.BeginArea(new Rect(12f, 12f, Mathf.Min(Screen.width - 24f, 445f), 245f));
+            bool mapOpen = fieldMap != null && fieldMap.IsOpen;
+            // The map repeats the current goal. Leave room for condition data on short screens.
+            if (mapOpen && survival != null && (survival.IsConditionPanelOpen || Screen.height < 460)) return;
+            float reserved = mapOpen ? 445f : PrototypeHud.StatusWidth;
+            float width = Mathf.Min(445f, Screen.width - reserved - 3f * PrototypeHud.Margin);
+            if (mapOpen && width < 285f) return;
+            GUILayout.BeginArea(new Rect(12f, 12f, width, 245f));
             GUILayout.BeginVertical(GUI.skin.box);
             GUILayout.Label(ReturnedToTrailhead ? CompleteText : ReachedDestination ? ReturnText : GoalText);
             if (!startedAt.HasValue)

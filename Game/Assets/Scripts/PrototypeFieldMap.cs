@@ -119,23 +119,25 @@ namespace TrekkingOnline.Prototype
             }
             titleStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold };
 
-            const float gutter = 12f;
-            float width = Mathf.Min(445f, Mathf.Min(Screen.width - 2f * gutter,
-                (Screen.height - 120f) * mapBounds.width / mapBounds.height));
+            const float gutter = PrototypeHud.Margin;
+            float width = Mathf.Min(445f, Mathf.Min(Screen.width - PrototypeHud.StatusWidth - 3f * gutter,
+                (PrototypeHud.ButtonTop - 120f) * mapBounds.width / mapBounds.height));
             if (width < 120f)
             {
                 return;
             }
             float height = width * mapBounds.height / mapBounds.width;
-            float left = Screen.width - width - gutter;
-            Rect panel = new(left, gutter, width, height + 96f);
+            // Keep room for the legend even when a short Game View limits map height.
+            float panelWidth = Mathf.Max(220f, width);
+            float left = Screen.width - panelWidth - gutter;
+            Rect panel = new(left, gutter, panelWidth, height + 96f);
             int previousDepth = GUI.depth;
             GUI.depth = -10;
             DrawRect(panel, PanelColor);
             GUI.Label(new Rect(left + 10f, 17f, width - 20f, 24f), "Field map", titleStyle);
             GUI.Label(new Rect(panel.xMax - 84f, 19f, 76f, 22f), "M  close");
 
-            Rect map = new(left, 48f, width, height);
+            Rect map = new(left + (panelWidth - width) * 0.5f, 48f, width, height);
             GUI.DrawTexture(map, reliefMap);
             GUI.BeginGroup(map);
             Rect localMap = new(0f, 0f, width, height);
@@ -147,7 +149,7 @@ namespace TrekkingOnline.Prototype
             DrawLegend(left + 80f, footer, BlueTrail, "Blue");
             DrawLegend(left + 137f, footer, WalkedTrail, "Walked");
             string goal = route.ReturnedToTrailhead ? "Round trip complete" : route.ReachedDestination ? "Goal  White trailhead" : "Goal  Golden lookout";
-            GUI.Label(new Rect(left + 10f, footer + 21f, width - 20f, 20f), goal);
+            GUI.Label(new Rect(left + 10f, footer + 21f, panelWidth - 20f, 20f), goal);
             GUI.depth = previousDepth;
         }
 

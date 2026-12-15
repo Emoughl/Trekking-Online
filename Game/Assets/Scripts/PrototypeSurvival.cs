@@ -7,7 +7,6 @@ namespace TrekkingOnline.Prototype
     {
         public const int MaxWaterSips = 3;
 
-        private static readonly Color PanelBg = new(0.10f, 0.14f, 0.13f, 0.90f);
         private static readonly Color BarTrack = new(0.18f, 0.21f, 0.20f, 0.95f);
         private static readonly Color FatigueCapColor = new(0.32f, 0.22f, 0.22f, 0.95f);
         private static readonly Color StaminaColor = new(0.28f, 0.80f, 0.48f);
@@ -23,6 +22,8 @@ namespace TrekkingOnline.Prototype
 
         private string statusNotice;
         private float noticeTimer;
+        private PrototypeFieldMap fieldMap;
+        private GUIStyle valueLabel;
         private GUIStyle boldLabel;
         private GUIStyle smallLabel;
 
@@ -48,6 +49,7 @@ namespace TrekkingOnline.Prototype
             Func<Vector3, bool> isAtRestSpot = null,
             Func<Vector3, bool> isAtWaterSource = null)
         {
+            fieldMap = GetComponent<PrototypeFieldMap>();
             walker = player;
             orbitCamera = camera;
             restSpotCheck = isAtRestSpot;
@@ -199,28 +201,35 @@ namespace TrekkingOnline.Prototype
                 return;
             }
 
-            boldLabel ??= new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold };
+            boldLabel ??= new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, wordWrap = true };
             smallLabel ??= new GUIStyle(GUI.skin.label) { fontSize = 11 };
 
-            DrawMinimalHud();
-            if (IsConditionPanelOpen)
-            {
-                DrawDetailedConditionPanel();
-            }
+            valueLabel ??= new GUIStyle(smallLabel) { alignment = TextAnchor.MiddleRight };
+            DrawConditionHud();
         }
 
-        private void DrawMinimalHud()
+        private void DrawConditionHud()
         {
-            const float width = 264f;
-            const float margin = 12f;
+            bool mapOpen = fieldMap != null && fieldMap.IsOpen;
+            const float width = PrototypeHud.StatusWidth;
+            float left = mapOpen ? PrototypeHud.Margin : Screen.width - width - PrototypeHud.Margin;
             string alert = GetPriorityAlert();
-            float height = string.IsNullOrEmpty(alert) ? 104f : 124f;
-            Rect panel = new(Screen.width - width - margin, Screen.height - height - margin, width, height);
-
-            DrawRect(panel, PanelBg);
+            float height = 104f + (IsConditionPanelOpen ? 152f : 0f);
+            bool hasAlert = !string.IsNullOrEmpty(alert);
+            // On short screens the notice takes the place of the shortcut reminder.
+            if (hasAlert) height += IsConditionPanelOpen ? 12f : 32f;
+            Rect panel = new(left, PrototypeHud.StatusBottom(mapOpen) - height, width, height);
+            PrototypeHud.Fill(panel, PrototypeHud.Background);
             float x = panel.x + 10f;
             float y = panel.y + 8f;
-            float innerW = width - 20f;
+            const float innerW = width - 20f;
+
+            if (IsConditionPanelOpen)
+            {
+                GUI.Label(new Rect(x, y, innerW, 22f), "Character condition", boldLabel);
+                GUI.Label(new Rect(x, y, innerW, 22f), "C  close", valueLabel);
+                y += 26f;
+            }
 
             DrawStaminaBar(x, y, innerW);
             y += 22f;
@@ -233,58 +242,50 @@ namespace TrekkingOnline.Prototype
             string viewTag = orbitCamera != null && orbitCamera.IsFirstPerson ? "1P" : "3P";
             string telemetry = $"{walker.CurrentSurface}   {walker.CurrentSlopeDegrees:F0}°   {walker.CurrentPace}   [{viewTag}]";
             GUI.Label(new Rect(x, y, innerW, 20f), telemetry, smallLabel);
-
-            if (!string.IsNullOrEmpty(alert))
+            y += 20f;
+            if (IsConditionPanelOpen)
             {
-                GUI.Label(new Rect(x, y + 18f, innerW, 20f), alert, boldLabel);
+                PrototypeHud.Fill(new Rect(x, y, innerW, 1f), BarTrack);
+                y += 4f;
+                Detail("Speed", $"{walker.CurrentSpeed:F1} m/s");
+                Detail("Slope speed factor", $"{walker.CurrentSlopeSpeedFactor * 100f:F0}%");
+                Detail("Stamina recovery", $"{HydrationRecoveryMultiplier * 100f:F0}%");
+                Detail("Rest spot", IsAtRestSpot ? "Shelter / lookout bonus" : "Open trail");
+                Detail("Water source", CanRefillWater ? "In range • F to refill" : "Shelter or creek");
+                if (!hasAlert)
+                {
+                    GUI.Label(new Rect(x, y, innerW, 20f), "Shift  Run     Ctrl  Slow     E  Rest     F  Drink", smallLabel);
+                }
             }
-        }
-
-        private void DrawDetailedConditionPanel()
-        {
-            const float width = 330f;
-            const float height = 276f;
-            Rect panel = new(12f, 266f, width, height);
-            if (panel.yMax > Screen.height - 54f)
+            if (hasAlert)
             {
-                panel.y = Mathf.Max(12f, Screen.height - 54f - height);
+                GUI.Label(new Rect(x, y, innerW, 36f), alert, boldLabel);
             }
 
-            DrawRect(panel, PanelBg);
-            GUILayout.BeginArea(new Rect(panel.x + 10f, panel.y + 8f, panel.width - 20f, panel.height - 16f));
-            GUILayout.Label("Character Condition   (C close)", boldLabel);
-            GUILayout.Label($"Stamina:  {Stamina:F0}%  /  Cap {EffectiveMaxStamina:F0}%");
-            GUILayout.Label($"Fatigue:  {Fatigue:F0}%   (reduces max stamina)");
-            GUILayout.Label($"Hydration:  {Hydration:F0}%   Water: {WaterSips}/{MaxWaterSips} sips");
-            GUILayout.Label($"Pace:  {walker.CurrentPace}   Speed: {walker.CurrentSpeed:F1} m/s");
-            GUILayout.Label($"Surface:  {walker.CurrentSurface}   Slope: {walker.CurrentSlopeDegrees:F1}°");
-            GUILayout.Label($"Slope speed factor:  {walker.CurrentSlopeSpeedFactor * 100f:F0}%");
-            GUILayout.Label($"Stamina recovery rate:  {HydrationRecoveryMultiplier * 100f:F0}%");
-            GUILayout.Label(IsAtRestSpot
-                ? "Rest spot:  Shelter / Lookout bonus active"
-                : "Rest spot:  Open trail (press E to rest)");
-            GUILayout.Label(CanRefillWater
-                ? "Water source:  In range (press F to refill)"
-                : "Water source:  Refill at Shelter or Creek");
-            GUILayout.Label("Controls:  Shift Run   Ctrl Slow   V 1P/3P   E Rest   F Drink", smallLabel);
-            GUILayout.EndArea();
+            void Detail(string name, string value)
+            {
+                Rect row = new(x, y, innerW, 20f);
+                GUI.Label(row, name, smallLabel);
+                GUI.Label(row, value, valueLabel);
+                y += 20f;
+            }
         }
 
         private void DrawStaminaBar(float x, float y, float width)
         {
             GUI.Label(new Rect(x, y - 2f, 68f, 20f), "Stamina", smallLabel);
             Rect bar = new(x + 68f, y + 2f, width - 134f, 12f);
-            DrawRect(bar, BarTrack);
+            PrototypeHud.Fill(bar, BarTrack);
 
             float capRatio = Mathf.Clamp01(EffectiveMaxStamina / 100f);
             if (capRatio < 0.995f)
             {
                 Rect blocked = new(bar.x + bar.width * capRatio, bar.y, bar.width * (1f - capRatio), bar.height);
-                DrawRect(blocked, FatigueCapColor);
+                PrototypeHud.Fill(blocked, FatigueCapColor);
             }
 
             float fillRatio = Mathf.Clamp01(Stamina / 100f);
-            DrawRect(new Rect(bar.x, bar.y, bar.width * fillRatio, bar.height),
+            PrototypeHud.Fill(new Rect(bar.x, bar.y, bar.width * fillRatio, bar.height),
                 IsExhausted ? StaminaLowColor : StaminaColor);
 
             GUI.Label(new Rect(bar.xMax + 6f, y - 2f, 62f, 20f), $"{Stamina:F0}/{EffectiveMaxStamina:F0}", smallLabel);
@@ -294,9 +295,9 @@ namespace TrekkingOnline.Prototype
         {
             GUI.Label(new Rect(x, y - 2f, 68f, 20f), label, smallLabel);
             Rect bar = new(x + 68f, y + 2f, width - 134f, 12f);
-            DrawRect(bar, BarTrack);
+            PrototypeHud.Fill(bar, BarTrack);
             float ratio = Mathf.Clamp01(value / max);
-            DrawRect(new Rect(bar.x, bar.y, bar.width * ratio, bar.height), fill);
+            PrototypeHud.Fill(new Rect(bar.x, bar.y, bar.width * ratio, bar.height), fill);
             GUI.Label(new Rect(bar.xMax + 6f, y - 2f, 66f, 20f), readout, smallLabel);
         }
 
@@ -323,14 +324,6 @@ namespace TrekkingOnline.Prototype
                 return "Near water — press F to refill";
             }
             return null;
-        }
-
-        private static void DrawRect(Rect rect, Color color)
-        {
-            Color previous = GUI.color;
-            GUI.color = color;
-            GUI.DrawTexture(rect, Texture2D.whiteTexture);
-            GUI.color = previous;
         }
 
         private void OnDestroy()

@@ -103,6 +103,13 @@ Bản đồ lấy độ cao từ Terrain để vẽ bóng địa hình, đườn
 
 ### Kết quả kiểm tra ValleyTrail
 
+**Kiểm tra bố cục HUD khi đổi kích thước Game View**
+
+1. Tại điểm xuất phát, thu nhỏ Game View về khoảng 691 × 343. Kiểm tra đủ sáu nút và khoảng trống giữa hàng nút với các thanh sinh tồn.
+2. Bấm **Status** rồi **Map**. Bảng chỉ số nằm bên trái, bản đồ bên phải. Khi thiếu chỗ, phần tóm tắt hành trình tạm ẩn và mục tiêu vẫn hiện dưới bản đồ.
+3. Bấm **Rest**. Thông báo nghỉ thay dòng gợi ý phím trong bảng chi tiết. Kiểm tra cả dòng cuối và hàng nút vẫn đọc được.
+4. Bấm **Close**, **Stand**, **Hide** để trở về HUD gọn. Lặp lại khi phóng lớn Game View và kiểm tra vị trí bấm vẫn khớp với từng nút.
+
 Play Mode headless bằng bàn phím ảo đã xác nhận:
 
 - Đổi góc nhìn thứ ba / thứ nhất bằng **V** (ẩn mesh nhân vật khi vào 1P, đặt camera đúng tầm mắt), bật/tắt bảng chi tiết bằng **C**, bật/tắt bản đồ bằng **M** (không làm nhân vật đi ngang) và **Tab**.

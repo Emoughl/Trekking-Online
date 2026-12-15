@@ -8,10 +8,8 @@ namespace TrekkingOnline.Prototype
     public sealed class PrototypeControls : MonoBehaviour
     {
         private const float DefaultButtonWidth = 120f;
-        private const float CompactButtonWidth = 104f;
-        private const float Height = 32f;
-        private const float Margin = 12f;
-        private const float Gap = 6f;
+        private GUIStyle actionLabel;
+        private GUIStyle shortcutLabel;
 
         private PrototypeWalker walker;
         private PrototypeFieldMap fieldMap;
@@ -174,8 +172,8 @@ namespace TrekkingOnline.Prototype
 
         private Rect ButtonRect(int index)
         {
-            float width = extendedControls ? CompactButtonWidth : DefaultButtonWidth;
-            return new Rect(Margin + index * (width + Gap), Screen.height - Height - Margin, width, Height);
+            float width = extendedControls ? PrototypeHud.ActionWidth : DefaultButtonWidth;
+            return new Rect(PrototypeHud.Margin + index * (width + PrototypeHud.Gap), PrototypeHud.ButtonTop, width, PrototypeHud.ButtonHeight);
         }
 
         private void OnGUI()
@@ -185,25 +183,43 @@ namespace TrekkingOnline.Prototype
                 return;
             }
 
-            GUI.Box(ButtonRect(0), fieldMap.IsOpen ? "Close map  M" : (extendedControls ? "Map  M / Tab" : "Map  M / Tab"), GUI.skin.button);
-            GUI.Box(ButtonRect(1), "Reset  R", GUI.skin.button);
-
             if (!extendedControls)
             {
+                GUI.Box(ButtonRect(0), fieldMap.IsOpen ? "Close map  M" : "Map  M / Tab", GUI.skin.button);
+                GUI.Box(ButtonRect(1), "Reset  R", GUI.skin.button);
                 return;
             }
 
+            DrawAction(0, fieldMap.IsOpen ? "Close" : "Map", "M / Tab", fieldMap.IsOpen);
+            DrawAction(1, "Reset", "R");
             if (orbitCamera != null)
             {
-                GUI.Box(ButtonRect(2), orbitCamera.IsFirstPerson ? "3rd View  V" : "1st View  V", GUI.skin.button);
+                DrawAction(2, orbitCamera.IsFirstPerson ? "3rd View" : "1st View", "V");
             }
             if (survival != null)
             {
-                GUI.Box(ButtonRect(3), survival.IsResting ? "Stand  E" : "Rest  E", GUI.skin.button);
-                string drinkLabel = survival.CanRefillWater ? "Refill  F" : $"Drink ({survival.WaterSips}) F";
-                GUI.Box(ButtonRect(4), drinkLabel, GUI.skin.button);
-                GUI.Box(ButtonRect(5), survival.IsConditionPanelOpen ? "Hide  C" : "Status  C", GUI.skin.button);
+                DrawAction(3, survival.IsResting ? "Stand" : "Rest", "E", survival.IsResting);
+                DrawAction(4, survival.CanRefillWater ? "Refill" : $"Drink ({survival.WaterSips})", "F");
+                DrawAction(5, survival.IsConditionPanelOpen ? "Hide" : "Status", "C", survival.IsConditionPanelOpen);
             }
+        }
+
+        private void DrawAction(int index, string label, string key, bool active = false)
+        {
+            actionLabel ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleLeft, fontSize = 12 };
+            shortcutLabel ??= new GUIStyle(actionLabel)
+            {
+                alignment = TextAnchor.MiddleRight, fontSize = 11, fontStyle = FontStyle.Bold,
+                normal = { textColor = PrototypeHud.Accent }
+            };
+            Rect box = ButtonRect(index);
+            bool hover = box.Contains(Event.current.mousePosition);
+            PrototypeHud.Fill(box, hover || active ? new Color(.04f, .12f, .10f, .96f) : PrototypeHud.Background);
+            if (active) PrototypeHud.Fill(new Rect(box.x, box.y, box.width, 2f), PrototypeHud.Accent);
+            box.xMin += 6f;
+            box.xMax -= 6f;
+            GUI.Label(box, label, actionLabel);
+            GUI.Label(box, key, shortcutLabel);
         }
     }
 }
