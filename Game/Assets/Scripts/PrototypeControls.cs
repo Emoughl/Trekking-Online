@@ -120,7 +120,7 @@ namespace TrekkingOnline.Prototype
         private KeyControl minimapKey;
         private KeyControl hudPanelKey;
 
-        // "Tùy chỉnh HUD": small mouse panel for the size, background, minimap and compass-strip choices. Closed by default;
+        // "Tùy chỉnh HUD": small mouse panel for the size, background, minimap and compass-strip choices, plus "Về mặc định". Closed by default;
         // U or the U cap in the H guide header opens it; U, Esc or × closes it. Never open together with M, C, G or J.
         public bool IsHudPanelOpen { get; private set; }
         public bool HudPanelKeyBound => hudPanelKey != null;
@@ -288,6 +288,62 @@ namespace TrekkingOnline.Prototype
             SaveHudPreferences();
         }
 
+        // True when size, background, minimap and compass are all at their defaults (Mặc định, Đậm, Bật, Bật).
+        public bool HudChoicesAtDefaults => PrototypeHud.IsDefaultSize && PrototypeHud.IsDefaultOpacity && minimapPreference
+            && (fieldMap == null || fieldMap.MinimapEnabled) && compassPreference;
+
+        // "Về mặc định": puts size, background, minimap and compass back to their defaults with one save. Nothing else
+        // (H guide fold, GPS watch, map, route, journal) changes. Writes nothing when everything is already default.
+        private bool ResetHudChoices()
+        {
+            bool changed = PrototypeHud.ResetSize();
+            changed |= PrototypeHud.ResetOpacity();
+            if (!minimapPreference || !fieldMap.MinimapEnabled)
+            {
+                fieldMap.SetMinimapEnabled(true);
+                minimapPreference = true;
+                changed = true;
+            }
+            if (!compassPreference)
+            {
+                compassPreference = true;
+                if (compass == null) compass = GetComponent<PrototypeCompass>();
+                compass?.SetStripEnabled(true);
+                changed = true;
+            }
+            if (changed)
+            {
+                SaveHudPreferences();
+            }
+            return changed;
+        }
+
+        // After the open panel moves or resizes (a size choice, "Về mặc định", - = 0, a resolution change), a click landing
+        // where either the old or the new panel is, within this window, is swallowed: a quick second click aimed at the old
+        // position must not press whatever control now sits there, nor fall through to the guide or hotbar.
+        public const float HudPanelMoveGuardSeconds = .4f;
+        private Rect lastHudPanelRect;
+        private Rect hudPanelGuardRect;
+        private float hudPanelGuardUntil = -1f;
+        public bool HudPanelGuardActive => Time.unscaledTime < hudPanelGuardUntil;
+
+        // Called every Update with the open panel's outer rect (Rect.zero while closed). Closing drops any pending guard,
+        // so a panel reopened right away never swallows a click because of where it was before.
+        private void TrackHudPanelRect(Rect now)
+        {
+            if (now.width <= 0f)
+            {
+                hudPanelGuardUntil = -1f;
+            }
+            else if (lastHudPanelRect.width > 0f && now.width > 0f && now != lastHudPanelRect)
+            {
+                hudPanelGuardRect = Rect.MinMaxRect(Mathf.Min(now.xMin, lastHudPanelRect.xMin), Mathf.Min(now.yMin, lastHudPanelRect.yMin),
+                    Mathf.Max(now.xMax, lastHudPanelRect.xMax), Mathf.Max(now.yMax, lastHudPanelRect.yMax));
+                hudPanelGuardUntil = Time.unscaledTime + HudPanelMoveGuardSeconds;
+            }
+            lastHudPanelRect = now;
+        }
+
         private bool OtherOverlayOpen => fieldMap.IsOpen || (survival != null && survival.IsConditionPanelOpen)
             || (watch != null && watch.IsVisible) || (journal != null && journal.IsOpen);
 
@@ -299,6 +355,8 @@ namespace TrekkingOnline.Prototype
             {
                 IsHudPanelOpen = false;
             }
+            // Only the outer rect (no allocation) is needed every frame; the full layout is built for a click inside the panel.
+            TrackHudPanelRect(IsHudPanelOpen ? HudPanelOuterRect() : Rect.zero);
             bool key = keyboard != null && hudPanelKey != null && hudPanelKey.wasPressedThisFrame;
             bool escape = keyboard != null && keyboard.escapeKey.wasPressedThisFrame;
             bool entry = clicked && HudPanelEntryRect.Contains(pointer);
@@ -317,11 +375,15 @@ namespace TrekkingOnline.Prototype
                 return false;
             }
 
-            HudPanelLayout layout = CurrentHudPanelLayout();
-            if (!layout.Panel.Contains(pointer))
+            if (HudPanelGuardActive && hudPanelGuardRect.Contains(pointer))
+            {
+                return true;
+            }
+            if (!HudPanelOuterRect().Contains(pointer))
             {
                 return false;
             }
+            HudPanelLayout layout = CurrentHudPanelLayout();
             if (layout.Close.Contains(pointer))
             {
                 IsHudPanelOpen = false;
@@ -356,12 +418,19 @@ namespace TrekkingOnline.Prototype
                     ToggleCompassChoice();
                 }
             }
+            if (layout.Reset.Contains(pointer))
+            {
+                bool changed = ResetHudChoices();
+                survival?.ShowHudNotice(changed ? "Tùy chỉnh HUD: đã về mặc định" : "Tùy chỉnh HUD: đang ở mặc định");
+            }
+            TrackHudPanelRect(HudPanelOuterRect());
             return true;
         }
 
         public sealed class HudPanelLayout
         {
-            public Rect Panel, Header, Close, Footer;
+            // Reset is the "Về mặc định" button, on the footer row under the right-hand Bật/Tắt column.
+            public Rect Panel, Header, Close, Footer, Reset;
             public Rect[] Size, Opacity, Minimap, Compass;
             // Non-button text: (rect, text, font size at 1080p). Buttons use 14 bold, the title 18 bold.
             public readonly List<(Rect rect, string text, int fontAt1080)> Texts = new();
@@ -369,20 +438,30 @@ namespace TrekkingOnline.Prototype
 
         public static readonly string[] MinimapChoiceNames = { "Bật", "Tắt" };
         public static readonly string[] CompassChoiceNames = { "Bật", "Tắt" };
+        public const string ResetLabel = "Về mặc định";
         private const int HudPanelRows = 4;
 
+        // Outer panel rect only, allocation-free: used every Update for the move guard and hit test, and by CurrentHudPanelLayout.
         // Centred above the bottom cluster and its warning banner, clear of the minimap and the right rail.
+        public static Rect HudPanelOuterRect()
+        {
+            float s = PrototypeHud.Scale;
+            float w = Mathf.Round(392f * s), headerH = Mathf.Round(44f * s), rowH = Mathf.Round(50f * s), gap = Mathf.Round(6f * s);
+            // The footer row is as tall as a choice row so "Về mặc định" gets the same button height as Bật/Tắt.
+            float h = headerH + rowH * HudPanelRows + rowH + gap;
+            float lowest = PrototypeHud.DockTop - Mathf.Round(36f * s) - PrototypeHud.PanelGap * 3f;
+            float y = Mathf.Round(Mathf.Max(PrototypeHud.Margin, Mathf.Min((PrototypeHud.ScreenHeight - h) * .5f, lowest - h)));
+            return new Rect(Mathf.Round((PrototypeHud.ScreenWidth - w) * .5f), y, w, h);
+        }
+
         public HudPanelLayout CurrentHudPanelLayout()
         {
             float s = PrototypeHud.Scale;
-            float w = Mathf.Round(392f * s), pad = Mathf.Round(14f * s), headerH = Mathf.Round(44f * s);
-            float rowH = Mathf.Round(50f * s), footerH = Mathf.Round(28f * s), labelW = Mathf.Round(104f * s);
-            float gap = Mathf.Round(6f * s), buttonH = Mathf.Round(34f * s);
-            float h = headerH + rowH * HudPanelRows + footerH + gap;
-            float lowest = PrototypeHud.DockTop - Mathf.Round(36f * s) - PrototypeHud.PanelGap * 3f;
-            float y = Mathf.Round(Mathf.Max(PrototypeHud.Margin, Mathf.Min((PrototypeHud.ScreenHeight - h) * .5f, lowest - h)));
-            var layout = new HudPanelLayout { Panel = new Rect(Mathf.Round((PrototypeHud.ScreenWidth - w) * .5f), y, w, h) };
+            var layout = new HudPanelLayout { Panel = HudPanelOuterRect() };
             Rect p = layout.Panel;
+            float w = p.width, pad = Mathf.Round(14f * s), headerH = Mathf.Round(44f * s);
+            float rowH = Mathf.Round(50f * s), footerH = rowH, labelW = Mathf.Round(104f * s);
+            float gap = Mathf.Round(6f * s), buttonH = Mathf.Round(34f * s);
             layout.Header = new Rect(p.x, p.y, w, headerH);
             float closeSize = Mathf.Round(28f * s);
             layout.Close = new Rect(p.xMax - pad - closeSize + Mathf.Round(4f * s), p.y + Mathf.Round((headerH - closeSize) * .5f), closeSize, closeSize);
@@ -396,7 +475,10 @@ namespace TrekkingOnline.Prototype
             layout.Opacity = Row(1, "Nền HUD", opacityValue, PrototypeHud.OpacityNames.Length);
             layout.Minimap = Row(2, "Bản đồ nhỏ", minimapValue, MinimapChoiceNames.Length);
             layout.Compass = Row(3, "La bàn", "dải trên cùng", CompassChoiceNames.Length);
-            layout.Footer = new Rect(p.x + pad, p.y + headerH + rowH * HudPanelRows, w - 2f * pad, footerH);
+            float footerTop = p.y + headerH + rowH * HudPanelRows;
+            Rect right = layout.Compass[layout.Compass.Length - 1];
+            layout.Reset = new Rect(right.x, Mathf.Round(footerTop + (footerH - buttonH) * .5f), right.width, buttonH);
+            layout.Footer = new Rect(p.x + pad, footerTop, layout.Reset.x - gap - p.x - pad, footerH);
             layout.Texts.Add((layout.Footer, hudPanelKey != null ? "U hoặc Esc: đóng · tự lưu" : "Esc: đóng · tự lưu", 12));
             return layout;
 
@@ -415,7 +497,7 @@ namespace TrekkingOnline.Prototype
             }
         }
 
-        public Rect HudPanelRect => IsHudPanelOpen ? CurrentHudPanelLayout().Panel : Rect.zero;
+        public Rect HudPanelRect => IsHudPanelOpen ? HudPanelOuterRect() : Rect.zero;
 
         // U cap in the H guide header, left of H. Present whenever the guide is.
         public Rect HudPanelEntryRect
@@ -456,6 +538,14 @@ namespace TrekkingOnline.Prototype
             clipped |= Buttons(layout.Opacity, PrototypeHud.OpacityNames, PrototypeHud.OpacityIndex);
             clipped |= Buttons(layout.Minimap, MinimapChoiceNames, fieldMap.MinimapEnabled ? 0 : 1);
             clipped |= Buttons(layout.Compass, CompassChoiceNames, compassPreference ? 0 : 1);
+
+            // "Về mặc định" is an action, not a choice: never drawn as selected. Dimmed with no hover when there is nothing to reset.
+            bool atDefaults = HudChoicesAtDefaults, resetHover = !atDefaults && layout.Reset.Contains(mouse);
+            PrototypeHud.DrawRoundedPanel(layout.Reset, resetHover ? PrototypeHud.PanelHeader : PrototypeHud.PanelInner,
+                resetHover ? PrototypeHud.WarmBorderStrong : PrototypeHud.WarmBorder, Mathf.Round(6f * s));
+            actionLabel.normal.textColor = atDefaults ? PrototypeHud.CreamMuted : PrototypeHud.Cream;
+            GUI.Label(layout.Reset, ResetLabel, actionLabel);
+            clipped |= PrototypeHud.IsTextClipped(ResetLabel, actionLabel, layout.Reset.width - 4f);
             LastHudPanelTextClipped = clipped;
             return clipped;
 

@@ -66,8 +66,9 @@ namespace TrekkingOnline.Prototype
         public static int ScreenHeight => ScreenSizeOverride?.y ?? Screen.height;
 
         // Constrain both axes so a laptop Game View can fit the cards and the six actions.
-        public static float BaseScale => Mathf.Clamp(Mathf.Min(ScreenWidth / 1660f,
-            (ScreenHeight + 420f) / 1500f, ScreenHeight / 920f), .58f, 1.3f);
+        // Two-argument Mathf.Min on purpose: the three-argument form is the params float[] overload and allocated on every read.
+        public static float BaseScale => Mathf.Clamp(Mathf.Min(Mathf.Min(ScreenWidth / 1660f,
+            (ScreenHeight + 420f) / 1500f), ScreenHeight / 920f), .58f, 1.3f);
 
         // Player HUD size, remembered between launches by HudPreferencesStore. Presets multiply BaseScale; the default
         // preset is exactly BaseScale. SizeIndex is the nominal choice; Scale fits it to the current resolution.
@@ -130,6 +131,13 @@ namespace TrekkingOnline.Prototype
         {
             if (IsDefaultSize) return false;
             SizeIndex = DefaultSizeIndex;
+            return true;
+        }
+
+        public static bool ResetOpacity()
+        {
+            if (IsDefaultOpacity) return false;
+            OpacityIndex = 0;
             return true;
         }
 
