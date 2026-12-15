@@ -9,6 +9,18 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-15 — Ghi chú kiểm thử & bàn giao cho Codex (GDD v1 Mục 13 Mốc 1 & Mục 14 T01 — ValleyTrail ordered checkpoints)
+
+- **Tiêu chí GDD v1 triển khai (Increment 1)**: Hệ thống mốc tuần tự cho `ValleyTrail`: **Trạm nghỉ (xuất phát) → Ngã rẽ chung hiện có → Đài ngắm cảnh → Quay về trạm nghỉ**. Cả hai tuyến (`Lối dốc` / `Direct` và `Lối thoải` / `Gentle`) đều chơi được; đi tắt thẳng lên `Đài ngắm cảnh` bỏ qua `Ngã rẽ` không được tính mốc; quay lại `Ngã rẽ` rồi lên lại `Đài ngắm cảnh` phải ghi nhận hợp lệ; hoàn thành chỉ kích hoạt một lần duy nhất và không lặp lại cho đến khi Reset (`R`). Bảng tuyến đường tiếng Việt hiện có hiển thị tiến độ (`MỐC 0/3 → 3/3`), mục tiêu kế tiếp (`Qua ngã rẽ` → `Đến đài ngắm cảnh` → `Quay về trạm nghỉ`), gợi ý khi đi tắt (`Cần qua ngã rẽ trước khi lên đài`) hoặc kết quả hoàn thành (`Đã về trạm nghỉ` + quãng đường/thời gian + hướng dẫn nhấn `R`); giữ nguyên các module HUD khác.
+- **Thay đổi mã nguồn (không đổi movement, art, render pipeline, collider hay scene geometry)**:
+  - `Game/Assets/Scripts/PrototypeRoute.cs`: Thêm `SetJunctionCheckpoint`, trạng thái mốc tuần tự (`HasJunctionCheckpoint`, `ReachedJunction`, `MissedJunctionAtLookout`, `CompletedCheckpoints`, `TotalCheckpoints`, `CompletionCount`, `CurrentObjective`, sự kiện `JourneyCompleted`), chống hoàn thành trùng trước khi reset, reset sạch qua `Respawned`, và cập nhật bảng route tiếng Việt hiện có. Giữ tương thích ngược cho `MovementPrototype` (khi không gọi `SetJunctionCheckpoint`, `TotalCheckpoints = 2`).
+  - `Game/Assets/Scripts/ValleyTrailCourse.cs`: Nối mốc `junction` hiện có (`SetJunctionCheckpoint(junction, Max(arrivalHalfExtent, 3.2f), Max(arrivalHeight, 2.0f))`) vào `PrototypeRoute` trước `Initialize`.
+  - `Game/Assets/Scripts/PrototypeFieldMap.cs`: Đồng bộ dòng mục tiêu chân bản đồ với `Mốc X/3 · CurrentObjective` khi có mốc ngã rẽ.
+- **Kiểm thử Unity `6000.6.10f1` Play Mode (bản sao dự án cô lập)**: Đạt `62/62` assertions (`0` lỗi) gồm: trạng thái khởi đầu `0/3`, đi tắt bỏ qua `Ngã rẽ` (`minDist = 10.78 m`) lên `Đài ngắm cảnh` rồi quay về `Trạm nghỉ` không ghi nhận, phục hồi qua `Ngã rẽ` (`1/3`) → quay lại `Đài ngắm cảnh` (`2/3`) → về `Trạm nghỉ` (`3/3`, `CompletionCount = 1/1`), rời rồi quay lại `Trạm nghỉ` không hoàn thành trùng, nhấn phím `R` thực tế reset sạch, hoàn thành đủ cả tuyến `Gentle` (`223.8 m`, `76.5 s`, `CompletionCount = 2/2`) lẫn tuyến `Direct` (`137.6 m`, `50.0 s`, `CompletionCount = 3/3`) và kiểm tra không lặp lại sau đó. Đã xuất 2 ảnh Play Mode Game View (`playmode_checkpoint_progress.png`, `playmode_route_finish.png`) và báo cáo `checkpoint_test_report.txt`.
+- **Phạm vi còn lại & bàn giao cho Codex**: Các hạng mục GDD chưa làm ở increment này theo đúng phạm vi gồm: EXP/progression, save/load, multiplayer, thiết kế lại toàn bộ HUD, hiển thị marker tiến độ từng mốc trên minimap/3D world, và không đổi scene `ValleyTrail.unity`. Lưu ý file `Trekking_Online_GDD_v1.docx` nằm ngoài repo nên phần đối chiếu dựa trên yêu cầu trực tiếp của Huy; `MovementPrototype.unity` và mở bản đồ `M` trực quan trong Play Mode chỉ mới soát code, chưa chạy Play Mode riêng.
+
+_Product Owner đã duyệt increment checkpoint và yêu cầu push ngày 2026-12-15._
+
 ### 2026-12-15 — Ghi chú kiểm thử & bàn giao (ValleyTrail Trailhead Shelter Deck Floor foot contact)
 
 - **Phạm vi**: Chỉ sửa visual foot placement trong `Game/Assets/Scripts/PrototypeHikerVisual.cs`; giữ nguyên movement, collider, scene gốc `ValleyTrail.unity`, HUD và assets.

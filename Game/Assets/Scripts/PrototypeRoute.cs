@@ -30,7 +30,9 @@ namespace TrekkingOnline.Prototype
         }
 
         private Bounds trailhead;
+        private Bounds junction;
         private Bounds destination;
+        private bool hasJunctionCheckpoint;
         private Bounds directSection;
         private Bounds gentleSection;
         private Vector3[] directCorridor;
@@ -44,15 +46,27 @@ namespace TrekkingOnline.Prototype
         private string lastGentleOutbound;
         private float returnDistance;
 
+        public event Action JourneyCompleted;
+
         public Trail PlannedTrail { get; private set; }
         public Trail OutboundTrail { get; private set; }
         public Trail ReturnTrail { get; private set; }
+        public bool HasJunctionCheckpoint => hasJunctionCheckpoint;
+        public bool ReachedJunction { get; private set; }
+        public bool MissedJunctionAtLookout { get; private set; }
         public bool ReachedDestination { get; private set; }
         public bool ReturnedToTrailhead { get; private set; }
+        public int CompletedCheckpoints { get; private set; }
+        public int TotalCheckpoints => hasJunctionCheckpoint ? 3 : 2;
+        public int CompletionCount { get; private set; }
         public float HorizontalDistance { get; private set; }
         public double ElapsedSeconds { get; private set; }
         public float RoundTripDistance => HorizontalDistance + returnDistance;
         public double RoundTripElapsedSeconds { get; private set; }
+        public string CurrentObjective => ReturnedToTrailhead ? "Đã về trạm nghỉ"
+            : ReachedDestination ? "Quay về trạm nghỉ"
+            : hasJunctionCheckpoint && !ReachedJunction ? "Qua ngã rẽ"
+            : "Đến đài ngắm cảnh";
 
         public void SetTrailSections(Bounds direct, Bounds gentle)
         {
@@ -67,6 +81,12 @@ namespace TrekkingOnline.Prototype
             directCorridor = directPoints;
             gentleCorridor = gentlePoints;
             corridorHalfWidth = Mathf.Max(0.5f, halfWidth);
+        }
+
+        public void SetJunctionCheckpoint(Vector3 junctionCenter, float halfExtent, float height)
+        {
+            junction = CreateArrivalBounds(junctionCenter, halfExtent, height);
+            hasJunctionCheckpoint = true;
         }
 
         public void Initialize(PrototypeWalker player, Vector3 trailheadCenter, Vector3 destinationCenter)
@@ -123,12 +143,15 @@ namespace TrekkingOnline.Prototype
                 {
                     RoundTripElapsedSeconds = Time.timeAsDouble - startedAt.GetValueOrDefault(Time.timeAsDouble);
                     ReturnedToTrailhead = true;
+                    CompletedCheckpoints = TotalCheckpoints;
+                    CompletionCount++;
                     RecordCompletedJourney();
+                    JourneyCompleted?.Invoke();
                 }
                 return;
             }
 
-            if (!startedAt.HasValue && distance > 0.001f)
+            if (!startedAt.HasValue && (distance > 0.001f || !trailhead.Contains(position)))
             {
                 startedAt = Time.timeAsDouble - Time.deltaTime;
             }
@@ -140,9 +163,25 @@ namespace TrekkingOnline.Prototype
                 ElapsedSeconds = Time.timeAsDouble - startedAt.Value;
             }
 
+            if (hasJunctionCheckpoint && !ReachedJunction)
+            {
+                if (junction.Contains(position))
+                {
+                    ReachedJunction = true;
+                    MissedJunctionAtLookout = false;
+                    CompletedCheckpoints = 1;
+                }
+                else if (destination.Contains(position))
+                {
+                    MissedJunctionAtLookout = true;
+                }
+                return;
+            }
+
             if (destination.Contains(position))
             {
                 ReachedDestination = true;
+                CompletedCheckpoints = hasJunctionCheckpoint ? 2 : 1;
             }
         }
 
@@ -160,8 +199,9 @@ namespace TrekkingOnline.Prototype
                 normal = { textColor = PrototypeHud.Accent } };
             bool planning = !startedAt.HasValue;
             bool history = planning || ReturnedToTrailhead;
-            int extras = history ? (previousResult != null ? 1 : 0) + (lastDirectOutbound != null ? 1 : 0)
-                + (lastGentleOutbound != null ? 1 : 0) + (planning && lastCompletedJourney != null ? 1 : 0) : 0;
+            bool showOrderHint = !planning && hasJunctionCheckpoint && !ReachedJunction && MissedJunctionAtLookout;
+            int extras = (showOrderHint ? 1 : 0) + (history ? (previousResult != null ? 1 : 0) + (lastDirectOutbound != null ? 1 : 0)
+                + (lastGentleOutbound != null ? 1 : 0) + (planning && lastCompletedJourney != null ? 1 : 0) : 0);
             float height = (planning || ReturnedToTrailhead ? 110f : 88f) + extras * 19f;
             Rect panel = new(12f, 12f, width, height);
             PrototypeHud.Fill(panel, PrototypeHud.Background);
@@ -172,10 +212,11 @@ namespace TrekkingOnline.Prototype
                 GUI.Label(new Rect(26f, y, width - 18f, h), text, style);
                 y += h;
             }
-            Row(ReturnedToTrailhead ? "ĐÃ HOÀN THÀNH" : ReachedDestination ? "LƯỢT VỀ" :
-                planning ? "THUNG LŨNG THÔNG" : "LƯỢT ĐI", caption);
-            Row(ReturnedToTrailhead ? "Đã về trạm nghỉ" : ReachedDestination ?
-                "Quay về trạm nghỉ" : "Đến đài ngắm cảnh", heading, 26f);
+            string stage = ReturnedToTrailhead ? "ĐÃ HOÀN THÀNH" : ReachedDestination ? "LƯỢT VỀ" :
+                planning ? "THUNG LŨNG THÔNG" : "LƯỢT ĐI";
+            string header = hasJunctionCheckpoint ? $"{stage}  ·  MỐC {CompletedCheckpoints}/{TotalCheckpoints}" : stage;
+            Row(header, caption);
+            Row(CurrentObjective, heading, 26f);
             if (planning)
             {
                 Row(PlannedTrail == Trail.None ? "Chọn lối     1   Đường dốc     2   Đường thoải" :
@@ -188,6 +229,7 @@ namespace TrekkingOnline.Prototype
                 string label = DescribeTrail(trail, DescribeTrail(PlannedTrail, "Đường chung"));
                 double elapsed = ReturnedToTrailhead ? RoundTripElapsedSeconds : Time.timeAsDouble - startedAt.Value;
                 Row($"{label}    {FormatResult(elapsed, RoundTripDistance)}", line);
+                if (showOrderHint) Row("Cần qua ngã rẽ trước khi lên đài", line);
                 if (ReturnedToTrailhead) Row("Nhấn R để bắt đầu chuyến mới", line);
             }
             if (history)
@@ -205,8 +247,11 @@ namespace TrekkingOnline.Prototype
             {
                 previousResult = $"Lượt đi trước   {FormatResult(ElapsedSeconds, HorizontalDistance)}";
             }
+            ReachedJunction = false;
+            MissedJunctionAtLookout = false;
             ReachedDestination = false;
             ReturnedToTrailhead = false;
+            CompletedCheckpoints = 0;
             PlannedTrail = Trail.None;
             OutboundTrail = Trail.None;
             ReturnTrail = Trail.None;

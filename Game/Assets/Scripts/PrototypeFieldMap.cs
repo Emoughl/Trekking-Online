@@ -148,7 +148,9 @@ namespace TrekkingOnline.Prototype
             DrawLegend(left + 10f, footer, BrownTrail, "Dốc");
             DrawLegend(left + 80f, footer, BlueTrail, "Thoải");
             DrawLegend(left + 137f, footer, WalkedTrail, "Đã đi");
-            string goal = route.ReturnedToTrailhead ? "Đã về trạm" : route.ReachedDestination ? "Về trạm nghỉ" : "Đến đài ngắm cảnh";
+            string goal = route.HasJunctionCheckpoint
+                ? $"Mốc {route.CompletedCheckpoints}/{route.TotalCheckpoints} · {route.CurrentObjective}"
+                : (route.ReturnedToTrailhead ? "Đã về trạm" : route.ReachedDestination ? "Về trạm nghỉ" : "Đến đài ngắm cảnh");
             GUI.Label(new Rect(left + 10f, footer + 21f, panelWidth - 20f, 20f), goal);
             GUI.depth = previousDepth;
         }
