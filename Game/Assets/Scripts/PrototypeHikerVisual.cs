@@ -26,6 +26,7 @@ namespace TrekkingOnline.Prototype
         private Transform rightFoot;
         private Quaternion leftAnkleRest;
         private Quaternion rightAnkleRest;
+        private float ankleHeight;
         private float grade;
         private float paceBlend;
         private float stride = StrideLength;
@@ -119,6 +120,8 @@ namespace TrekkingOnline.Prototype
                 return;
             }
 
+            // The model origin is at the soles in bind pose.
+            if (leftFoot != null) ankleHeight = transform.InverseTransformPoint(leftFoot.position).y;
             restHipsPos = rigHips.localPosition;
             restHipsRot = rigHips.localRotation;
             if (rigSpine != null) restSpineRot = rigSpine.localRotation;
@@ -246,10 +249,32 @@ namespace TrekkingOnline.Prototype
                 pack.localRotation = Quaternion.Euler(-bob * 1.8f, swing * 2f, -swing * 2.6f);
             }
 
-            PoseLeg(stridePhase, drop, rigLeftUpperLeg, rigLeftLowerLeg, leftFoot,
-                restLeftUpperLegRot, restLeftLowerLegRot, leftAnkleRest);
-            PoseLeg(Mathf.Repeat(stridePhase + .5f, 1f), drop, rigRightUpperLeg, rigRightLowerLeg, rightFoot,
-                restRightUpperLegRot, restRightLowerLegRot, rightAnkleRest);
+            var leftStep = Step(stridePhase);
+            var rightStep = Step(Mathf.Repeat(stridePhase + .5f, 1f));
+            // Fade back to the original pose on level ground and when stopping.
+            float weight = ground != null && leftFoot != null && rightFoot != null
+                && rigLeftLowerLeg != null && rigRightLowerLeg != null
+                ? walkBlend * Mathf.InverseLerp(.03f, .14f, Mathf.Abs(grade)) : 0f;
+            if (weight < 1f)
+            {
+                PoseLeg(leftStep, drop, rigLeftUpperLeg, rigLeftLowerLeg, leftFoot,
+                    restLeftUpperLegRot, restLeftLowerLegRot, leftAnkleRest);
+                PoseLeg(rightStep, drop, rigRightUpperLeg, rigRightLowerLeg, rightFoot,
+                    restRightUpperLegRot, restRightLowerLegRot, rightAnkleRest);
+            }
+            if (weight > 0f)
+            {
+                var left = FootTarget(leftStep, -1f);
+                var right = FootTarget(rightStep, 1f);
+                // Lower both hips together if the downhill boot would exceed the leg's reach.
+                float extra = Mathf.Max(RequiredDrop(rigLeftUpperLeg, rigLeftLowerLeg, leftFoot, left.position),
+                    RequiredDrop(rigRightUpperLeg, rigRightLowerLeg, rightFoot, right.position));
+                rigHips.position -= Vector3.up * (Mathf.Clamp(extra, 0f, .14f) * weight);
+                PlaceLeg(rigLeftUpperLeg, rigLeftLowerLeg, leftFoot, left, weight,
+                    restLeftUpperLegRot, restLeftLowerLegRot, leftAnkleRest);
+                PlaceLeg(rigRightUpperLeg, rigRightLowerLeg, rightFoot, right, weight,
+                    restRightUpperLegRot, restRightLowerLegRot, rightAnkleRest);
+            }
             float arm = swing * (21f + paceBlend * 15f);
             float elbow = -16f - 44f * paceBlend - restBlend * 8f;
             float shoulder = 8f - 32f * restBlend - .65f * lean;
@@ -263,16 +288,77 @@ namespace TrekkingOnline.Prototype
                 rigRightLowerArm.localRotation = restRightLowerArmRot * Quaternion.Euler(elbow - 8f * swing, 0f, 0f);
         }
 
-        private void PoseLeg(float phase, float drop, Transform thigh, Transform shin, Transform foot,
-            Quaternion hipRest, Quaternion kneeRest, Quaternion ankleRest)
+        private (float forward, float lift, float toe) Step(float phase)
         {
-            if (shin == null || foot == null) return;
-            // Move the planted boot backwards at travel speed, then lift and swing it forward.
             float stance = Mathf.Lerp(.52f, .27f, paceBlend);
             float swing = Mathf.InverseLerp(stance, 1f, phase);
             float lift = Mathf.Sin(swing * Mathf.PI) * walkBlend;
             float reach = phase < stance ? .5f - phase / stance : Mathf.SmoothStep(-.5f, .5f, swing);
-            float forward = reach * stride * stance * walkBlend + restBlend * .08f;
+            return (reach * stride * stance * walkBlend + restBlend * .08f,
+                lift * (.13f + .16f * paceBlend + .19f * Mathf.Max(0f, grade)),
+                lift * (25f - 34f * swing));
+        }
+
+        private Pose FootTarget((float forward, float lift, float toe) step, float side)
+        {
+            // Reference the walker, independent of the pelvis sway. Bias the step uphill.
+            float forward = step.forward + .28f * grade * walkBlend;
+            Vector3 point = transform.position + transform.forward * forward
+                + transform.right * (side * Mathf.Lerp(.15f, .095f, walkBlend));
+            Vector3 ahead = transform.forward * .20f;
+            Vector3 across = transform.right * .10f;
+            float height = ground.SampleHeight(point);
+            float along = (ground.SampleHeight(point + ahead) - height) / .20f;
+            float cross = (ground.SampleHeight(point + across) - ground.SampleHeight(point - across)) / .20f;
+            Vector3 normal = (Vector3.up - transform.forward * along - transform.right * cross).normalized;
+            point.y = ground.transform.position.y + height
+                + ankleHeight / Mathf.Max(.7f, normal.y)
+                + step.lift;
+            Quaternion rotation = Quaternion.FromToRotation(Vector3.up, normal) * transform.rotation
+                * Quaternion.Euler(step.toe, 0f, 0f);
+            return new Pose(point, rotation);
+        }
+
+        private static float RequiredDrop(Transform thigh, Transform shin, Transform foot, Vector3 target)
+        {
+            Vector3 offset = thigh.position - target;
+            float length = shin.localPosition.magnitude + foot.localPosition.magnitude - .003f;
+            return offset.y - Mathf.Sqrt(Mathf.Max(0f, length * length - offset.x * offset.x - offset.z * offset.z));
+        }
+
+        private void PlaceLeg(Transform thigh, Transform shin, Transform foot, Pose target, float weight,
+            Quaternion hipRest, Quaternion kneeRest, Quaternion ankleRest)
+        {
+            // Solve in world space using full bone lengths, including the rig's lateral offsets.
+            Vector3 delta = target.position - thigh.position;
+            float upper = shin.localPosition.magnitude;
+            float lower = foot.localPosition.magnitude;
+            float span = Mathf.Clamp(delta.magnitude, Mathf.Abs(upper - lower) + .001f, upper + lower - .001f);
+            float along = (upper * upper - lower * lower + span * span) / (2f * span);
+            Vector3 bend = Vector3.ProjectOnPlane(transform.forward, delta).normalized;
+            Vector3 knee = delta.normalized * along + bend * Mathf.Sqrt(Mathf.Max(0f, upper * upper - along * along));
+            Quaternion previousThigh = thigh.localRotation;
+            Quaternion previousShin = shin.localRotation;
+            Quaternion previousFoot = foot.localRotation;
+            thigh.localRotation = hipRest;
+            shin.localRotation = kneeRest;
+            thigh.rotation = Quaternion.FromToRotation(shin.position - thigh.position, knee) * thigh.rotation;
+            shin.rotation = Quaternion.FromToRotation(foot.position - shin.position, target.position - shin.position) * shin.rotation;
+            foot.rotation = target.rotation * hipRest * kneeRest * ankleRest;
+            if (weight < 1f)
+            {
+                thigh.localRotation = Quaternion.Slerp(previousThigh, thigh.localRotation, weight);
+                shin.localRotation = Quaternion.Slerp(previousShin, shin.localRotation, weight);
+                foot.localRotation = Quaternion.Slerp(previousFoot, foot.localRotation, weight);
+            }
+        }
+
+        private void PoseLeg((float forward, float lift, float toe) step, float drop,
+            Transform thigh, Transform shin, Transform foot,
+            Quaternion hipRest, Quaternion kneeRest, Quaternion ankleRest)
+        {
+            if (shin == null || foot == null) return;
+            float forward = step.forward;
             float upper = Mathf.Abs(shin.localPosition.y);
             float lower = Mathf.Abs(foot.localPosition.y);
             // Measure the ground under each boot, including when standing across a slope.
@@ -285,8 +371,7 @@ namespace TrekkingOnline.Prototype
                 rise = Mathf.Clamp(y - ground.SampleHeight(transform.position), -.25f, .25f);
                 pitch = Mathf.Atan2(ground.SampleHeight(point + transform.forward * .18f) - y, .18f);
             }
-            float down = upper + lower - drop - rise
-                - lift * (.13f + .16f * paceBlend + .19f * Mathf.Max(0f, grade));
+            float down = upper + lower - drop - rise - step.lift;
             float span = Mathf.Clamp(Mathf.Sqrt(down * down + forward * forward),
                 Mathf.Abs(upper - lower) + .001f, upper + lower - .001f);
             float bend = Mathf.Acos(Mathf.Clamp((span * span - upper * upper - lower * lower)
@@ -295,7 +380,7 @@ namespace TrekkingOnline.Prototype
             float inward = (thigh == rigLeftUpperLeg ? 1f : -1f) * 5f * walkBlend;
             thigh.localRotation = hipRest * Quaternion.Euler(hip * Mathf.Rad2Deg, 0f, inward);
             shin.localRotation = kneeRest * Quaternion.Euler(bend * Mathf.Rad2Deg, 0f, 0f);
-            float toe = lift * (25f - 34f * swing) - pitch * Mathf.Rad2Deg;
+            float toe = step.toe - pitch * Mathf.Rad2Deg;
             foot.localRotation = ankleRest * Quaternion.Euler(toe - (hip + bend) * Mathf.Rad2Deg, 0f, 0f);
         }
 
