@@ -34,6 +34,13 @@ namespace TrekkingOnline.Prototype
         [SerializeField] private float mapPadding = 22f;
         [SerializeField] private float creekHalfWidth = 3.0f;
 
+        // Developer-only World Clock setup (DEC-002). 07:00 is the documented prototype morning and 12x the GDD's
+        // proposed playtest default; both can be changed here. Invalid values fall back to 07:00 / 12x.
+        [Header("World Clock (prototype, developer config)")]
+        [SerializeField, Range(0, 23)] private int worldClockStartHour = WorldClock.DefaultStartHour;
+        [SerializeField, Range(0, 59)] private int worldClockStartMinute = WorldClock.DefaultStartMinute;
+        [SerializeField] private float worldClockRate = WorldClock.DefaultRate;
+
         private Vector3 resolvedTrailhead;
         private Vector3 resolvedLookout;
         private Vector3[] resolvedDirectTrail;
@@ -114,6 +121,9 @@ namespace TrekkingOnline.Prototype
             controls.Initialize(player, fieldMap);
             controls.EnableExtendedControls(orbitCamera, survival);
             player.SetControls(controls);
+
+            PrototypeWorldClock worldClock = gameObject.AddComponent<PrototypeWorldClock>();
+            worldClock.Configure(worldClockStartHour, worldClockStartMinute, worldClockRate);
 
             PrototypeGpsWatch gpsWatch = gameObject.AddComponent<PrototypeGpsWatch>();
             gpsWatch.Initialize(player, route, fieldMap, survival, resolvedTrailhead.y);

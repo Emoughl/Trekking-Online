@@ -107,6 +107,17 @@ Kiểm tra đi chậm, đi bộ, chạy qua ngã rẽ rồi nghỉ giữa dốc.
 
 Bản đồ lấy độ cao từ Terrain để vẽ bóng địa hình, đường đồng mức và suối. Tuyến nâu, tuyến xanh và điểm ngã rẽ lấy từ `Waypoints`. Đường trắng ghi lại hướng đi thực tế và được đặt lại khi reset.
 
+### Đồng hồ thế giới (World Clock) — nền tảng prototype
+
+Phần này mô tả hành vi đang chạy trong ValleyTrail, bám theo [Configurable Time Scale trong DEC-002](../09-Decisions/DEC-002-CORE-GAMEPLAY-LOOP.md#lịch-sử-thay-đổi-time-scale) và [Configurable World Time trong GDD](../02-GameDesign/GAME_DESIGN.md#configurable-world-time). Đây không phải quyết định thiết kế mới.
+
+- **Giá trị mặc định:** khi vào Play Mode, đồng hồ bắt đầu lúc **07:00**. Đây là “buổi sáng prototype”, chỉ là giá trị tạm để playtest. Tỷ lệ mặc định **12x** đúng với mức *Proposed* trong GDD: 1 giây thực bằng 12 giây trong game, 5 phút thực bằng 1 giờ.
+- **Cấu hình cho nhà phát triển:** chọn đối tượng mang `ValleyTrailCourse`, nhóm **World Clock (prototype, developer config)** gồm giờ bắt đầu (0–23), phút bắt đầu (0–59) và tỷ lệ. Tỷ lệ hợp lệ phải lớn hơn 0 và không quá 1440x. Giờ bắt đầu không hợp lệ quay về 07:00, tỷ lệ không hợp lệ (kể cả NaN/vô cực) quay về 12x. Mỗi trường sai ghi một cảnh báo riêng trong Console, nên cả hai cùng sai thì có hai cảnh báo. Đây không phải cài đặt của người chơi.
+- **Cách đồng hồ chạy:** lõi `WorldClock` là C# thuần và chỉ tiến khi được gọi `Advance(giây thực)`, nên cùng chuỗi đầu vào luôn cho cùng kết quả. `PrototypeWorldClock` gọi hàm này mỗi khung hình với `Time.unscaledDeltaTime`, nên `Time.timeScale` (kể cả 0) không làm đồng hồ nhanh, chậm hay dừng. Một khung hình hữu hạn dài quá 1 giây thực (giật khi tải, quay lại cửa sổ) chỉ được tính là 1 giây. Khung có thời lượng NaN, vô cực, 0 hoặc âm không được cộng gì. Đồng hồ không bao giờ chạy lùi. Qua 23:59 sẽ sang 00:00 và tăng `DaysElapsed`, đây là bộ đếm ngày chứ không phải lịch. Phút hiển thị được cắt xuống như đồng hồ thật, ví dụ 07:00:59 vẫn hiện 07:00. Mốc phút và mốc ngày được tính là đã tới khi chỉ còn thiếu dưới 1 µs, và phép cộng có bù sai số để tổng nhiều khung hình không bị trôi.
+- **Giới hạn số học của prototype:** tổng thời gian trong game không vượt quá `MaxWorldDays` = 1.000.000 ngày, khoảng 2.740 năm trong game. Ở tỷ lệ tối đa 1440x, mức này vẫn tương đương khoảng 1,9 năm thực. Giới hạn chỉ để giữ độ chính xác tới từng phút và bộ đếm ngày, không phải luật gameplay. `Advance` kiểm tra trước khi đổi trạng thái. Bước nào tràn số hoặc vượt giới hạn thì bị từ chối (trả về `false`), trạng thái giữ nguyên, và các bước bình thường sau đó vẫn chạy đúng.
+- **Hiển thị:** đồng hồ GPS (**G**) hiện giờ 24h `HH:mm` ở hàng tiêu đề, giữa “ĐỒNG HỒ GPS” và `[G]`. Mặt đồng hồ không thêm hàng nào và không đổi chiều cao. Chuỗi giờ chỉ được tạo lại khi phút đổi.
+- **Chưa làm (vẫn là câu hỏi mở trong GDD):** chu kỳ ngày đêm, ánh sáng, thời tiết, nhiệt độ, Pause, ngủ hoặc bỏ qua thời gian, lưu giờ giữa các lần chơi, đồng bộ Multiplayer và tùy chỉnh của người chơi. Di chuyển, vật lý, animation, camera và sinh tồn không đọc đồng hồ này. **R** không đặt lại giờ và đồng hồ vẫn chạy tiếp, đây là hành vi hiện tại, chưa phải quyết định thiết kế. `MovementPrototype` không có đồng hồ.
+
 ### Kết quả kiểm tra ValleyTrail
 
 **Kiểm tra bố cục HUD khi đổi kích thước Game View**

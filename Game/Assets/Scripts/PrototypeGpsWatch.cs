@@ -21,6 +21,7 @@ namespace TrekkingOnline.Prototype
         private PrototypeFieldMap fieldMap;
         private PrototypeSurvival survival;
         private PrototypeJournal journal;
+        private PrototypeWorldClock worldClock;
         private float trailheadGroundY;
 
         // Along-route distance: a position counts as on the active route within EnterLateralMeters (horizontal) and
@@ -84,6 +85,34 @@ namespace TrekkingOnline.Prototype
             InvalidTrail
         }
 
+        // Header row: title, in-game time (HH:mm, right-aligned in a fixed slot sized for the widest time), [G].
+        internal readonly struct HeaderRowLayout
+        {
+            public readonly Rect Title;
+            public readonly Rect Time;
+            public readonly Rect Toggle;
+
+            public HeaderRowLayout(Rect title, Rect time, Rect toggle)
+            {
+                Title = title;
+                Time = time;
+                Toggle = toggle;
+            }
+        }
+
+        // timeWidth 0 (no clock) gives the original header: the title spans everything left of [G].
+        internal static HeaderRowLayout LayoutHeaderRow(float x, float y, float width, float scale, float timeWidth)
+        {
+            float rowH = Mathf.Round(18f * scale);
+            float toggleW = Mathf.Round(36f * scale);
+            float gap = timeWidth > 0f ? Mathf.Round(6f * scale) : 0f;
+            float timeW = Mathf.Max(0f, timeWidth);
+            Rect toggle = new(x + width - toggleW, y, toggleW, rowH);
+            Rect time = new(toggle.x - gap - timeW, y, timeW, rowH);
+            Rect title = new(x, y, Mathf.Max(0f, time.x - x), rowH);
+            return new HeaderRowLayout(title, time, toggle);
+        }
+
         private TrailPathLocator locatorA;
         private TrailPathLocator locatorB;
         private TrailPathLocator targetLocator;
@@ -108,6 +137,33 @@ namespace TrekkingOnline.Prototype
         private GUIStyle distanceLabelStyle;
         private GUIStyle distanceModeStyle;
         private GUIStyle distanceValueStyle;
+        private GUIStyle clockStyle;
+        private float clockSlotWidth;
+
+        // In-game time text, rebuilt only when the displayed minute changes (one small string per in-game minute).
+        private int cachedClockMinute = -1;
+        private string cachedClockText;
+        internal int ClockTextRebuilds { get; private set; }
+
+        internal static GUIStyle CreateClockStyle(GUIStyle baseLabel) => new(baseLabel)
+        {
+            fontSize = PrototypeHud.FontSize(13),
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleRight,
+            normal = { textColor = PrototypeHud.Cream }
+        };
+
+        // Widest "d d:d d" over all digits, so the slot never jumps as minutes change.
+        internal static float MeasureClockSlotWidth(GUIStyle style)
+        {
+            float widest = 0f;
+            for (int d = 0; d <= 9; d++)
+            {
+                char c = (char)('0' + d);
+                widest = Mathf.Max(widest, style.CalcSize(new GUIContent(new string(new[] { c, c, ':', c, c }))).x);
+            }
+            return Mathf.Ceil(widest);
+        }
 
         // Same size and weight as the saffron metres value, in Cream: the mode reads by its word and weight, not by colour.
         internal static GUIStyle CreateDistanceModeStyle(GUIStyle baseLabel) => new(baseLabel)
@@ -148,6 +204,10 @@ namespace TrekkingOnline.Prototype
         public float? DisplayedDistanceMeters => RouteDistanceMeters ?? StraightLineDistanceMeters;
         public string DistanceLabel => IsDistanceAlongRoute ? RouteDistanceLabel : StraightDistanceLabel;
 
+        // 24-hour in-game time shown in the watch header, or null when the scene has no World Clock.
+        public string WorldTimeText => RefreshClockText();
+        public bool HasWorldClock => worldClock != null;
+
         public void Initialize(
             PrototypeWalker player,
             PrototypeRoute journey,
@@ -178,6 +238,23 @@ namespace TrekkingOnline.Prototype
         private void Start()
         {
             journal = GetComponent<PrototypeJournal>();
+            worldClock = GetComponent<PrototypeWorldClock>();
+        }
+
+        private string RefreshClockText()
+        {
+            if (worldClock == null)
+            {
+                return null;
+            }
+            int minute = worldClock.Clock.MinuteOfDay;
+            if (minute != cachedClockMinute || cachedClockText == null)
+            {
+                cachedClockMinute = minute;
+                cachedClockText = WorldClock.FormatHhMm(minute);
+                ClockTextRebuilds++;
+            }
+            return cachedClockText;
         }
 
         private void HandleRespawned()
@@ -501,10 +578,16 @@ namespace TrekkingOnline.Prototype
             const string titleText = "ĐỒNG HỒ GPS";
             const string toggleText = "[G]";
             float hdrH = Mathf.Round(18f * scale);
-            Rect titleRect = new(x, y, w - Mathf.Round(36f * scale), hdrH);
-            Rect toggleRect = new(x + w - Mathf.Round(36f * scale), y, Mathf.Round(36f * scale), hdrH);
+            string clockText = RefreshClockText();
+            HeaderRowLayout header = LayoutHeaderRow(x, y, w, scale, clockText != null ? clockSlotWidth : 0f);
+            Rect titleRect = header.Title;
+            Rect toggleRect = header.Toggle;
             GUI.Label(titleRect, titleText, headerStyle);
             GUI.Label(toggleRect, toggleText, captionRightStyle);
+            if (clockText != null)
+            {
+                GUI.Label(header.Time, clockText, clockStyle);
+            }
             y += hdrH + Mathf.Round(3f * scale);
             PrototypeHud.Fill(new Rect(x, y, w, 1f), PrototypeHud.Divider);
             y += Mathf.Round(5f * scale);
@@ -557,6 +640,7 @@ namespace TrekkingOnline.Prototype
             y += valH;
 
             bool clipped = PrototypeHud.IsTextClipped(titleText, headerStyle, titleRect.width)
+                || (clockText != null && PrototypeHud.IsTextClipped(clockText, clockStyle, header.Time.width))
                 || PrototypeHud.IsTextClipped(toggleText, captionRightStyle, toggleRect.width)
                 || PrototypeHud.IsTextClipped(bearingText, bearingStyle, bearingRect.width)
                 || PrototypeHud.IsTextClipped(CardinalFull, cardinalFullStyle, cardinalRect.width)
@@ -695,6 +779,8 @@ namespace TrekkingOnline.Prototype
                 alignment = TextAnchor.MiddleRight,
                 normal = { textColor = PrototypeHud.Accent }
             };
+            clockStyle = CreateClockStyle(GUI.skin.label);
+            clockSlotWidth = MeasureClockSlotWidth(clockStyle);
         }
 
         private void OnDestroy()
