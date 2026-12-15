@@ -9,6 +9,22 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — ValleyTrail, lưu trạng thái thu gọn bảng hướng dẫn (H) giữa các lần mở game
+
+Đã kiểm thử trong phạm vi làm việc qua đêm Huy cho phép. Không build lại `.app`; bản playtest đã giao không thay đổi.
+
+- **Lưu lựa chọn thật của người chơi:** dùng chung tệp cài đặt HUD (`hud-preferences.json`), tăng `schemaVersion` từ 3 lên 4 và thêm `guideState` (`1` = mở rộng, `2` = thu gọn). Khi người chơi bấm **H** hoặc bấm chuột vào tiêu đề bảng hướng dẫn, lựa chọn mới được ghi một lần cùng bốn cài đặt HUD hiện có.
+- **Mặc định và tương thích ngược:** tệp chưa có, tệp cũ (schema 1–3 không có `guideState`) hoặc giá trị `guideState` không hợp lệ/tệp hỏng đều quay về mặc định **mở rộng** mà không ghi lại tệp khi nạp. Tệp schema 1–3 giữ nguyên trạng thái `loaded` (không cảnh báo), các lựa chọn cũ được giữ đủ và chỉ nâng lên schema 4 ở lần người chơi thực sự đổi cài đặt.
+- **Không ghi đè bởi trạng thái tạm:** việc tạm ẩn bảng hướng dẫn khi mở **M**, **C**, **J** hoặc đồng hồ **G**, cũng như tự thu gọn do cửa sổ thấp (`GuideGeometry`), không đổi lựa chọn đã lưu và không ghi tệp. Khi đóng overlay hoặc mở rộng cửa sổ trở lại, bảng hướng dẫn phục hồi đúng lựa chọn của người chơi.
+- **“Về mặc định” trong bảng U không đổi phạm vi:** tiếp tục chỉ tính và đặt lại bốn lựa chọn của bảng (Cỡ HUD, Nền HUD, Bản đồ nhỏ, La bàn) trong một lần ghi, giữ nguyên `guideState` riêng của bảng H; khi bốn lựa chọn đó đã ở mặc định thì không ghi tệp dù bảng H đang thu gọn.
+- **Không đổi:** không đổi phím tắt, nhãn hiển thị, bố cục hay scene. Ở `MovementPrototype` (không có điều khiển mở rộng), phím H và cú bấm vào vùng tiêu đề không làm gì và không ghi tệp; đổi Cỡ/Nền HUD ở scene này vẫn giữ nguyên `guideState` đã lưu.
+- **Code:** `HudPreferencesStore` (`schemaVersion` 4, `guideState`, `GuideExpanded`/`GuideFolded`, `Load`/`TrySave`) và `PrototypeControls` (nạp/lưu `guideFolded`, thuộc tính `GuideFoldedPreference`).
+
+**Kiểm thử:** Unity 6000.6.10f1 `-batchmode` trên bản sao cô lập (tên công ty/sản phẩm và bundle id riêng, HOME riêng, cài đặt và nhật ký trỏ vào sandbox). Phím và chuột ảo thật qua Input System trên tám tiến trình Editor độc lập (`prepare`, lần đầu cài `ValleyTrail`, mở lại lần 2, mở lại lần 3, tệp schema 3 cũ, tệp lỗi/giá trị không hợp lệ, thư mục cài đặt chỉ đọc, và `MovementPrototype`). Kết quả: 170/170 kiểm tra đạt, 0 lỗi console từ game (0 nhiễu editor), đúng 2 cảnh báo dự kiến (tệp `partial` có `guideState` = 7 và thư mục cài đặt chỉ đọc).
+- Đã kiểm: H trước lần vẽ đầu, giữ phím/giữ chuột và bấm H cùng khung với chuột chỉ đổi và ghi đúng một lần; bấm nắp U, khung chặn sau khi đổi cỡ bảng U và bấm bản đồ nhỏ không lọt xuống bảng H và không ghi thừa; M/C/J/G (cả khi mở rộng lẫn khi thu gọn, kể cả bấm vào tiêu đề cũ lúc đang ẩn) và tự thu gọn khi cửa sổ thấp (1280×240 và 720p có bảng lộ trình cao) không ghi hay ghi đè `guideState` kể cả khi lưu cài đặt khác; “Về mặc định” giữ nguyên `guideState`; giữ đúng toàn bộ năm cài đặt qua ba tiến trình độc lập; di trú schema 1/2/3/9, JSON hỏng/rỗng/quá cỡ/giá trị âm hoặc ngoài miền, lỗi lưu do thư mục chỉ đọc vẫn đổi trong phiên và giữ nguyên tệp cũ không để lại `.tmp`; `MovementPrototype` không bị H tác động và vẫn bảo toàn `guideState`.
+
+**Giới hạn:** batch mode không chạy `OnGUI`, nên chưa có ảnh chụp Game View thật và ở phần kiểm thử bấm chuột, khung tiêu đề bảng hướng dẫn được gán theo đúng giá trị `GuideGeometry` trả về (cùng giá trị `DrawGuide` lưu khi vẽ).
+
 ### 2026-12-16 — ValleyTrail, phím H thu gọn bảng hướng dẫn không còn phụ thuộc lần vẽ đầu tiên
 
 Đã kiểm thử trong phạm vi làm việc qua đêm Huy cho phép. Không build lại `.app`; bản playtest đã giao không thay đổi.

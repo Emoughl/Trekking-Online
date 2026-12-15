@@ -20,7 +20,10 @@ namespace TrekkingOnline.Prototype
         private PrototypeRoute route;
         private PrototypeJournal journal;
         private Rect guideHeader;
+        // The player's own fold choice (H or a header click), remembered on disk. The forced collapse of a short window
+        // (GuideGeometry) and the hiding behind M/C/J/G never change it.
         private bool guideFolded;
+        public bool GuideFoldedPreference => guideFolded;
         private int flashedSlot = -1;
         private float flashUntil;
         public Rect GuideRect { get; private set; }
@@ -41,12 +44,12 @@ namespace TrekkingOnline.Prototype
         private PrototypeCompass compass;
         public bool CompassPreference => compassPreference;
 
-        // Loads the remembered HUD size, background opacity, minimap and compass choices before the first HUD frame is drawn.
+        // Loads the remembered HUD size, background opacity, minimap, compass and guide fold choices before the first HUD frame is drawn.
         private void Awake()
         {
             hudPreferences = new HudPreferencesStore(HudPreferencesStore.DefaultRoot);
             hudPreferences.Load(PrototypeHud.SizePresets, PrototypeHud.OpacityPresets, out int size, out int opacity, out minimapPreference,
-                out compassPreference);
+                out compassPreference, out guideFolded);
             PrototypeHud.ApplySavedPresets(size, opacity);
             if (hudPreferences.LastLoadStatus == "unreadable" || hudPreferences.LastLoadStatus == "invalid"
                 || hudPreferences.LastLoadStatus == "partial")
@@ -63,7 +66,8 @@ namespace TrekkingOnline.Prototype
                 return;
             }
             if (hudPreferences.TrySave(PrototypeHud.SizePresets[PrototypeHud.SizeIndex],
-                    PrototypeHud.OpacityPresets[PrototypeHud.OpacityIndex], minimapPreference, compassPreference, out string error))
+                    PrototypeHud.OpacityPresets[PrototypeHud.OpacityIndex], minimapPreference, compassPreference, guideFolded,
+                    out string error))
             {
                 HudPreferencesSaveCount++;
                 LastHudPreferencesError = null;
@@ -182,11 +186,13 @@ namespace TrekkingOnline.Prototype
 
             // H folds the guide whenever the guide is meant to be shown (same rule as GuideGeometry), even before its first
             // repaint; a click needs the header actually drawn and still unclaimed by the HUD panel or minimap above.
+            // Each fold or unfold the player makes is saved once, with the other HUD choices unchanged.
             bool guideAvailable = extendedControls && fieldMap != null && !OtherOverlayOpen;
             if (guideAvailable && ((keyboard != null && guideKey != null && guideKey.wasPressedThisFrame)
                 || (clicked && guideHeader.width > 0f && guideHeader.Contains(pointer))))
             {
                 guideFolded = !guideFolded;
+                SaveHudPreferences();
             }
 
             bool mapShortcut = keyboard != null && (mapKey.wasPressedThisFrame || keyboard.tabKey.wasPressedThisFrame);
@@ -303,7 +309,9 @@ namespace TrekkingOnline.Prototype
             && (fieldMap == null || fieldMap.MinimapEnabled) && compassPreference;
 
         // "Về mặc định": puts size, background, minimap and compass back to their defaults with one save. Nothing else
-        // (H guide fold, GPS watch, map, route, journal) changes. Writes nothing when everything is already default.
+        // (H guide fold, GPS watch, map, route, journal) changes: the H guide's remembered fold is a separate choice that
+        // this button neither resets nor counts, and its save writes that fold back unchanged. Writes nothing when the four
+        // choices are already default.
         private bool ResetHudChoices()
         {
             bool changed = PrototypeHud.ResetSize();

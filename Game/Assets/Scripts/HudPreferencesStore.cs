@@ -17,10 +17,13 @@ namespace TrekkingOnline.Prototype
         public int minimapState;
         // "La bàn" (top compass strip) choice: 1 shown, 2 hidden. 0 (absent in older files) or any other value means the default, shown.
         public int compassState;
+        // H guide panel fold chosen by the player (H or a click on its header): 1 expanded, 2 folded. 0 (absent in older
+        // files) or any other value means the default, expanded. The forced collapse of a short window is never stored here.
+        public int guideState;
     }
 
-    // Small settings file for the HUD size and background-opacity presets, the N minimap choice and the compass strip choice,
-    // kept apart from the expedition journal.
+    // Small settings file for the HUD size and background-opacity presets, the N minimap choice, the compass strip choice
+    // and the H guide fold choice, kept apart from the expedition journal.
     // Each value is validated on its own: a missing, unknown or out-of-range value falls back to its default without
     // discarding the other. Read and write failures only cost the remembered choice, never gameplay.
     public sealed class HudPreferencesStore
@@ -28,12 +31,15 @@ namespace TrekkingOnline.Prototype
         // Test harnesses point this at a sandbox folder before the scene loads. Null means Application.persistentDataPath.
         public static string StorageRootOverride;
 
-        // 2 adds minimapState, 3 adds compassState. Older files still load; a choice they lack is the default (shown).
-        public const int SchemaVersion = 3;
+        // 2 adds minimapState, 3 adds compassState, 4 adds guideState. Older files still load; a choice they lack is the
+        // default (shown / expanded).
+        public const int SchemaVersion = 4;
         public const int MinimapShown = 1;
         public const int MinimapHidden = 2;
         public const int CompassShown = 1;
         public const int CompassHidden = 2;
+        public const int GuideExpanded = 1;
+        public const int GuideFolded = 2;
         public const string FileName = "hud-preferences.json";
         private const string FolderName = "Settings";
         private const int MaxFileBytes = 4 * 1024;
@@ -54,13 +60,15 @@ namespace TrekkingOnline.Prototype
 
         // Returns preset indices; each is -1 when that value is absent or invalid (caller keeps its default).
         // minimapEnabled and compassEnabled are false only for a saved "hidden" choice; absent or invalid means shown.
+        // guideFolded is true only for a saved "folded" choice; absent or invalid means expanded.
         public void Load(int[] sizePresets, int[] opacityPresets, out int sizeIndex, out int opacityIndex, out bool minimapEnabled,
-            out bool compassEnabled)
+            out bool compassEnabled, out bool guideFolded)
         {
             sizeIndex = -1;
             opacityIndex = -1;
             minimapEnabled = true;
             compassEnabled = true;
+            guideFolded = false;
             LastLoadStatus = "missing";
             HudPreferencesData data;
             try
@@ -98,15 +106,19 @@ namespace TrekkingOnline.Prototype
             // An absent minimap or compass value (older file) is not an error; an unknown one is, and falls back to shown.
             bool minimapValid = data.minimapState == 0 || data.minimapState == MinimapShown || data.minimapState == MinimapHidden;
             bool compassValid = data.compassState == 0 || data.compassState == CompassShown || data.compassState == CompassHidden;
+            bool guideValid = data.guideState == 0 || data.guideState == GuideExpanded || data.guideState == GuideFolded;
             minimapEnabled = data.minimapState != MinimapHidden;
             compassEnabled = data.compassState != CompassHidden;
-            LastLoadStatus = sizeIndex >= 0 && opacityIndex >= 0 && minimapValid && compassValid ? "loaded"
+            guideFolded = data.guideState == GuideFolded;
+            LastLoadStatus = sizeIndex >= 0 && opacityIndex >= 0 && minimapValid && compassValid && guideValid ? "loaded"
                 : sizeIndex >= 0 || opacityIndex >= 0 || data.minimapState != 0 && minimapValid
-                    || data.compassState != 0 && compassValid ? "partial" : "invalid";
+                    || data.compassState != 0 && compassValid || data.guideState != 0 && guideValid ? "partial" : "invalid";
         }
 
-        // Writes the current presets, minimap and compass choices via a temporary file. Returns false (with a short reason) on storage failure.
-        public bool TrySave(int hudSizePercent, int panelOpacityPercent, bool minimapEnabled, bool compassEnabled, out string error)
+        // Writes the current presets, minimap, compass and guide fold choices via a temporary file. Returns false (with a short
+        // reason) on storage failure.
+        public bool TrySave(int hudSizePercent, int panelOpacityPercent, bool minimapEnabled, bool compassEnabled, bool guideFolded,
+            out string error)
         {
             error = null;
             var data = new HudPreferencesData
@@ -115,7 +127,8 @@ namespace TrekkingOnline.Prototype
                 hudSizePercent = hudSizePercent,
                 panelOpacityPercent = panelOpacityPercent,
                 minimapState = minimapEnabled ? MinimapShown : MinimapHidden,
-                compassState = compassEnabled ? CompassShown : CompassHidden
+                compassState = compassEnabled ? CompassShown : CompassHidden,
+                guideState = guideFolded ? GuideFolded : GuideExpanded
             };
 
             string temp = FilePath + ".tmp";
