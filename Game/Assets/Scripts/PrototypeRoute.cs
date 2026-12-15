@@ -15,13 +15,40 @@ namespace TrekkingOnline.Prototype
             Mixed = Direct | Gentle
         }
 
+        private const int ElevationSampleCount = 32;
+
+        private GUIStyle journeyTitle;
+        private Texture2D trailBadge;
+        private Texture2D directRidge;
+        private Texture2D gentleRidge;
+        public Rect JourneyRect { get; private set; }
+
         private GUIStyle heading;
         private GUIStyle caption;
         private GUIStyle line;
+        private GUIStyle checkActiveStyle;
+        private GUIStyle checkDoneStyle;
+        private GUIStyle checkPendingStyle;
+        private GUIStyle progressStyle;
+        private GUIStyle warningStyle;
+        private GUIStyle elevHeaderStyle;
+        private GUIStyle elevMetricStyle;
+        private GUIStyle elevAxisStyle;
+        private int cachedScaleKey;
 
         private PrototypeWalker walker;
+        private CharacterController walkerController;
         private PrototypeFieldMap fieldMap;
         private PrototypeSurvival survival;
+
+        private float[] directRelHeights;
+        private float[] gentleRelHeights;
+        private float directMinRel;
+        private float directMaxRel;
+        private float gentleMinRel;
+        private float gentleMaxRel;
+        private float trailheadBaseY;
+        private bool elevationProfileBuilt;
 
         private void Start()
         {
@@ -63,6 +90,15 @@ namespace TrekkingOnline.Prototype
         public double ElapsedSeconds { get; private set; }
         public float RoundTripDistance => HorizontalDistance + returnDistance;
         public double RoundTripElapsedSeconds { get; private set; }
+        public Rect ElevationPanelRect { get; private set; }
+        public Rect PanelRect { get; private set; }
+        public bool LastRouteTextClipped { get; private set; }
+        public bool HasElevationProfile => elevationProfileBuilt && directRelHeights != null;
+        public float ElevationProfileProgress01 { get; private set; }
+        public float ElevationRelativeMeters { get; private set; }
+        public float ElevationProfileMaxRelativeMeters { get; private set; }
+        public string ElevationProfileRouteName { get; private set; } = "Lối dốc";
+
         public string CurrentObjective => ReturnedToTrailhead ? "Đã về trạm nghỉ"
             : ReachedDestination ? "Quay về trạm nghỉ"
             : hasJunctionCheckpoint && !ReachedJunction ? "Qua ngã rẽ"
@@ -98,6 +134,8 @@ namespace TrekkingOnline.Prototype
             float arrivalHalfExtent, float arrivalHeight)
         {
             walker = player;
+            walkerController = player != null ? player.GetComponent<CharacterController>() : null;
+            trailheadBaseY = trailheadCenter.y;
             trailhead = CreateArrivalBounds(trailheadCenter, arrivalHalfExtent, arrivalHeight);
             destination = CreateArrivalBounds(destinationCenter, arrivalHalfExtent, arrivalHeight);
             walker.Respawned += ResetRoute;
@@ -124,8 +162,14 @@ namespace TrekkingOnline.Prototype
 
         private void LateUpdate()
         {
-            if (ReturnedToTrailhead || walker == null)
+            if (walker == null)
             {
+                return;
+            }
+
+            if (ReturnedToTrailhead)
+            {
+                UpdateElevationTelemetry();
                 return;
             }
 
@@ -148,6 +192,7 @@ namespace TrekkingOnline.Prototype
                     RecordCompletedJourney();
                     JourneyCompleted?.Invoke();
                 }
+                UpdateElevationTelemetry();
                 return;
             }
 
@@ -175,6 +220,7 @@ namespace TrekkingOnline.Prototype
                 {
                     MissedJunctionAtLookout = true;
                 }
+                UpdateElevationTelemetry();
                 return;
             }
 
@@ -183,62 +229,619 @@ namespace TrekkingOnline.Prototype
                 ReachedDestination = true;
                 CompletedCheckpoints = hasJunctionCheckpoint ? 2 : 1;
             }
+
+            UpdateElevationTelemetry();
+        }
+
+        private void EnsureElevationProfileBuilt()
+        {
+            if (elevationProfileBuilt || fieldMap == null || fieldMap.DirectTrail == null || fieldMap.DirectTrail.Length < 2)
+            {
+                return;
+            }
+
+            trailheadBaseY = fieldMap.DirectTrail[0].y;
+            directRelHeights = BuildProfileSamples(fieldMap.DirectTrail, out directMinRel, out directMaxRel);
+            if (fieldMap.GentleTrail != null && fieldMap.GentleTrail.Length >= 2)
+            {
+                gentleRelHeights = BuildProfileSamples(fieldMap.GentleTrail, out gentleMinRel, out gentleMaxRel);
+            }
+            else
+            {
+                gentleRelHeights = directRelHeights;
+                gentleMinRel = directMinRel;
+                gentleMaxRel = directMaxRel;
+            }
+            elevationProfileBuilt = true;
+        }
+
+        private float[] BuildProfileSamples(Vector3[] trail, out float minRel, out float maxRel)
+        {
+            int n = trail.Length;
+            float[] cumulative = new float[n];
+            float total = 0f;
+            for (int i = 1; i < n; i++)
+            {
+                total += Vector2.Distance(new Vector2(trail[i - 1].x, trail[i - 1].z), new Vector2(trail[i].x, trail[i].z));
+                cumulative[i] = total;
+            }
+
+            var samples = new float[ElevationSampleCount];
+            minRel = 0f;
+            maxRel = 1f;
+            for (int s = 0; s < ElevationSampleCount; s++)
+            {
+                float targetDist = total * (s / (float)(ElevationSampleCount - 1));
+                int seg = 1;
+                while (seg < n - 1 && cumulative[seg] < targetDist)
+                {
+                    seg++;
+                }
+                float segLen = Mathf.Max(0.001f, cumulative[seg] - cumulative[seg - 1]);
+                float t = Mathf.Clamp01((targetDist - cumulative[seg - 1]) / segLen);
+                float x = Mathf.Lerp(trail[seg - 1].x, trail[seg].x, t);
+                float z = Mathf.Lerp(trail[seg - 1].z, trail[seg].z, t);
+                float h = fieldMap.SampleTerrainHeight(x, z) - trailheadBaseY;
+                samples[s] = h;
+                if (h < minRel) minRel = h;
+                if (h > maxRel) maxRel = h;
+            }
+            return samples;
+        }
+
+        private void UpdateElevationTelemetry()
+        {
+            EnsureElevationProfileBuilt();
+            if (walker == null)
+            {
+                return;
+            }
+
+            ElevationRelativeMeters = PrototypeHud.FootHeight(walker, walkerController) - trailheadBaseY;
+
+            if (!elevationProfileBuilt || fieldMap == null)
+            {
+                return;
+            }
+
+            bool gentle = fieldMap.IsGentleRouteActive;
+            ElevationProfileRouteName = gentle ? "Lối thoải" : "Lối dốc";
+            ElevationProfileMaxRelativeMeters = gentle ? gentleMaxRel : directMaxRel;
+            Vector3[] activePoints = fieldMap.ActiveTrailPoints;
+            ElevationProfileProgress01 = ProjectProgressAlongTrail(walker.transform.position, activePoints);
+        }
+
+        private static float ProjectProgressAlongTrail(Vector3 position, Vector3[] points)
+        {
+            if (points == null || points.Length < 2)
+            {
+                return 0f;
+            }
+
+            float totalLen = 0f;
+            float bestDistSqr = float.PositiveInfinity;
+            float bestAlong = 0f;
+            Vector2 p = new(position.x, position.z);
+
+            for (int i = 1; i < points.Length; i++)
+            {
+                Vector2 a = new(points[i - 1].x, points[i - 1].z);
+                Vector2 b = new(points[i].x, points[i].z);
+                Vector2 ab = b - a;
+                float segLen = ab.magnitude;
+                if (segLen < 0.001f)
+                {
+                    continue;
+                }
+                float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / (segLen * segLen));
+                Vector2 closest = a + ab * t;
+                float distSqr = (p - closest).sqrMagnitude;
+                if (distSqr < bestDistSqr)
+                {
+                    bestDistSqr = distSqr;
+                    bestAlong = totalLen + segLen * t;
+                }
+                totalLen += segLen;
+            }
+
+            return totalLen > 0.01f ? Mathf.Clamp01(bestAlong / totalLen) : 0f;
         }
 
         private void OnGUI()
         {
             if (Event.current.type != EventType.Repaint) return;
-            bool mapOpen = fieldMap != null && fieldMap.IsOpen;
-            if (mapOpen && survival != null && (survival.IsConditionPanelOpen || Screen.height < 460)) return;
-            float width = Mathf.Min(310f, Screen.width - (mapOpen ? 445f : PrototypeHud.StatusWidth) - 36f);
-            if (width < 260f) return;
-
-            heading ??= new GUIStyle(GUI.skin.label) { fontSize = 16, fontStyle = FontStyle.Bold };
-            line ??= new GUIStyle(GUI.skin.label) { fontSize = 12 };
-            caption ??= new GUIStyle(line) { fontSize = 11, fontStyle = FontStyle.Bold,
-                normal = { textColor = PrototypeHud.Accent } };
-            bool planning = !startedAt.HasValue;
-            bool history = planning || ReturnedToTrailhead;
-            bool showOrderHint = !planning && hasJunctionCheckpoint && !ReachedJunction && MissedJunctionAtLookout;
-            int extras = (showOrderHint ? 1 : 0) + (history ? (previousResult != null ? 1 : 0) + (lastDirectOutbound != null ? 1 : 0)
-                + (lastGentleOutbound != null ? 1 : 0) + (planning && lastCompletedJourney != null ? 1 : 0) : 0);
-            float height = (planning || ReturnedToTrailhead ? 110f : 88f) + extras * 19f;
-            Rect panel = new(12f, 12f, width, height);
-            PrototypeHud.Fill(panel, PrototypeHud.Background);
-            PrototypeHud.Fill(new Rect(panel.x, panel.y, 3f, panel.height), PrototypeHud.Accent);
-            float y = 20f;
-            void Row(string text, GUIStyle style, float h = 19f)
+            float scale = PrototypeHud.Scale;
+            float margin = PrototypeHud.Margin;
+            float width = PrototypeHud.RightRailWidth;
+            if (Screen.width < width + margin * 2f)
             {
-                GUI.Label(new Rect(26f, y, width - 18f, h), text, style);
-                y += h;
+                ElevationPanelRect = Rect.zero;
+                PanelRect = Rect.zero;
+                return;
             }
-            string stage = ReturnedToTrailhead ? "ĐÃ HOÀN THÀNH" : ReachedDestination ? "LƯỢT VỀ" :
-                planning ? "THUNG LŨNG THÔNG" : "LƯỢT ĐI";
-            string header = hasJunctionCheckpoint ? $"{stage}  ·  MỐC {CompletedCheckpoints}/{TotalCheckpoints}" : stage;
-            Row(header, caption);
-            Row(CurrentObjective, heading, 26f);
-            if (planning)
+
+            EnsureRouteStyles();
+            EnsureElevationProfileBuilt();
+
+            int previousDepth = GUI.depth;
+            GUI.depth = -4;
+
+            bool clipped = false;
+            JourneyRect = Rect.zero;
+            if (hasJunctionCheckpoint && fieldMap != null && !fieldMap.IsOpen)
             {
-                Row(PlannedTrail == Trail.None ? "Chọn lối     1   Đường dốc     2   Đường thoải" :
-                    $"Đã chọn {DescribeTrail(PlannedTrail, "")}     1 / 2   Đổi lối", line, 22f);
-                Row("WASD  Di chuyển     Giữ chuột phải  Xoay", line);
+                JourneyRect = new Rect(margin, margin, Mathf.Round(334f * scale), Mathf.Round(136f * scale));
+                clipped |= DrawJourney(JourneyRect, scale);
+            }
+            float railX = Screen.width - margin - width;
+            float missionTop = margin;
+
+            // Upper-right elevation and slope card built strictly from cached real trail/terrain heights.
+            if (elevationProfileBuilt && directRelHeights != null && hasJunctionCheckpoint)
+            {
+                float elevH = Mathf.Round(172f * scale);
+                Rect elevRect = new(railX, margin, width, elevH);
+                ElevationPanelRect = elevRect;
+                clipped |= DrawElevationProfileStrip(elevRect, scale);
+                missionTop = elevRect.yMax + PrototypeHud.PanelGap;
             }
             else
             {
-                Trail trail = ReachedDestination ? ReturnTrail : OutboundTrail;
-                string label = DescribeTrail(trail, DescribeTrail(PlannedTrail, "Đường chung"));
-                double elapsed = ReturnedToTrailhead ? RoundTripElapsedSeconds : Time.timeAsDouble - startedAt.Value;
-                Row($"{label}    {FormatResult(elapsed, RoundTripDistance)}", line);
-                if (showOrderHint) Row("Cần qua ngã rẽ trước khi lên đài", line);
-                if (ReturnedToTrailhead) Row("Nhấn R để bắt đầu chuyến mới", line);
+                ElevationPanelRect = Rect.zero;
             }
-            if (history)
+
+            bool planning = !startedAt.HasValue;
+            bool showOrderHint = !planning && hasJunctionCheckpoint && !ReachedJunction && MissedJunctionAtLookout;
+            bool showChecklist = hasJunctionCheckpoint;
+            bool showPrevious = (planning || ReturnedToTrailhead) && lastCompletedJourney != null;
+            bool showDirectPrev = planning && lastDirectOutbound != null;
+            bool showGentlePrev = planning && lastGentleOutbound != null;
+
+            width = Mathf.Round(344f * scale);
+            railX = Screen.width - margin - width;
+            float pad = Mathf.Round(16f * scale);
+            float headerH = Mathf.Round(32f * scale);
+            float subH = Mathf.Round(30f * scale);
+            float rowH = Mathf.Round(32f * scale);
+            float divGap = Mathf.Round(12f * scale);
+
+            bool showStats = JourneyRect.width == 0f;
+            float contentH = headerH + divGap + subH;
+            if (planning) contentH += rowH * 2f;
+            else if (showStats) contentH += rowH;
+            if (showChecklist) contentH += divGap + rowH * 3f;
+            if (showOrderHint) contentH += rowH + Mathf.Round(4f * scale);
+            if (ReturnedToTrailhead) contentH += rowH;
+            if (showPrevious) contentH += rowH;
+            if (showDirectPrev) contentH += rowH;
+            if (showGentlePrev) contentH += rowH;
+
+            float height = contentH + pad * 2f;
+            Rect panel = new(railX, missionTop, width, height);
+            PanelRect = panel;
+
+            PrototypeHud.DrawRoundedPanel(panel, PrototypeHud.Background, PrototypeHud.WarmBorder);
+
+            float x = panel.x + pad;
+            float innerW = panel.width - pad * 2f;
+            float y = panel.y + pad;
+
+            // Header: amber mountain/diamond accent + mission title + compact counter badge.
+            float iconOffset = Mathf.Round(28f * scale);
+            PrototypeHud.DrawIcon(HudIcon.Flag, new Rect(x, y + 4f * scale, 23f * scale, 23f * scale),
+                PrototypeHud.Cream, PrototypeHud.Accent);
+            const string titleText = "Nhiệm vụ hành trình";
+            string countText = hasJunctionCheckpoint ? $"{CompletedCheckpoints}/{TotalCheckpoints}" : (ReturnedToTrailhead ? "2/2" : ReachedDestination ? "1/2" : "0/2");
+            float badgeW = Mathf.Round(48f * scale);
+            Rect titleRect = new(x + iconOffset, y, innerW - iconOffset - badgeW - 4f, headerH);
+            Rect badgeRect = new(x + innerW - badgeW, y + Mathf.Round(1.5f * scale), badgeW, headerH - Mathf.Round(3f * scale));
+            PrototypeHud.DrawShadowLabel(titleRect, titleText, heading);
+            PrototypeHud.DrawRoundedPanel(badgeRect, PrototypeHud.PanelInner, PrototypeHud.Accent, Mathf.Round(5f * scale), 1f);
+            GUI.Label(badgeRect, countText, progressStyle);
+            clipped |= PrototypeHud.IsTextClipped(titleText, heading, titleRect.width);
+            y += headerH + Mathf.Round(3f * scale);
+
+            PrototypeHud.Fill(new Rect(x, y, innerW, 1f), PrototypeHud.Divider);
+            y += divGap - Mathf.Round(3f * scale);
+
+            // Active journey leg / status line.
+            Trail activeTrail = ReachedDestination ? ReturnTrail : OutboundTrail;
+            string trailLabel = DescribeTrail(activeTrail, DescribeTrail(PlannedTrail, "Đường chung"));
+            string stageText = ReturnedToTrailhead ? "Đã hoàn thành"
+                : planning ? "Chọn lối đi"
+                : ReachedDestination ? $"Lượt về · {trailLabel}"
+                : $"Lượt đi · {trailLabel}";
+            Rect stageRect = new(x, y, innerW, subH);
+            PrototypeHud.DrawShadowLabel(stageRect, stageText, caption);
+            clipped |= PrototypeHud.IsTextClipped(stageText, caption, stageRect.width);
+            y += subH;
+
+            if (planning)
             {
-                if (planning && lastCompletedJourney != null) Row(lastCompletedJourney, line);
-                if (previousResult != null) Row(previousResult, line);
-                if (lastDirectOutbound != null) Row(lastDirectOutbound, line);
-                if (lastGentleOutbound != null) Row(lastGentleOutbound, line);
+                string planLine = PlannedTrail == Trail.None
+                    ? "[1] Lối dốc   ·   [2] Lối thoải"
+                    : $"Đã chọn {DescribeTrail(PlannedTrail, "")}   ·   1/2 Đổi";
+                Rect planRect = new(x, y, innerW, rowH);
+                GUI.Label(planRect, planLine, line);
+                clipped |= PrototypeHud.IsTextClipped(planLine, line, planRect.width);
+                y += rowH;
+
+                const string moveHint = "WASD Di chuyển · Chuột phải Xoay";
+                Rect moveRect = new(x, y, innerW, rowH);
+                GUI.Label(moveRect, moveHint, checkPendingStyle);
+                clipped |= PrototypeHud.IsTextClipped(moveHint, checkPendingStyle, moveRect.width);
+                y += rowH;
             }
+            else if (showStats)
+            {
+                double elapsed = ReturnedToTrailhead ? RoundTripElapsedSeconds : Time.timeAsDouble - startedAt.Value;
+                string statLine = $"{RoundTripDistance:F0} m   ·   {elapsed:F1} giây";
+                Rect statRect = new(x, y, innerW, rowH);
+                GUI.Label(statRect, statLine, line);
+                clipped |= PrototypeHud.IsTextClipped(statLine, line, statRect.width);
+                y += rowH;
+            }
+
+            // Ordered ValleyTrail checkpoint checklist.
+            if (showChecklist)
+            {
+                y += Mathf.Round(3f * scale);
+                PrototypeHud.Fill(new Rect(x, y, innerW, 1f), PrototypeHud.Divider);
+                y += divGap - Mathf.Round(3f * scale);
+
+                clipped |= DrawChecklistItem(x, y, innerW, rowH, "Qua ngã rẽ", ReachedJunction, !ReachedJunction);
+                y += rowH;
+                clipped |= DrawChecklistItem(x, y, innerW, rowH, "Đến đài ngắm cảnh", ReachedDestination, ReachedJunction && !ReachedDestination);
+                y += rowH;
+                clipped |= DrawChecklistItem(x, y, innerW, rowH, "Quay về trạm nghỉ", ReturnedToTrailhead, ReachedDestination && !ReturnedToTrailhead);
+                y += rowH;
+            }
+
+            if (showOrderHint)
+            {
+                y += Mathf.Round(3f * scale);
+                const string hintText = "Cần qua ngã rẽ trước khi lên đài";
+                Rect hintBox = new(x, y, innerW, rowH);
+                PrototypeHud.DrawRoundedRect(hintBox, PrototypeHud.AccentSoft, Mathf.Round(5f * scale));
+                Rect hintLabelRect = new(x + 6f, y, innerW - 12f, rowH);
+                GUI.Label(hintLabelRect, hintText, warningStyle);
+                clipped |= PrototypeHud.IsTextClipped(hintText, warningStyle, hintLabelRect.width);
+                y += rowH + 1f;
+            }
+
+            if (ReturnedToTrailhead)
+            {
+                const string resetLine = "Nhấn R để bắt đầu chuyến mới";
+                Rect resetRect = new(x, y, innerW, rowH);
+                GUI.Label(resetRect, resetLine, warningStyle);
+                clipped |= PrototypeHud.IsTextClipped(resetLine, warningStyle, resetRect.width);
+                y += rowH;
+            }
+
+            if (showPrevious)
+            {
+                Rect prevRect = new(x, y, innerW, rowH);
+                GUI.Label(prevRect, lastCompletedJourney, checkPendingStyle);
+                clipped |= PrototypeHud.IsTextClipped(lastCompletedJourney, checkPendingStyle, prevRect.width);
+                y += rowH;
+            }
+            if (showDirectPrev)
+            {
+                Rect dRect = new(x, y, innerW, rowH);
+                GUI.Label(dRect, lastDirectOutbound, checkPendingStyle);
+                clipped |= PrototypeHud.IsTextClipped(lastDirectOutbound, checkPendingStyle, dRect.width);
+                y += rowH;
+            }
+            if (showGentlePrev)
+            {
+                Rect gRect = new(x, y, innerW, rowH);
+                GUI.Label(gRect, lastGentleOutbound, checkPendingStyle);
+                clipped |= PrototypeHud.IsTextClipped(lastGentleOutbound, checkPendingStyle, gRect.width);
+            }
+
+            LastRouteTextClipped = clipped;
+            GUI.depth = previousDepth;
+        }
+
+        private bool DrawJourney(Rect rect, float s)
+        {
+            PrototypeHud.DrawRoundedPanel(rect, PrototypeHud.Background, PrototypeHud.WarmBorder);
+            float pad = Mathf.Round(14f * s);
+            float size = Mathf.Round(66f * s);
+            float x = rect.x + pad + size + pad;
+            float w = rect.xMax - x - pad;
+            if (trailBadge == null) trailBadge = CreateTrailBadge();
+            GUI.DrawTexture(new Rect(rect.x + pad, rect.y + pad, size, size), trailBadge);
+            const string area = "Thung lũng Thông";
+            string surface = walker.CurrentSurface;
+            GUI.Label(new Rect(x, rect.y + 16f * s, w, 32f * s), area, journeyTitle);
+            GUI.Label(new Rect(x, rect.y + 48f * s, w, 27f * s), surface, line);
+            float bottom = rect.y + Mathf.Round(91f * s);
+            PrototypeHud.Fill(new Rect(rect.x + pad, bottom, rect.width - 2f * pad, 1f), PrototypeHud.Divider);
+            double elapsed = ReturnedToTrailhead ? RoundTripElapsedSeconds : Time.timeAsDouble - (startedAt ?? Time.timeAsDouble);
+            string distance = $"Đã đi   {RoundTripDistance:F0} m";
+            string duration = $"{TimeSpan.FromSeconds(elapsed):mm\\:ss}";
+            if (elapsed >= 3600) duration = $"{(int)(elapsed / 3600)}:" + duration;
+            Rect readout = new(rect.x + pad, bottom, rect.width * .53f, rect.yMax - bottom);
+            GUI.Label(readout, distance, checkActiveStyle);
+            Vector2 clock = new(rect.x + rect.width * .63f, readout.center.y);
+            PrototypeHud.DrawDisc(clock, 17f * s, PrototypeHud.CreamMuted);
+            PrototypeHud.DrawDisc(clock, 14f * s, PrototypeHud.BackgroundDeep);
+            PrototypeHud.DrawLine(clock, clock + Vector2.up * 5f * s, 1.6f, PrototypeHud.Cream);
+            PrototypeHud.DrawLine(clock, clock + new Vector2(4f, 2f) * s, 1.6f, PrototypeHud.Cream);
+            Rect timer = new(clock.x + 15f * s, bottom, rect.xMax - clock.x - pad - 15f * s, readout.height);
+            GUI.Label(timer, duration, checkActiveStyle);
+            return PrototypeHud.IsTextClipped(area, journeyTitle, w) || PrototypeHud.IsTextClipped(surface, line, w)
+                || PrototypeHud.IsTextClipped(distance, checkActiveStyle, readout.width)
+                || PrototypeHud.IsTextClipped(duration, checkActiveStyle, timer.width);
+        }
+
+        // A trail patch, drawn in local coordinates once for this course.
+        private static Texture2D CreateTrailBadge()
+        {
+            const int n = 144;
+            var badge = new Texture2D(n, n, TextureFormat.RGBA32, true) { name = "Valley Trail", mipMapBias = -.45f };
+            var pixels = new Color32[n * n];
+            for (int j = 0; j < n; j++)
+            for (int i = 0; i < n; i++)
+            {
+                float x = i / (n - 1f), y = j / (n - 1f);
+                float r = Vector2.Distance(new Vector2(x,y), new Vector2(.5f,.5f));
+                if (r > .493f) continue;
+                Color32 color = new(244, 183, 83, 255);
+                if (r < .467f) color = new(29, 44, 35, 255);
+                if (r < .448f)
+                {
+                    color = Color.Lerp(new Color32(255, 196, 101, 255), new Color32(237, 108, 48, 255), (y - .38f) * 1.8f);
+                    if (Vector2.Distance(new Vector2(x,y), new Vector2(.62f,.69f)) < .15f) color = new(255, 240, 173, 255);
+                    float ridge = .79f - Mathf.Abs(x - .39f) * 1.22f;
+                    if (y < .62f - .72f * Mathf.Abs(x - .81f)) color = new(115, 107, 66, 255);
+                    if (y < ridge)
+                    {
+                        color = x < .39f ? new Color32(89, 113, 85, 255) : new Color32(45, 69, 62, 255);
+                        if (y > .64f + .026f * Mathf.Sin(58f * x)) color = new(255, 241, 196, 255);
+                    }
+                    if (y < .23f + .51f * Mathf.Abs(x - .5f)) color = new(23, 48, 40, 255);
+                    if (y < .38f && Mathf.Abs(x - .5f - .095f * Mathf.Sin(17f * y)) < .19f * (.4f - y))
+                        color = new(240, 187, 87, 255);
+                    float tree = Mathf.Abs(x - .5f);
+                    if (y < .49f && y > .22f && Mathf.Abs(tree - .29f) < (.52f - y) * .34f + .02f * Mathf.Sin(y * 80f))
+                        color = new(18, 40, 32, 255);
+                }
+                pixels[j * n + i] = color;
+            }
+            PrototypeHud.SetArtwork(badge, pixels);
+            return badge;
+        }
+
+        private static Texture2D BuildRidge(float[] heights, float min, float max)
+        {
+            const int width = 640, height = 180;
+            var texture = new Texture2D(width, height, TextureFormat.RGBA32, true)
+            {
+                wrapMode = TextureWrapMode.Clamp, name = "Elevation profile"
+            };
+            var pixels = new Color32[width * height];
+            for (int i = 0; i < width; i++)
+            {
+                float f = i * (heights.Length - 1f) / (width - 1);
+                int k = Mathf.Min(heights.Length - 2, (int)f);
+                float h = Mathf.Lerp(heights[k], heights[k + 1], f - k);
+                float edge = Mathf.InverseLerp(min, max, h) * (height - 1);
+                for (int j = 0; j < height && j <= edge + 2; j++)
+                {
+                    Color32 tint = Color.Lerp(new Color32(64, 75, 24, 208), new Color32(176, 192, 57, 248), j / (float)height);
+                    pixels[j * width + i] = j >= edge - 2 ? new Color32(241, 244, 163, 255) : tint;
+                }
+            }
+            PrototypeHud.SetArtwork(texture, pixels);
+            return texture;
+        }
+
+        private bool DrawElevationProfileStrip(Rect rect, float scale)
+        {
+            PrototypeHud.DrawRoundedPanel(rect, PrototypeHud.Background, PrototypeHud.WarmBorder);
+
+            float padX = Mathf.Round(16f * scale);
+            float padY = Mathf.Round(12f * scale);
+            float headerH = Mathf.Round(54f * scale);
+            float x = rect.x + padX;
+            float w = rect.width - padX * 2f;
+            float y = rect.y + padY;
+            bool gentle = fieldMap != null && fieldMap.IsGentleRouteActive;
+            float[] samples = gentle ? gentleRelHeights : directRelHeights;
+            float minRel = Mathf.Min(0f, gentle ? gentleMinRel : directMinRel);
+            float maxRel = Mathf.Max(4f, Mathf.Ceil((gentle ? gentleMaxRel : directMaxRel) / 2f) * 2f);
+            float elevation = Mathf.Abs(ElevationRelativeMeters) < .05f ? 0f : ElevationRelativeMeters;
+            float slope = walker != null ? walker.CurrentSlopeDegrees : 0f;
+            float first = Mathf.Round(126f * scale);
+            float second = Mathf.Round(142f * scale);
+            bool clipped = Metric(x, first, "Tuyến đường", ElevationProfileRouteName);
+            clipped |= Metric(x + first, second, "So với trạm", $"{elevation:+0.0;-0.0;+0.0} m");
+            clipped |= Metric(x + first + second, w - first - second, "Độ dốc", $"{slope:F0}°");
+            PrototypeHud.Fill(new Rect(x, y + headerH, w, 1f), PrototypeHud.Divider);
+
+            bool Metric(float left, float width, string label, string value)
+            {
+                GUI.Label(new Rect(left, y, width, 19f * scale), label, elevHeaderStyle);
+                GUI.Label(new Rect(left, y + 19f * scale, width, 30f * scale), value, elevMetricStyle);
+                if (left > x)
+                    PrototypeHud.Fill(new Rect(left - 16f * scale, y + 4f * scale, 1f, 38f * scale), PrototypeHud.Divider);
+                return PrototypeHud.IsTextClipped(label, elevHeaderStyle, width) || PrototypeHud.IsTextClipped(value, elevMetricStyle, width);
+            }
+
+            // Recessed chart area with left Y-axis ticks (relative meters above Trailhead).
+            float chartTop = y + headerH + Mathf.Round(10f * scale);
+            float chartH = rect.yMax - padY - chartTop;
+            float axisW = Mathf.Round(48f * scale);
+            Rect chartRect = new(x + axisW, chartTop, w - axisW, chartH);
+
+            PrototypeHud.DrawRoundedPanel(chartRect, PrototypeHud.PanelInner, PrototypeHud.Divider, Mathf.Round(4f * scale), 1f);
+
+            // Left relative-height labels & hairline grid.
+            string topTick = $"+{maxRel:F0}m";
+            string midTick = $"+{(minRel + maxRel) * 0.5f:F0}m";
+            string botTick = $"{minRel:+0;-0;+0}m";
+            float tickH = Mathf.Round(18f * scale);
+            GUI.Label(new Rect(x, chartRect.y - 1f, axisW - 4f, tickH), topTick, elevAxisStyle);
+            GUI.Label(new Rect(x, chartRect.center.y - tickH * 0.5f, axisW - 4f, tickH), midTick, elevAxisStyle);
+            GUI.Label(new Rect(x, chartRect.yMax - tickH + 1f, axisW - 4f, tickH), botTick, elevAxisStyle);
+
+            PrototypeHud.Fill(new Rect(chartRect.x + 2f, chartRect.center.y, chartRect.width - 4f, 1f), PrototypeHud.Divider);
+            PrototypeHud.Fill(new Rect(chartRect.x + 2f, chartRect.y + chartRect.height * 0.25f, chartRect.width - 4f, 1f),
+                new Color(0.45f, 0.44f, 0.34f, 0.14f));
+            PrototypeHud.Fill(new Rect(chartRect.x + 2f, chartRect.y + chartRect.height * 0.75f, chartRect.width - 4f, 1f),
+                new Color(0.45f, 0.44f, 0.34f, 0.14f));
+
+            // Plot cached real route elevation fill & ridge curve.
+            float plotPadX = Mathf.Round(6f * scale);
+            float plotPadY = Mathf.Round(5f * scale);
+            float plotLeft = chartRect.x + plotPadX;
+            float plotW = chartRect.width - plotPadX * 2f;
+            float plotTop = chartRect.y + plotPadY;
+            float plotBot = chartRect.yMax - plotPadY;
+            float plotH = Mathf.Max(8f, plotBot - plotTop);
+
+            if (samples != null && samples.Length >= 2)
+            {
+                if (gentle && gentleRidge == null) gentleRidge = BuildRidge(samples, minRel, maxRel);
+                if (!gentle && directRidge == null) directRidge = BuildRidge(samples, minRel, maxRel);
+                GUI.DrawTexture(new Rect(plotLeft, plotTop, plotW, plotH), gentle ? gentleRidge : directRidge);
+                // Summit marker at right end of outbound curve.
+                float endY = plotBot - Mathf.InverseLerp(minRel, maxRel, samples[^1]) * plotH;
+                PrototypeHud.DrawDisc(new Vector2(plotLeft + plotW, endY), 5f * scale, PrototypeHud.FlagRed);
+
+                // Glowing amber dot marking player's real progress along the active route profile.
+                float dotX = plotLeft + Mathf.Clamp01(ElevationProfileProgress01) * plotW;
+                float clampedElev = Mathf.Clamp(ElevationRelativeMeters, minRel, maxRel);
+                float dotY = plotBot - Mathf.InverseLerp(minRel, maxRel, clampedElev) * plotH;
+                PrototypeHud.DrawDisc(new Vector2(dotX, dotY), 16f * scale, PrototypeHud.PanelInner);
+                PrototypeHud.DrawDisc(new Vector2(dotX, dotY), 12f * scale, PrototypeHud.Accent);
+                PrototypeHud.DrawDisc(new Vector2(dotX, dotY), 5f * scale, PrototypeHud.Cream);
+            }
+
+            return clipped;
+        }
+
+        private bool DrawChecklistItem(float x, float y, float width, float height, string text, bool done, bool active)
+        {
+            float scale = PrototypeHud.Scale;
+            float boxSize = Mathf.Round(17f * scale);
+            if (active)
+                PrototypeHud.DrawRoundedRect(new Rect(x - 6f * scale, y, width + 12f * scale, height),
+                    new Color(.77f, .48f, .04f, .11f), 5f * scale);
+            Rect box = new(x, y + Mathf.Round((height - boxSize) * 0.5f), boxSize, boxSize);
+            if (done)
+            {
+                PrototypeHud.DrawRoundedPanel(box, PrototypeHud.PanelInner, PrototypeHud.CompleteGreen, Mathf.Round(2.5f * scale), 1.15f);
+                Vector2 mid = box.center + new Vector2(-1, 3) * scale;
+                PrototypeHud.DrawLine(mid + new Vector2(-4,-4) * scale, mid, 2f * scale, PrototypeHud.CompleteGreen);
+                PrototypeHud.DrawLine(mid, mid + new Vector2(7,-8) * scale, 2f * scale, PrototypeHud.CompleteGreen);
+            }
+            else if (active)
+            {
+                PrototypeHud.DrawRoundedPanel(box, PrototypeHud.AccentSoft, PrototypeHud.Accent, Mathf.Round(2.5f * scale), 1.25f);
+                PrototypeHud.DrawDiamond(box.center, 7f * scale, PrototypeHud.Accent);
+            }
+            else
+            {
+                PrototypeHud.DrawRoundedPanel(box, PrototypeHud.PanelInner, PrototypeHud.WarmBorder, Mathf.Round(2.5f * scale), 1f);
+            }
+
+            float textX = x + boxSize + Mathf.Round(7f * scale);
+            Rect labelRect = new(textX, y, width - (textX - x), height);
+            GUIStyle style = done ? checkDoneStyle : active ? checkActiveStyle : checkPendingStyle;
+            GUI.Label(labelRect, text, style);
+            return PrototypeHud.IsTextClipped(text, style, labelRect.width);
+        }
+
+        private void EnsureRouteStyles()
+        {
+            int key = Mathf.RoundToInt(PrototypeHud.Scale * 100f);
+            if (heading != null && cachedScaleKey == key)
+            {
+                return;
+            }
+            cachedScaleKey = key;
+
+            journeyTitle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(22), fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft, normal = { textColor = PrototypeHud.Cream }
+            };
+            heading = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(20),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft,
+                normal = { textColor = PrototypeHud.Accent }
+            };
+            caption = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(17),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft,
+                normal = { textColor = PrototypeHud.Cream }
+            };
+            line = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(16),
+                alignment = TextAnchor.MiddleLeft,
+                normal = { textColor = PrototypeHud.CreamMuted }
+            };
+            checkActiveStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(17),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft,
+                normal = { textColor = PrototypeHud.Cream }
+            };
+            checkDoneStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(16),
+                alignment = TextAnchor.MiddleLeft,
+                normal = { textColor = PrototypeHud.CompleteGreen }
+            };
+            checkPendingStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(16),
+                alignment = TextAnchor.MiddleLeft,
+                normal = { textColor = PrototypeHud.CreamMuted }
+            };
+            progressStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(15),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = PrototypeHud.Accent }
+            };
+            warningStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(15),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft,
+                normal = { textColor = PrototypeHud.Accent }
+            };
+            elevHeaderStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(14),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft,
+                normal = { textColor = PrototypeHud.CreamMuted }
+            };
+            elevMetricStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(21),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft,
+                normal = { textColor = PrototypeHud.Cream }
+            };
+            elevAxisStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(13),
+                alignment = TextAnchor.MiddleRight,
+                normal = { textColor = PrototypeHud.CreamMuted }
+            };
         }
 
         private void ResetRoute()
@@ -261,6 +864,7 @@ namespace TrekkingOnline.Prototype
             ElapsedSeconds = 0;
             returnDistance = 0f;
             RoundTripElapsedSeconds = 0;
+            UpdateElevationTelemetry();
         }
 
         private Trail TrailAt(Vector3 position)
@@ -350,6 +954,9 @@ namespace TrekkingOnline.Prototype
 
         private void OnDestroy()
         {
+            if (trailBadge != null) Destroy(trailBadge);
+            if (directRidge != null) Destroy(directRidge);
+            if (gentleRidge != null) Destroy(gentleRidge);
             if (walker != null)
             {
                 walker.Respawned -= ResetRoute;

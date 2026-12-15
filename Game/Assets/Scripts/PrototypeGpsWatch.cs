@@ -6,14 +6,7 @@ namespace TrekkingOnline.Prototype
 {
     public sealed class PrototypeGpsWatch : MonoBehaviour
     {
-        private static readonly Color HousingColor = new(0.028f, 0.078f, 0.060f, 0.96f);
-        private static readonly Color FaceColor = new(0.018f, 0.052f, 0.041f, 0.97f);
-        private static readonly Color StrapColor = new(0.020f, 0.055f, 0.043f, 0.94f);
-        private static readonly Color BezelBorder = new(0.19f, 0.34f, 0.27f, 0.96f);
-        private static readonly Color DividerColor = new(0.14f, 0.25f, 0.20f, 0.92f);
-        private static readonly Color HintBg = new(0.028f, 0.078f, 0.060f, 0.88f);
-        private static readonly Color CreamText = new(0.96f, 0.93f, 0.84f, 1f);
-        private static readonly Color MutedCream = new(0.80f, 0.78f, 0.70f, 0.95f);
+        private static readonly Color StrapColor = new(0.018f, 0.025f, 0.019f, 0.94f);
 
         private static readonly string[] CardinalShortNames = { "B", "ĐB", "Đ", "ĐN", "N", "TN", "T", "TB" };
         private static readonly string[] CardinalFullNames =
@@ -44,6 +37,7 @@ namespace TrekkingOnline.Prototype
         private GUIStyle objectiveStyle;
         private GUIStyle distanceLabelStyle;
         private GUIStyle distanceValueStyle;
+        private int cachedScaleKey;
 
         public bool IsToggledOn { get; private set; }
         public bool IsSuppressed => (fieldMap != null && fieldMap.IsOpen)
@@ -168,7 +162,7 @@ namespace TrekkingOnline.Prototype
             CardinalShort = CardinalShortNames[sector];
             CardinalFull = CardinalFullNames[sector];
 
-            float feetY = controller != null ? walker.transform.position.y - controller.skinWidth : walker.transform.position.y;
+            float feetY = PrototypeHud.FootHeight(walker, controller);
             RelativeElevationMeters = feetY - trailheadGroundY;
 
             if (route != null && route.ReturnedToTrailhead)
@@ -233,109 +227,135 @@ namespace TrekkingOnline.Prototype
             DrawWatchPanel();
         }
 
+        private float ResolveRightRailTop()
+        {
+            if (route != null && route.PanelRect.height > 0f)
+            {
+                return route.PanelRect.yMax + PrototypeHud.PanelGap;
+            }
+            return PrototypeHud.Margin;
+        }
+
         private void DrawHintPill()
         {
-            const float width = 136f;
-            const float height = 26f;
-            Rect pill = new(Screen.width - PrototypeHud.Margin - width, PrototypeHud.Margin, width, height);
+            float scale = PrototypeHud.Scale;
+            float width = PrototypeHud.GuideWidth;
+            float height = PrototypeHud.GpsHintHeight;
+            float top = Screen.height - PrototypeHud.Margin - height;
+            Rect pill = new(Screen.width - PrototypeHud.Margin - width, top, width, height);
             HintPillRect = pill;
 
             int previousDepth = GUI.depth;
             GUI.depth = -4;
-            PrototypeHud.Fill(pill, HintBg);
-            DrawFrame(pill, BezelBorder, 1f);
-            PrototypeHud.Fill(new Rect(pill.x, pill.y, 2f, pill.height), PrototypeHud.Accent);
+            float radius = Mathf.Round(8f * scale);
+            PrototypeHud.DrawRoundedPanel(pill, PrototypeHud.Background, PrototypeHud.WarmBorder, radius, 1.15f);
 
-            Rect keyRect = new(pill.x + 8f, pill.y, 20f, height);
-            Rect labelRect = new(pill.x + 30f, pill.y, width - 38f, height);
+            float keySize = Mathf.Round(23f * scale);
+            Rect keyBox = new(pill.x + Mathf.Round(14f * scale), pill.y + Mathf.Round((height - keySize) * 0.5f), keySize, keySize);
+            PrototypeHud.DrawRoundedPanel(keyBox, PrototypeHud.PanelInner, PrototypeHud.Accent, Mathf.Round(5f * scale), 1f);
+
+            Rect labelRect = new(keyBox.xMax + Mathf.Round(12f * scale), pill.y, pill.xMax - keyBox.xMax - Mathf.Round(12f * scale), height);
             const string keyText = "G";
             const string labelText = "Đồng hồ GPS";
-            GUI.Label(keyRect, keyText, hintKeyStyle);
+            GUI.Label(keyBox, keyText, hintKeyStyle);
             GUI.Label(labelRect, labelText, hintLabelStyle);
 
-            LastWatchTextClipped = IsClipped(keyText, hintKeyStyle, keyRect.width)
-                || IsClipped(labelText, hintLabelStyle, labelRect.width);
+            LastWatchTextClipped = PrototypeHud.IsTextClipped(keyText, hintKeyStyle, keyBox.width)
+                || PrototypeHud.IsTextClipped(labelText, hintLabelStyle, labelRect.width);
             GUI.depth = previousDepth;
         }
 
         private void DrawWatchPanel()
         {
-            const float caseWidth = 224f;
-            const float caseHeight = 194f;
-            const float lugHeight = 7f;
-            const float lugWidth = 76f;
-            const float crownWidth = 4f;
+            float scale = PrototypeHud.Scale;
+            float crownWidth = Mathf.Round(4f * scale);
+            float railWidth = PrototypeHud.RightRailWidth;
+            float caseWidth = railWidth - crownWidth;
+            float caseHeight = Mathf.Round(198f * scale);
+            float lugHeight = Mathf.Round(6f * scale);
+            float lugWidth = Mathf.Round(84f * scale);
 
             float totalWidth = caseWidth + crownWidth;
             float totalHeight = caseHeight + lugHeight * 2f;
             float caseLeft = Screen.width - PrototypeHud.Margin - totalWidth;
-            float top = PrototypeHud.Margin;
+            float top = ResolveRightRailTop();
+
+            // Guard against crowding the bottom edge on compact heights (survival strip sits bottom-center, C suppresses GPS).
+            float bottomCeiling = Screen.height - PrototypeHud.Margin - PrototypeHud.PanelGap;
+            if (top + totalHeight > bottomCeiling)
+            {
+                caseHeight = Mathf.Max(Mathf.Round(156f * scale), bottomCeiling - top - lugHeight * 2f);
+                totalHeight = caseHeight + lugHeight * 2f;
+            }
 
             Rect fullBounds = new(caseLeft, top, totalWidth, totalHeight);
             Rect caseRect = new(caseLeft, top + lugHeight, caseWidth, caseHeight);
-            Rect faceRect = new(caseRect.x + 8f, caseRect.y + 8f, caseRect.width - 16f, caseRect.height - 16f);
+            float bezelPad = Mathf.Round(8f * scale);
+            Rect faceRect = new(caseRect.x + bezelPad, caseRect.y + bezelPad, caseRect.width - bezelPad * 2f, caseRect.height - bezelPad * 2f);
             WatchPanelRect = fullBounds;
 
             int previousDepth = GUI.depth;
             GUI.depth = -4;
 
-            // Watch strap lugs & side hardware buttons.
+            // Watch strap lugs & side hardware buttons on unified right rail.
             float lugLeft = caseRect.x + (caseRect.width - lugWidth) * 0.5f;
-            Rect topLug = new(lugLeft, top, lugWidth, lugHeight + 1f);
-            Rect bottomLug = new(lugLeft, caseRect.yMax - 1f, lugWidth, lugHeight + 1f);
-            PrototypeHud.Fill(topLug, StrapColor);
-            DrawFrame(topLug, BezelBorder, 1f);
-            PrototypeHud.Fill(bottomLug, StrapColor);
-            DrawFrame(bottomLug, BezelBorder, 1f);
+            Rect topLug = new(lugLeft, top, lugWidth, lugHeight + 2f);
+            Rect bottomLug = new(lugLeft, caseRect.yMax - 2f, lugWidth, lugHeight + 2f);
+            PrototypeHud.DrawRoundedPanel(topLug, StrapColor, PrototypeHud.WarmBorder, Mathf.Round(4f * scale), 1f);
+            PrototypeHud.DrawRoundedPanel(bottomLug, StrapColor, PrototypeHud.WarmBorder, Mathf.Round(4f * scale), 1f);
 
-            PrototypeHud.Fill(new Rect(caseRect.xMax - 1f, caseRect.y + 38f, crownWidth, 24f), BezelBorder);
-            PrototypeHud.Fill(new Rect(caseRect.xMax - 1f, caseRect.y + 114f, crownWidth, 20f), BezelBorder);
+            PrototypeHud.DrawRoundedRect(new Rect(caseRect.xMax - 1f, caseRect.y + Mathf.Round(38f * scale), crownWidth, Mathf.Round(24f * scale)),
+                PrototypeHud.WarmBorderStrong, 2f);
+            PrototypeHud.DrawRoundedRect(new Rect(caseRect.xMax - 1f, caseRect.y + Mathf.Round(108f * scale), crownWidth, Mathf.Round(20f * scale)),
+                PrototypeHud.WarmBorderStrong, 2f);
 
-            // Outer dark evergreen watch housing & inner recessed display face.
-            PrototypeHud.Fill(caseRect, HousingColor);
-            DrawFrame(caseRect, BezelBorder, 2f);
-            PrototypeHud.Fill(new Rect(caseRect.x + 2f, caseRect.y + 2f, caseRect.width - 4f, 2f), PrototypeHud.Accent);
+            // Outer dark evergreen rounded watch housing & recessed LCD display face.
+            PrototypeHud.DrawRoundedPanel(caseRect, PrototypeHud.Background, PrototypeHud.WarmBorderStrong, Mathf.Round(13f * scale), 1.4f);
+            PrototypeHud.DrawRoundedPanel(faceRect, PrototypeHud.PanelInner, PrototypeHud.WarmBorder, Mathf.Round(9f * scale), 1f);
 
-            PrototypeHud.Fill(faceRect, FaceColor);
-            DrawFrame(faceRect, DividerColor, 1f);
-
-            float x = faceRect.x + 10f;
-            float w = faceRect.width - 20f;
-            float y = faceRect.y + 6f;
+            float padX = Mathf.Round(11f * scale);
+            float x = faceRect.x + padX;
+            float w = faceRect.width - padX * 2f;
+            float y = faceRect.y + Mathf.Round(6f * scale);
 
             // Header row.
             const string titleText = "ĐỒNG HỒ GPS";
             const string toggleText = "[G]";
-            Rect titleRect = new(x, y, w - 32f, 18f);
-            Rect toggleRect = new(x + w - 32f, y, 32f, 18f);
+            float hdrH = Mathf.Round(18f * scale);
+            Rect titleRect = new(x, y, w - Mathf.Round(36f * scale), hdrH);
+            Rect toggleRect = new(x + w - Mathf.Round(36f * scale), y, Mathf.Round(36f * scale), hdrH);
             GUI.Label(titleRect, titleText, headerStyle);
             GUI.Label(toggleRect, toggleText, captionRightStyle);
-            y += 20f;
-            PrototypeHud.Fill(new Rect(x, y, w, 1f), DividerColor);
-            y += 5f;
+            y += hdrH + Mathf.Round(3f * scale);
+            PrototypeHud.Fill(new Rect(x, y, w, 1f), PrototypeHud.Divider);
+            y += Mathf.Round(5f * scale);
 
             // Live facing / cardinal bearing.
             string bearingText = $"{Mathf.RoundToInt(BearingDegrees) % 360:000}°  {CardinalShort}";
-            Rect bearingRect = new(x, y, 108f, 28f);
-            Rect cardinalRect = new(x + 108f, y + 4f, w - 108f, 22f);
-            GUI.Label(bearingRect, bearingText, bearingStyle);
+            float bearH = Mathf.Round(28f * scale);
+            float bearW = Mathf.Round(126f * scale);
+            Rect bearingRect = new(x, y, bearW, bearH);
+            Rect cardinalRect = new(x + bearW, y + Mathf.Round(3f * scale), w - bearW, bearH - Mathf.Round(4f * scale));
+            PrototypeHud.DrawShadowLabel(bearingRect, bearingText, bearingStyle);
             GUI.Label(cardinalRect, CardinalFull, cardinalFullStyle);
-            y += 32f;
-            PrototypeHud.Fill(new Rect(x, y, w, 1f), DividerColor);
-            y += 6f;
+            y += bearH + Mathf.Round(4f * scale);
+            PrototypeHud.Fill(new Rect(x, y, w, 1f), PrototypeHud.Divider);
+            y += Mathf.Round(5f * scale);
 
             // Elevation relative to Trailhead (explicitly labeled, not sea level).
             const string elevCaption = "Chênh cao (so với trạm)";
             float roundedElev = Mathf.Abs(RelativeElevationMeters) < 0.05f ? 0f : RelativeElevationMeters;
             string elevValue = $"{roundedElev:+0.0;-0.0;+0.0} m";
-            Rect elevCapRect = new(x, y, w, 16f);
+            float capH = Mathf.Round(16f * scale);
+            float valH = Mathf.Round(21f * scale);
+            Rect elevCapRect = new(x, y, w, capH);
             GUI.Label(elevCapRect, elevCaption, captionStyle);
-            y += 16f;
-            Rect elevValRect = new(x, y, w, 20f);
-            GUI.Label(elevValRect, elevValue, valueStyle);
-            y += 24f;
-            PrototypeHud.Fill(new Rect(x, y, w, 1f), DividerColor);
-            y += 6f;
+            y += capH;
+            Rect elevValRect = new(x, y, w, valH);
+            PrototypeHud.DrawShadowLabel(elevValRect, elevValue, valueStyle);
+            y += valH + Mathf.Round(4f * scale);
+            PrototypeHud.Fill(new Rect(x, y, w, 1f), PrototypeHud.Divider);
+            y += Mathf.Round(5f * scale);
 
             // Next checkpoint & straight-line horizontal distance, or completion without stale distance.
             bool finished = route != null && route.ReturnedToTrailhead;
@@ -343,46 +363,49 @@ namespace TrekkingOnline.Prototype
             string cpProgress = route != null && route.HasJunctionCheckpoint
                 ? $"{route.CompletedCheckpoints}/{route.TotalCheckpoints}"
                 : string.Empty;
-            Rect cpCapRect = new(x, y, w - 34f, 16f);
-            Rect cpProgRect = new(x + w - 34f, y, 34f, 16f);
+            float progW = Mathf.Round(38f * scale);
+            Rect cpCapRect = new(x, y, w - progW, capH);
+            Rect cpProgRect = new(x + w - progW, y, progW, capH);
             GUI.Label(cpCapRect, cpCaption, captionStyle);
             if (!string.IsNullOrEmpty(cpProgress))
             {
                 GUI.Label(cpProgRect, cpProgress, captionRightStyle);
             }
-            y += 17f;
+            y += capH + Mathf.Round(1f * scale);
 
-            Rect objRect = new(x, y, w, 20f);
-            GUI.Label(objRect, NextCheckpointName, objectiveStyle);
-            y += 20f;
+            Rect objRect = new(x, y, w, valH);
+            PrototypeHud.DrawShadowLabel(objRect, NextCheckpointName, objectiveStyle);
+            y += valH;
 
-            bool clipped = IsClipped(titleText, headerStyle, titleRect.width)
-                || IsClipped(toggleText, captionRightStyle, toggleRect.width)
-                || IsClipped(bearingText, bearingStyle, bearingRect.width)
-                || IsClipped(CardinalFull, cardinalFullStyle, cardinalRect.width)
-                || IsClipped(elevCaption, captionStyle, elevCapRect.width)
-                || IsClipped(elevValue, valueStyle, elevValRect.width)
-                || IsClipped(cpCaption, captionStyle, cpCapRect.width)
-                || (!string.IsNullOrEmpty(cpProgress) && IsClipped(cpProgress, captionRightStyle, cpProgRect.width))
-                || IsClipped(NextCheckpointName, objectiveStyle, objRect.width);
+            bool clipped = PrototypeHud.IsTextClipped(titleText, headerStyle, titleRect.width)
+                || PrototypeHud.IsTextClipped(toggleText, captionRightStyle, toggleRect.width)
+                || PrototypeHud.IsTextClipped(bearingText, bearingStyle, bearingRect.width)
+                || PrototypeHud.IsTextClipped(CardinalFull, cardinalFullStyle, cardinalRect.width)
+                || PrototypeHud.IsTextClipped(elevCaption, captionStyle, elevCapRect.width)
+                || PrototypeHud.IsTextClipped(elevValue, valueStyle, elevValRect.width)
+                || PrototypeHud.IsTextClipped(cpCaption, captionStyle, cpCapRect.width)
+                || (!string.IsNullOrEmpty(cpProgress) && PrototypeHud.IsTextClipped(cpProgress, captionRightStyle, cpProgRect.width))
+                || PrototypeHud.IsTextClipped(NextCheckpointName, objectiveStyle, objRect.width);
 
+            float subH = Mathf.Round(18f * scale);
             if (finished)
             {
                 const string doneSub = "Đã về trạm nghỉ";
-                Rect doneRect = new(x, y, w, 18f);
+                Rect doneRect = new(x, y, w, subH);
                 GUI.Label(doneRect, doneSub, distanceLabelStyle);
-                clipped |= IsClipped(doneSub, distanceLabelStyle, doneRect.width);
+                clipped |= PrototypeHud.IsTextClipped(doneSub, distanceLabelStyle, doneRect.width);
             }
             else if (StraightLineDistanceMeters.HasValue)
             {
                 const string distLabel = "Chim bay (ngang)";
                 string distValue = $"{StraightLineDistanceMeters.Value:F0} m";
-                Rect distLabelRect = new(x, y, w - 58f, 18f);
-                Rect distValRect = new(x + w - 58f, y, 58f, 18f);
+                float distW = Mathf.Round(66f * scale);
+                Rect distLabelRect = new(x, y, w - distW, subH);
+                Rect distValRect = new(x + w - distW, y, distW, subH);
                 GUI.Label(distLabelRect, distLabel, distanceLabelStyle);
                 GUI.Label(distValRect, distValue, distanceValueStyle);
-                clipped |= IsClipped(distLabel, distanceLabelStyle, distLabelRect.width)
-                    || IsClipped(distValue, distanceValueStyle, distValRect.width);
+                clipped |= PrototypeHud.IsTextClipped(distLabel, distanceLabelStyle, distLabelRect.width)
+                    || PrototypeHud.IsTextClipped(distValue, distanceValueStyle, distValRect.width);
             }
 
             LastWatchTextClipped = clipped;
@@ -391,95 +414,89 @@ namespace TrekkingOnline.Prototype
 
         private void EnsureStyles()
         {
-            headerStyle ??= new GUIStyle(GUI.skin.label)
+            int key = Mathf.RoundToInt(PrototypeHud.Scale * 100f);
+            if (headerStyle != null && cachedScaleKey == key)
             {
-                fontSize = 10,
+                return;
+            }
+            cachedScaleKey = key;
+
+            headerStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(11),
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleLeft,
-                normal = { textColor = MutedCream }
+                normal = { textColor = PrototypeHud.CreamMuted }
             };
-            hintKeyStyle ??= new GUIStyle(GUI.skin.label)
+            hintKeyStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 11,
+                fontSize = PrototypeHud.FontSize(14),
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = PrototypeHud.Accent }
             };
-            hintLabelStyle ??= new GUIStyle(GUI.skin.label)
+            hintLabelStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 11,
+                fontSize = PrototypeHud.FontSize(16),
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleLeft,
-                normal = { textColor = CreamText }
+                normal = { textColor = PrototypeHud.Cream }
             };
-            bearingStyle ??= new GUIStyle(GUI.skin.label)
+            bearingStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 19,
+                fontSize = PrototypeHud.FontSize(20),
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleLeft,
-                normal = { textColor = CreamText }
+                normal = { textColor = PrototypeHud.Cream }
             };
-            cardinalFullStyle ??= new GUIStyle(GUI.skin.label)
+            cardinalFullStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 11,
+                fontSize = PrototypeHud.FontSize(13),
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleRight,
                 normal = { textColor = PrototypeHud.Accent }
             };
-            captionStyle ??= new GUIStyle(GUI.skin.label)
+            captionStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 10,
+                fontSize = PrototypeHud.FontSize(11),
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleLeft,
-                normal = { textColor = MutedCream }
+                normal = { textColor = PrototypeHud.CreamMuted }
             };
-            captionRightStyle ??= new GUIStyle(GUI.skin.label)
+            captionRightStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 10,
+                fontSize = PrototypeHud.FontSize(11),
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleRight,
                 normal = { textColor = PrototypeHud.Accent }
             };
-            valueStyle ??= new GUIStyle(GUI.skin.label)
+            valueStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 13,
+                fontSize = PrototypeHud.FontSize(15),
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleLeft,
-                normal = { textColor = CreamText }
+                normal = { textColor = PrototypeHud.Cream }
             };
-            objectiveStyle ??= new GUIStyle(GUI.skin.label)
+            objectiveStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 13,
+                fontSize = PrototypeHud.FontSize(15),
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleLeft,
-                normal = { textColor = CreamText }
+                normal = { textColor = PrototypeHud.Cream }
             };
-            distanceLabelStyle ??= new GUIStyle(GUI.skin.label)
+            distanceLabelStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 11,
+                fontSize = PrototypeHud.FontSize(12),
                 alignment = TextAnchor.MiddleLeft,
-                normal = { textColor = MutedCream }
+                normal = { textColor = PrototypeHud.CreamMuted }
             };
-            distanceValueStyle ??= new GUIStyle(GUI.skin.label)
+            distanceValueStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 12,
+                fontSize = PrototypeHud.FontSize(13),
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleRight,
                 normal = { textColor = PrototypeHud.Accent }
             };
-        }
-
-        private static bool IsClipped(string text, GUIStyle style, float availableWidth)
-        {
-            return style.CalcSize(new GUIContent(text)).x > availableWidth + 1f;
-        }
-
-        private static void DrawFrame(Rect rect, Color color, float thickness)
-        {
-            PrototypeHud.Fill(new Rect(rect.x, rect.y, rect.width, thickness), color);
-            PrototypeHud.Fill(new Rect(rect.x, rect.yMax - thickness, rect.width, thickness), color);
-            PrototypeHud.Fill(new Rect(rect.x, rect.y, thickness, rect.height), color);
-            PrototypeHud.Fill(new Rect(rect.xMax - thickness, rect.y, thickness, rect.height), color);
         }
 
         private void OnDestroy()

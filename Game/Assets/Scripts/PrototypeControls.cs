@@ -7,15 +7,42 @@ namespace TrekkingOnline.Prototype
     [DefaultExecutionOrder(-20)]
     public sealed class PrototypeControls : MonoBehaviour
     {
-        private const float DefaultButtonWidth = 120f;
         private GUIStyle actionLabel;
         private GUIStyle shortcutLabel;
+        private GUIStyle countBadgeStyle;
+        private int cachedScaleKey;
+        private GUIStyle guideHeading;
+        private GUIStyle guideText;
+        private PrototypeGpsWatch watch;
+        private PrototypeRoute route;
+        private Rect guideHeader;
+        private bool guideFolded;
+        private int flashedSlot = -1;
+        private float flashUntil;
+        public Rect GuideRect { get; private set; }
+
+        private void Start()
+        {
+            watch = GetComponent<PrototypeGpsWatch>();
+            route = GetComponent<PrototypeRoute>();
+        }
+
+        private void Flash(int index)
+        {
+            flashedSlot = index;
+            flashUntil = Time.unscaledTime + .23f;
+        }
 
         private PrototypeWalker walker;
         private PrototypeFieldMap fieldMap;
         private PrototypeOrbitCamera orbitCamera;
         private PrototypeSurvival survival;
         private bool extendedControls;
+
+        public Rect DockRect { get; private set; }
+        public bool LastHotbarTextClipped { get; private set; }
+        public int ActiveActionCount => extendedControls ? PrototypeHud.ActionCount : 2;
+        public Rect GetActionSlotRect(int index) => ButtonRect(index);
 
         private Keyboard activeKeyboard;
         private string keyboardLayout;
@@ -29,6 +56,7 @@ namespace TrekkingOnline.Prototype
         private KeyControl restKey;
         private KeyControl drinkKey;
         private KeyControl conditionKey;
+        private KeyControl guideKey;
 
         public Vector2 Movement { get; private set; }
         public bool RunHeld { get; private set; }
@@ -57,16 +85,24 @@ namespace TrekkingOnline.Prototype
             Vector2 pointer = clicked ? mouse.position.ReadValue() : Vector2.zero;
             pointer.y = Screen.height - pointer.y;
 
+            if (extendedControls && guideHeader.width > 0f && ((keyboard != null && guideKey != null && guideKey.wasPressedThisFrame)
+                || (clicked && guideHeader.Contains(pointer))))
+            {
+                guideFolded = !guideFolded;
+            }
+
             bool mapShortcut = keyboard != null && (mapKey.wasPressedThisFrame || keyboard.tabKey.wasPressedThisFrame);
             bool resetShortcut = keyboard != null && (resetKey.wasPressedThisFrame || keyboard.backspaceKey.wasPressedThisFrame);
             if (mapShortcut || (clicked && ButtonRect(0).Contains(pointer)))
             {
+                Flash(0);
                 fieldMap.Toggle();
                 ClearMotionInputs();
                 return;
             }
             if (resetShortcut || (clicked && ButtonRect(1).Contains(pointer)))
             {
+                Flash(1);
                 walker.ResetPosition();
                 ClearMotionInputs();
                 return;
@@ -77,24 +113,28 @@ namespace TrekkingOnline.Prototype
                 bool viewShortcut = keyboard != null && viewKey != null && viewKey.wasPressedThisFrame;
                 if (orbitCamera != null && (viewShortcut || (clicked && ButtonRect(2).Contains(pointer))))
                 {
+                    Flash(2);
                     orbitCamera.TogglePerspective();
                 }
 
                 bool restShortcut = keyboard != null && restKey != null && restKey.wasPressedThisFrame;
                 if (survival != null && (restShortcut || (clicked && ButtonRect(3).Contains(pointer))))
                 {
+                    Flash(3);
                     survival.ToggleRest();
                 }
 
                 bool drinkShortcut = keyboard != null && drinkKey != null && drinkKey.wasPressedThisFrame;
                 if (survival != null && (drinkShortcut || (clicked && ButtonRect(4).Contains(pointer))))
                 {
+                    Flash(4);
                     survival.DrinkOrRefill();
                 }
 
                 bool conditionShortcut = keyboard != null && conditionKey != null && conditionKey.wasPressedThisFrame;
                 if (survival != null && (conditionShortcut || (clicked && ButtonRect(5).Contains(pointer))))
                 {
+                    Flash(5);
                     survival.ToggleConditionPanel();
                 }
             }
@@ -141,6 +181,11 @@ namespace TrekkingOnline.Prototype
             restKey = keyboard.FindKeyOnCurrentKeyboardLayout("e") ?? keyboard.eKey;
             drinkKey = keyboard.FindKeyOnCurrentKeyboardLayout("f") ?? keyboard.fKey;
             conditionKey = keyboard.FindKeyOnCurrentKeyboardLayout("c") ?? keyboard.cKey;
+            guideKey = keyboard.FindKeyOnCurrentKeyboardLayout("h") ?? keyboard.hKey;
+            if (guideKey == mapKey || guideKey == resetKey || guideKey == viewKey || guideKey == restKey
+                || guideKey == drinkKey || guideKey == conditionKey || guideKey == forwardKey
+                || guideKey == backwardKey || guideKey == leftKey || guideKey == rightKey)
+                guideKey = null;
         }
 
         private Vector2 ReadMovement(Keyboard keyboard)
@@ -172,8 +217,7 @@ namespace TrekkingOnline.Prototype
 
         private Rect ButtonRect(int index)
         {
-            float width = extendedControls ? PrototypeHud.ActionWidth : DefaultButtonWidth;
-            return new Rect(PrototypeHud.Margin + index * (width + PrototypeHud.Gap), PrototypeHud.ButtonTop, width, PrototypeHud.ButtonHeight);
+            return PrototypeHud.HotbarSlotRect(index, ActiveActionCount);
         }
 
         private void OnGUI()
@@ -183,43 +227,198 @@ namespace TrekkingOnline.Prototype
                 return;
             }
 
+            EnsureStyles();
+
+            int count = ActiveActionCount;
+            Rect dock = PrototypeHud.HotbarDockRect(count);
+            DockRect = dock;
+
+            int previousDepth = GUI.depth;
+            GUI.depth = -4;
+            PrototypeHud.DrawRoundedPanel(dock, PrototypeHud.Background, PrototypeHud.WarmBorder);
+
+            bool clipped = false;
             if (!extendedControls)
             {
-                GUI.Box(ButtonRect(0), fieldMap.IsOpen ? "Đóng  M" : "Bản đồ  M / Tab", GUI.skin.button);
-                GUI.Box(ButtonRect(1), "Đặt lại  R", GUI.skin.button);
-                return;
+                clipped |= DrawAction(0, fieldMap.IsOpen ? "Đóng" : "Bản đồ", "M", HudIcon.Map, fieldMap.IsOpen);
+                clipped |= DrawAction(1, "Đặt lại", "R", HudIcon.Reset);
+            }
+            else
+            {
+                clipped |= DrawAction(0, fieldMap.IsOpen ? "Đóng" : "Bản đồ", "M", HudIcon.Map, fieldMap.IsOpen);
+                clipped |= DrawAction(1, "Đặt lại", "R", HudIcon.Reset);
+                if (orbitCamera != null)
+                {
+                    clipped |= DrawAction(2, orbitCamera.IsFirstPerson ? "Góc 1" : "Góc 3", "V", HudIcon.Camera, orbitCamera.IsFirstPerson);
+                }
+                if (survival != null)
+                {
+                    clipped |= DrawAction(3, survival.IsResting ? "Đứng" : "Nghỉ", "E", HudIcon.Rest, survival.IsResting);
+                    bool refillReady = survival.CanRefillWater && survival.WaterSips < PrototypeSurvival.MaxWaterSips;
+                    string drinkLabel = refillReady ? "Lấy" : "Uống";
+                    clipped |= DrawAction(4, drinkLabel, "F", HudIcon.Water, refillReady,
+                        badgeCount: survival.WaterSips.ToString(),
+                        iconAccent: survival.WaterSips > 0 ? new Color(0.32f, 0.72f, 0.90f, 1f) : PrototypeHud.FlagRed);
+                    clipped |= DrawAction(5, survival.IsConditionPanelOpen ? "Đóng" : "Chỉ số", "C", HudIcon.Condition, survival.IsConditionPanelOpen);
+                }
             }
 
-            DrawAction(0, fieldMap.IsOpen ? "Đóng" : "Bản đồ", "M", fieldMap.IsOpen);
-            DrawAction(1, "Đặt lại", "R");
-            if (orbitCamera != null)
-            {
-                DrawAction(2, "Đổi góc", "V");
-            }
-            if (survival != null)
-            {
-                DrawAction(3, survival.IsResting ? "Đứng dậy" : "Nghỉ", "E", survival.IsResting);
-                DrawAction(4, survival.CanRefillWater ? "Lấy nước" : $"Uống ({survival.WaterSips})", "F");
-                DrawAction(5, survival.IsConditionPanelOpen ? "Thu gọn" : "Tình trạng", "C", survival.IsConditionPanelOpen);
-            }
+            clipped |= DrawGuide();
+            LastHotbarTextClipped = clipped;
+            GUI.depth = previousDepth;
         }
 
-        private void DrawAction(int index, string label, string key, bool active = false)
+        private void EnsureStyles()
         {
-            actionLabel ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleLeft, fontSize = 12 };
-            shortcutLabel ??= new GUIStyle(actionLabel)
+            int key = Mathf.RoundToInt(PrototypeHud.Scale * 100f);
+            if (actionLabel != null && cachedScaleKey == key)
             {
-                alignment = TextAnchor.MiddleRight, fontSize = 11, fontStyle = FontStyle.Bold,
-                normal = { textColor = PrototypeHud.Accent }
+                return;
+            }
+            cachedScaleKey = key;
+
+            actionLabel = new GUIStyle(GUI.skin.label)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = PrototypeHud.FontSize(14),
+                fontStyle = FontStyle.Bold,
+                normal = { textColor = PrototypeHud.CreamMuted }
             };
-            Rect box = ButtonRect(index);
-            bool hover = box.Contains(Event.current.mousePosition);
-            PrototypeHud.Fill(box, hover || active ? new Color(.04f, .12f, .10f, .96f) : PrototypeHud.Background);
-            if (active) PrototypeHud.Fill(new Rect(box.x, box.y, box.width, 2f), PrototypeHud.Accent);
-            box.xMin += 6f;
-            box.xMax -= 6f;
-            GUI.Label(box, label, actionLabel);
-            GUI.Label(box, key, shortcutLabel);
+            shortcutLabel = new GUIStyle(GUI.skin.label)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = PrototypeHud.FontSize(14),
+                fontStyle = FontStyle.Bold,
+                normal = { textColor = PrototypeHud.Cream }
+            };
+            guideHeading = new GUIStyle(actionLabel)
+            {
+                alignment = TextAnchor.MiddleLeft, fontSize = PrototypeHud.FontSize(18),
+                normal = { textColor = PrototypeHud.Cream }
+            };
+            guideText = new GUIStyle(guideHeading)
+            {
+                fontStyle = FontStyle.Normal, fontSize = PrototypeHud.FontSize(16)
+            };
+            countBadgeStyle = new GUIStyle(GUI.skin.label)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = PrototypeHud.FontSize(14),
+                fontStyle = FontStyle.Bold,
+                normal = { textColor = PrototypeHud.Cream }
+            };
+        }
+
+        private static readonly (string keys, string action)[] GuideRows =
+        {
+            ("WASD", "Di chuyển"), ("Shift", "Chạy"), ("Ctrl", "Đi chậm"),
+            ("Chuột phải", "Xoay góc nhìn"), ("V", "Đổi góc nhìn"),
+            ("E", "Nghỉ / Đứng"), ("F", "Uống / Lấy nước"), ("M", "Bản đồ"),
+            ("C", "Tình trạng"), ("R", "Bắt đầu lại")
+        };
+
+        private bool DrawGuide()
+        {
+            GuideRect = guideHeader = Rect.zero;
+            if (!extendedControls || fieldMap.IsOpen || survival.IsConditionPanelOpen ||
+                (watch != null && watch.IsVisible)) return false;
+
+            float s = PrototypeHud.Scale;
+            float w = PrototypeHud.GuideWidth;
+            float bottom = Screen.height - PrototypeHud.Margin - PrototypeHud.GpsHintHeight - PrototypeHud.PanelGap;
+            float header = Mathf.Round(46f * s);
+            float padding = Mathf.Round(14f * s);
+            float available = bottom - (route != null ? route.PanelRect.yMax : 0f) - PrototypeHud.PanelGap;
+            float row = Mathf.Min(Mathf.Round(32f * s), Mathf.Floor((available - header - padding) / GuideRows.Length));
+            bool expanded = !guideFolded && row >= Mathf.Round(24f * s);
+            float h = header + (expanded ? row * GuideRows.Length + padding : 0f);
+            float x = Screen.width - PrototypeHud.Margin - w;
+            GuideRect = new Rect(x, bottom - h, w, h);
+            guideHeader = new Rect(x, GuideRect.y, w, header);
+            PrototypeHud.DrawRoundedPanel(GuideRect, PrototypeHud.Background, PrototypeHud.WarmBorder);
+            float keyH = Mathf.Round(23f * s);
+            float left = x + padding;
+            Rect title = new(left, guideHeader.y, w - padding * 2f - 40f * s, header);
+            string titleText = expanded ? "Phím điều khiển" : "Hiện hướng dẫn";
+            GUI.Label(title, titleText, guideHeading);
+            bool clipped = PrototypeHud.IsTextClipped(titleText, guideHeading, title.width);
+            clipped |= DrawKey(new Rect(guideHeader.xMax - padding - keyH, guideHeader.center.y - keyH * .5f, keyH, keyH), "H", true);
+            if (!expanded) return clipped;
+
+            PrototypeHud.Fill(new Rect(left, guideHeader.yMax - 4f * s, w - 2f * padding, 1), PrototypeHud.Divider);
+            float col = Mathf.Round(106f * s);
+            for (int i = 0; i < GuideRows.Length; i++)
+            {
+                var (keys, action) = GuideRows[i];
+                float y = guideHeader.yMax + i * row + 2f * s;
+                float top = Mathf.Round(y + (row - keyH) * .5f);
+                if (i == 0)
+                {
+                    for (int k = 0; k < 4; k++)
+                        clipped |= DrawKey(new Rect(left + k * 25f * s, top, 22f * s, keyH), keys[k].ToString(), false);
+                }
+                else
+                {
+                    float keyW = Mathf.Max(keyH, shortcutLabel.CalcSize(new GUIContent(keys)).x + 11f * s);
+                    clipped |= DrawKey(new Rect(left, top, keyW, keyH), keys, false);
+                }
+                Rect label = new(left + col, y, w - 2f * padding - col, row);
+                GUI.Label(label, action, guideText);
+                clipped |= PrototypeHud.IsTextClipped(action, guideText, label.width);
+            }
+            return clipped;
+        }
+
+        private bool DrawKey(Rect key, string text, bool highlighted)
+        {
+            PrototypeHud.DrawRoundedPanel(key, PrototypeHud.BackgroundDeep,
+                highlighted ? PrototypeHud.Accent : PrototypeHud.WarmBorderStrong, 4f * PrototypeHud.Scale);
+            shortcutLabel.normal.textColor = highlighted ? PrototypeHud.Accent : PrototypeHud.Cream;
+            GUI.Label(key, text, shortcutLabel);
+            return PrototypeHud.IsTextClipped(text, shortcutLabel, key.width);
+        }
+
+        private bool DrawAction(
+            int index,
+            string label,
+            string key,
+            HudIcon icon,
+            bool active = false,
+            string badgeCount = null,
+            Color? iconAccent = null)
+        {
+            float scale = PrototypeHud.Scale;
+            Rect slot = ButtonRect(index);
+            bool hover = slot.Contains(Event.current.mousePosition);
+            float radius = Mathf.Round(6f * scale);
+
+            bool pressed = index == flashedSlot && Time.unscaledTime < flashUntil;
+            active |= pressed;
+            Color fill = active ? new Color(.125f, .073f, .008f, .97f)
+                : hover ? PrototypeHud.PanelHeader : PrototypeHud.PanelInner;
+            Color border = active ? PrototypeHud.Accent
+                : hover ? PrototypeHud.WarmBorderStrong : PrototypeHud.WarmBorder;
+            PrototypeHud.DrawRoundedPanel(slot, fill, border, radius, active ? 2f : 1f);
+
+            float iconSize = Mathf.Round(46f * scale);
+            Rect iconRect = new(slot.center.x - iconSize * .5f, slot.y + 8f * scale, iconSize, iconSize);
+            PrototypeGearIcons.Draw(iconRect, icon);
+
+            float keySize = Mathf.Round(19f * scale);
+            Rect keyRect = new(slot.x + 3f * scale, slot.y + 3f * scale, keySize, keySize);
+            bool clipped = DrawKey(keyRect, key, active);
+            if (!string.IsNullOrEmpty(badgeCount))
+            {
+                Rect countRect = new(slot.xMax - keySize - 3f * scale, iconRect.yMax - keySize, keySize, keySize);
+                countBadgeStyle.normal.textColor = iconAccent ?? PrototypeHud.Cream;
+                PrototypeHud.DrawShadowLabel(countRect, badgeCount, countBadgeStyle);
+            }
+
+            float labelH = Mathf.Round(20f * scale);
+            Rect labelRect = new(slot.x + 1f, slot.yMax - labelH - 3f * scale, slot.width - 2f, labelH);
+            actionLabel.normal.textColor = active ? PrototypeHud.Accent : PrototypeHud.Cream;
+            GUI.Label(labelRect, label, actionLabel);
+            return clipped || PrototypeHud.IsTextClipped(label, actionLabel, labelRect.width);
         }
     }
 }

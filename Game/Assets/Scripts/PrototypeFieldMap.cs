@@ -6,20 +6,19 @@ namespace TrekkingOnline.Prototype
 {
     public sealed class PrototypeFieldMap : MonoBehaviour
     {
+        private const float TargetMinimapAspect = 1.70f;
         private static readonly Rect DefaultMapBounds = new(-18f, -17f, 52f, 48f);
-        private static readonly Color PanelColor = new(0.012f, 0.026f, 0.023f, 0.96f);
-        private static readonly Color MinimapBg = new(0.032f, 0.088f, 0.068f, 0.94f);
-        private static readonly Color MinimapBorder = new(0.17f, 0.30f, 0.24f, 0.96f);
-        private static readonly Color CreamText = new(0.96f, 0.93f, 0.84f, 1f);
-        private static readonly Color NorthPillBg = new(0.024f, 0.068f, 0.052f, 0.86f);
-        private static readonly Color MutedPoi = new(0.92f, 0.89f, 0.78f, 0.62f);
-        private static readonly Color MarkerHalo = new(0.02f, 0.05f, 0.04f, 0.95f);
-        private static readonly Color BrownTrail = new(0.79f, 0.44f, 0.20f);
-        private static readonly Color BlueTrail = new(0.27f, 0.68f, 0.92f);
-        private static readonly Color WalkedTrail = new(0.99f, 0.96f, 0.84f);
-        private static readonly Color LookoutColor = new(1f, 0.79f, 0.25f);
-        private static readonly Color JunctionColor = new(0.92f, 0.88f, 0.72f);
-        private static readonly Color PlayerColor = new(0.26f, 0.94f, 0.72f);
+        private static readonly Color MutedPoi = new(0.84f, 0.80f, 0.68f, 0.56f);
+        private static readonly Color MarkerHalo = new(0.015f, 0.022f, 0.017f, 0.96f);
+        private static readonly Color MutedBranch = new(0.64f, 0.68f, 0.56f, 0.42f);
+        private static readonly Color BrownTrail = new(0.88f, 0.54f, 0.24f, 0.95f);
+        private static readonly Color BlueTrail = new(0.36f, 0.72f, 0.88f, 0.95f);
+        private static readonly Color WalkedTrail = new(0.96f, 0.93f, 0.80f, 0.82f);
+        private static readonly Color LookoutColor = new(0.95f, 0.72f, 0.24f, 1f);
+        private static readonly Color JunctionColor = new(0.90f, 0.86f, 0.72f, 1f);
+        private static readonly Color PlayerArrowFill = new(0.95f, 0.93f, 0.82f, 1f);
+        private static readonly Color TrailGold = new(1f, 0.50f, 0.015f);
+        private static readonly Color TrailShadow = new(0.012f, 0.009f, 0.002f, 0.65f);
         private const int MaxTracePoints = 2048;
 
         private readonly Queue<Vector2> trace = new();
@@ -40,16 +39,22 @@ namespace TrekkingOnline.Prototype
         private Vector2 lastTracePoint;
         private Texture2D reliefMap;
         private GUIStyle titleStyle;
-        private GUIStyle miniTitleStyle;
-        private GUIStyle miniHintStyle;
         private GUIStyle miniNorthStyle;
         private GUIStyle miniFooterStyle;
-        private GUIStyle miniCountStyle;
+        private GUIStyle miniMetricStyle;
+        private GUIStyle miniHintStyle;
+        private GUIStyle fullCloseStyle;
+        private GUIStyle fullFooterStyle;
+        private int cachedScaleKey;
 
         public bool IsOpen { get; private set; }
         public bool IsMinimapVisible { get; private set; }
+        public Rect FullMapPanelRect { get; private set; }
         public Rect MinimapPanelRect { get; private set; }
         public Rect MinimapCanvasRect { get; private set; }
+        public Rect MinimapViewBounds { get; private set; }
+        public float MinimapCanvasAspect => MinimapCanvasRect.height > 1f ? MinimapCanvasRect.width / MinimapCanvasRect.height : 0f;
+        public float MinimapScaleUniformityError { get; private set; }
         public Vector2 MinimapPlayerScreenPos { get; private set; }
         public Vector2 MinimapPlayerHeading2D { get; private set; }
         public Vector2? MinimapObjectiveScreenPos { get; private set; }
@@ -59,6 +64,31 @@ namespace TrekkingOnline.Prototype
         public Rect MapBounds => mapBounds;
         public Vector3[] DirectTrail => directTrail;
         public Vector3[] GentleTrail => gentleTrail;
+
+        public float SampleTerrainHeight(float x, float z)
+        {
+            return heightSampler != null ? heightSampler(x, z) : 0f;
+        }
+
+        public bool IsGentleRouteActive
+        {
+            get
+            {
+                if (gentleTrail == null || gentleTrail.Length == 0) return false;
+                if (directTrail == null || directTrail.Length == 0) return true;
+                if (route != null)
+                {
+                    if (route.PlannedTrail == PrototypeRoute.Trail.Gentle) return true;
+                    if (route.PlannedTrail == PrototypeRoute.Trail.Direct) return false;
+                    if (route.OutboundTrail == PrototypeRoute.Trail.Gentle) return true;
+                    if (route.OutboundTrail == PrototypeRoute.Trail.Direct) return false;
+                }
+                return false;
+            }
+        }
+
+        public Vector3[] ActiveTrailPoints => IsGentleRouteActive ? gentleTrail : directTrail;
+        public string ActiveTrailName => IsGentleRouteActive ? "Lối thoải" : "Lối dốc";
 
         public Vector3? ActiveObjectivePoint
         {
@@ -80,7 +110,7 @@ namespace TrekkingOnline.Prototype
         {
             get
             {
-                if (route == null) return "Bản đồ";
+                if (route == null) return "Valley Trail";
                 if (route.ReturnedToTrailhead) return "Hoàn thành";
                 if (route.HasJunctionCheckpoint && !route.ReachedJunction) return "Ngã rẽ";
                 return route.ReachedDestination ? "Về trạm nghỉ" : "Đài ngắm cảnh";
@@ -138,18 +168,23 @@ namespace TrekkingOnline.Prototype
 
         private void LateUpdate()
         {
-            Vector2 point = ToGroundPoint(walker.transform.position);
-            if (route.ReturnedToTrailhead || (point - lastTracePoint).sqrMagnitude < traceSampleDistance * traceSampleDistance)
+            if (walker == null)
             {
                 return;
             }
 
-            if (trace.Count == MaxTracePoints)
+            Vector2 current = ToGroundPoint(walker.transform.position);
+            if ((current - lastTracePoint).sqrMagnitude < traceSampleDistance * traceSampleDistance)
+            {
+                return;
+            }
+
+            lastTracePoint = current;
+            trace.Enqueue(current);
+            if (trace.Count > MaxTracePoints)
             {
                 trace.Dequeue();
             }
-            trace.Enqueue(point);
-            lastTracePoint = point;
         }
 
         private void OnGUI()
@@ -167,6 +202,7 @@ namespace TrekkingOnline.Prototype
 
             if (!IsOpen)
             {
+                FullMapPanelRect = Rect.zero;
                 DrawMinimap();
                 return;
             }
@@ -175,41 +211,57 @@ namespace TrekkingOnline.Prototype
             MinimapPanelRect = Rect.zero;
             MinimapCanvasRect = Rect.zero;
             MinimapObjectiveScreenPos = null;
-            titleStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold };
+            EnsureMinimapStyles();
 
-            const float gutter = PrototypeHud.Margin;
-            float width = Mathf.Min(445f, Mathf.Min(Screen.width - PrototypeHud.StatusWidth - 3f * gutter,
-                (PrototypeHud.ButtonTop - 120f) * mapBounds.width / mapBounds.height));
-            if (width < 120f)
+            float scale = PrototypeHud.Scale;
+            float gutter = PrototypeHud.Margin;
+            float aspect = mapBounds.height / Mathf.Max(1f, mapBounds.width);
+            float pad = Mathf.Round(10f * scale);
+            float headerH = Mathf.Round(28f * scale);
+            float footerH = Mathf.Round(44f * scale);
+            float maxHeight = PrototypeHud.DockTop - gutter * 2f - headerH - footerH - pad * 2f;
+            float compassLeft = (Screen.width - PrototypeHud.CompassWidth) * 0.5f;
+            float maxWidth = Mathf.Min(
+                Screen.width - PrototypeHud.RightRailWidth - gutter * 3f - pad * 2f,
+                compassLeft - gutter * 2f - pad * 2f);
+            float width = Mathf.Min(Mathf.Round(420f * scale), maxWidth, maxHeight / Mathf.Max(0.25f, aspect));
+            if (width < 140f)
             {
+                FullMapPanelRect = Rect.zero;
                 return;
             }
-            float height = width * mapBounds.height / mapBounds.width;
-            // Keep room for the legend even when a short Game View limits map height.
-            float panelWidth = Mathf.Max(220f, width);
-            float left = Screen.width - panelWidth - gutter;
-            Rect panel = new(left, gutter, panelWidth, height + 96f);
+            width = Mathf.Floor(width);
+            float height = Mathf.Floor(width * aspect);
+            float panelWidth = Mathf.Max(220f, width + pad * 2f);
+            float panelHeight = headerH + height + footerH + pad * 2f;
+            Rect panel = new(gutter, gutter, panelWidth, panelHeight);
+            FullMapPanelRect = panel;
+
             int previousDepth = GUI.depth;
             GUI.depth = -10;
-            DrawRect(panel, PanelColor);
-            GUI.Label(new Rect(left + 10f, 17f, width - 20f, 24f), "Bản đồ", titleStyle);
-            GUI.Label(new Rect(panel.xMax - 84f, 19f, 76f, 22f), "M   Đóng");
+            PrototypeHud.DrawRoundedPanel(panel, PrototypeHud.Background, PrototypeHud.WarmBorderStrong);
 
-            Rect map = new(left + (panelWidth - width) * 0.5f, 48f, width, height);
+            Rect hdrRect = new(panel.x + pad, panel.y + pad, panelWidth - pad * 2f - 84f, headerH);
+            Rect closeRect = new(panel.xMax - pad - 84f, panel.y + pad, 84f, headerH);
+            PrototypeHud.DrawShadowLabel(hdrRect, "Bản đồ địa hình", titleStyle);
+            GUI.Label(closeRect, "[M] Đóng", fullCloseStyle);
+
+            Rect map = new(panel.x + (panelWidth - width) * 0.5f, panel.y + pad + headerH, width, height);
             GUI.DrawTexture(map, reliefMap);
+            PrototypeHud.DrawRoundedBorder(map, PrototypeHud.WarmBorder, Mathf.Round(4f * scale), 1.15f);
             GUI.BeginGroup(map);
             Rect localMap = new(0f, 0f, width, height);
-            DrawCourse(localMap);
+            DrawFullMapContents(localMap);
             GUI.EndGroup();
 
-            float footer = map.yMax + 5f;
-            DrawLegend(left + 10f, footer, BrownTrail, "Dốc");
-            DrawLegend(left + 80f, footer, BlueTrail, "Thoải");
-            DrawLegend(left + 137f, footer, WalkedTrail, "Đã đi");
+            float footer = map.yMax + Mathf.Round(6f * scale);
+            DrawLegend(panel.x + pad, footer, BrownTrail, "Lối dốc");
+            DrawLegend(panel.x + pad + Mathf.Round(82f * scale), footer, BlueTrail, "Lối thoải");
+            DrawLegend(panel.x + pad + Mathf.Round(170f * scale), footer, WalkedTrail, "Đã đi");
             string goal = route.HasJunctionCheckpoint
                 ? $"Mốc {route.CompletedCheckpoints}/{route.TotalCheckpoints} · {route.CurrentObjective}"
                 : (route.ReturnedToTrailhead ? "Đã về trạm" : route.ReachedDestination ? "Về trạm nghỉ" : "Đến đài ngắm cảnh");
-            GUI.Label(new Rect(left + 10f, footer + 21f, panelWidth - 20f, 20f), goal);
+            GUI.Label(new Rect(panel.x + pad, footer + Mathf.Round(20f * scale), panelWidth - pad * 2f, Mathf.Round(20f * scale)), goal, fullFooterStyle);
             GUI.depth = previousDepth;
         }
 
@@ -223,33 +275,54 @@ namespace TrekkingOnline.Prototype
 
             EnsureMinimapStyles();
 
-            const float pad = 8f;
-            const float headerH = 22f;
-            const float footerH = 22f;
-            const float topClearance = 212f;
-            float aspect = mapBounds.height / Mathf.Max(1f, mapBounds.width);
-
-            float maxPanelBottom = PrototypeHud.ButtonTop - PrototypeHud.Margin;
-            float maxPanelHeight = maxPanelBottom - topClearance;
-            float maxMapHeight = maxPanelHeight - headerH - footerH - pad * 2f;
-            float maxMapWidth = Screen.width - PrototypeHud.StatusWidth - PrototypeHud.Margin * 3f - pad * 2f;
-
-            float desiredWidth = Mathf.Clamp(Mathf.Round(Screen.height * 0.24f), 168f, 224f);
-            float mapWidth = Mathf.Min(desiredWidth, maxMapWidth, maxMapHeight / Mathf.Max(0.25f, aspect));
-            if (mapWidth < 110f)
+            float scale = PrototypeHud.Scale;
+            float margin = PrototypeHud.Margin;
+            float pad = Mathf.Round(5f * scale);
+            float footerH = Mathf.Round(32f * scale);
+            float canvasW = Mathf.Min(Mathf.Round(360f * scale), Mathf.Floor(Screen.width * .30f)) - pad * 2f;
+            float canvasH = Mathf.Floor(canvasW / TargetMinimapAspect);
+            if (canvasW < 150f || canvasH < 88f)
             {
                 IsMinimapVisible = false;
                 MinimapPanelRect = Rect.zero;
                 MinimapCanvasRect = Rect.zero;
                 return;
             }
-            mapWidth = Mathf.Floor(mapWidth);
-            float mapHeight = Mathf.Floor(mapWidth * aspect);
 
-            float panelWidth = mapWidth + pad * 2f;
-            float panelHeight = headerH + mapHeight + footerH + pad * 2f;
-            Rect panel = new(PrototypeHud.Margin, maxPanelBottom - panelHeight, panelWidth, panelHeight);
-            Rect canvas = new(panel.x + pad, panel.y + pad + headerH, mapWidth, mapHeight);
+            float panelWidth = canvasW + pad * 2f;
+            float panelHeight = pad + canvasH + footerH + Mathf.Round(4f * scale);
+            float centerY = Mathf.Min(Screen.height * .57f, PrototypeHud.DockTop - margin - panelHeight * .5f);
+            Rect panel = new(margin, Mathf.Round(centerY - panelHeight * .5f), panelWidth, panelHeight);
+            Rect canvas = new(panel.x + pad, panel.y + pad, canvasW, canvasH);
+
+            // Compute a strictly uniform-scale north-up world window inside mapBounds (zero geometry distortion).
+            float actualAspect = canvas.width / canvas.height;
+            float viewW = Mathf.Min(mapBounds.width, mapBounds.height * actualAspect);
+            float viewH = viewW / actualAspect;
+
+            Vector2 playerXZ = ToGroundPoint(walker.transform.position);
+            Vector3? activeObj = ActiveObjectivePoint;
+            float targetX = activeObj.HasValue ? Mathf.Lerp(playerXZ.x, activeObj.Value.x, 0.30f) : playerXZ.x;
+            // Leave room for the pennant above the next checkpoint without pushing the player off the map.
+            float targetZ = playerXZ.y;
+            if (activeObj.HasValue)
+            {
+                float playerInset = viewH * .12f;
+                float desiredZ = Mathf.Lerp(playerXZ.y, activeObj.Value.z, .50f) + viewH * .05f;
+                targetZ = Mathf.Clamp(desiredZ, playerXZ.y - viewH * .5f + playerInset,
+                    playerXZ.y + viewH * .5f - playerInset);
+            }
+
+            float minCX = mapBounds.xMin + viewW * 0.5f;
+            float maxCX = mapBounds.xMax - viewW * 0.5f;
+            float minCZ = mapBounds.yMin + viewH * 0.5f;
+            float maxCZ = mapBounds.yMax - viewH * 0.5f;
+            float centerX = minCX <= maxCX ? Mathf.Clamp(targetX, minCX, maxCX) : mapBounds.center.x;
+            float centerZ = minCZ <= maxCZ ? Mathf.Clamp(targetZ, minCZ, maxCZ) : mapBounds.center.y;
+
+            Rect viewBounds = new(centerX - viewW * 0.5f, centerZ - viewH * 0.5f, viewW, viewH);
+            MinimapViewBounds = viewBounds;
+            MinimapScaleUniformityError = Mathf.Abs((canvas.width / viewBounds.width) - (canvas.height / viewBounds.height));
 
             IsMinimapVisible = true;
             MinimapPanelRect = panel;
@@ -258,280 +331,350 @@ namespace TrekkingOnline.Prototype
             int previousDepth = GUI.depth;
             GUI.depth = -5;
 
-            DrawRect(panel, MinimapBg);
-            DrawFrame(panel, MinimapBorder, 1f);
-            DrawRect(new Rect(panel.x, panel.y, panel.width, 2f), PrototypeHud.Accent);
+            PrototypeHud.DrawRoundedPanel(panel, PrototypeHud.BackgroundDeep, PrototypeHud.WarmBorderStrong, PrototypeHud.CornerRadius, 1.4f);
 
-            Rect titleRect = new(panel.x + pad, panel.y + 5f, panel.width - pad * 2f - 34f, headerH);
-            Rect hintRect = new(panel.xMax - pad - 34f, panel.y + 5f, 34f, headerH);
-            const string titleText = "Bản đồ";
-            const string hintText = "[M]";
-            GUI.Label(titleRect, titleText, miniTitleStyle);
-            GUI.Label(hintRect, hintText, miniHintStyle);
-
-            GUI.DrawTexture(canvas, reliefMap);
-            DrawFrame(canvas, MinimapBorder, 1f);
+            // Sample sub-UV of the single cached relief texture with zero per-frame allocation.
+            Rect uvRect = new(
+                (viewBounds.xMin - mapBounds.xMin) / mapBounds.width,
+                (viewBounds.yMin - mapBounds.yMin) / mapBounds.height,
+                viewBounds.width / mapBounds.width,
+                viewBounds.height / mapBounds.height);
+            GUI.DrawTextureWithTexCoords(canvas, reliefMap, uvRect, false);
+            PrototypeHud.DrawRoundedBorder(canvas, PrototypeHud.WarmBorderStrong, Mathf.Round(4f * scale), 1f);
 
             GUI.BeginGroup(canvas);
             Rect localMap = new(0f, 0f, canvas.width, canvas.height);
-            DrawMinimapContents(localMap, canvas.position);
+            DrawMinimapContents(localMap, canvas.position, viewBounds);
             GUI.EndGroup();
 
-            float footerY = canvas.yMax + 4f;
+            // Sleek lower telemetry strip: active next checkpoint, real straight-line distance, and [M] hint.
+            float footerY = canvas.yMax + Mathf.Round(2f * scale);
+            PrototypeHud.Fill(new Rect(panel.x + pad, footerY, panel.width - pad * 2f, 1f), PrototypeHud.Divider);
+            float stripY = footerY + Mathf.Round(2f * scale);
+
             string objectiveText = MinimapObjectiveLabel;
-            string countText = route.HasJunctionCheckpoint ? $"{route.CompletedCheckpoints}/{route.TotalCheckpoints}" : string.Empty;
-            bool hasActive = ActiveObjectivePoint.HasValue;
-            float textLeft = panel.x + pad + (hasActive ? 13f : 0f);
-            float countWidth = string.IsNullOrEmpty(countText) ? 0f : 34f;
-            Rect objectiveRect = new(textLeft, footerY, panel.xMax - pad - countWidth - textLeft, footerH);
-            Rect countRect = new(panel.xMax - pad - countWidth, footerY, countWidth, footerH);
+            string metricText = BuildMinimapMetricText(activeObj);
+            const string hintText = "[M]";
 
-            if (hasActive)
+            float hintW = Mathf.Round(30f * scale);
+            float metricW = Mathf.Round(66f * scale);
+            float iconSize = Mathf.Round(18f * scale);
+            float textLeft = panel.x + pad + iconSize + Mathf.Round(5f * scale);
+
+            Rect iconRect = new(panel.x + pad, stripY + (footerH - iconSize) * 0.5f, iconSize, iconSize);
+            if (activeObj.HasValue)
             {
-                DrawDiamond(new Vector2(panel.x + pad + 5f, footerY + 10f), 6.5f, PrototypeHud.Accent);
+                PrototypeHud.DrawIcon(HudIcon.Flag, iconRect, PrototypeHud.Cream, PrototypeHud.FlagRed);
             }
-            GUI.Label(objectiveRect, objectiveText, miniFooterStyle);
-            if (!string.IsNullOrEmpty(countText))
+            else
             {
-                GUI.Label(countRect, countText, miniCountStyle);
+                PrototypeHud.DrawDiamond(iconRect.center, 7f * scale, PrototypeHud.CompleteGreen);
             }
 
-            // Track whether any Vietnamese minimap text exceeds its box width.
+            Rect objRect = new(textLeft, stripY, panel.xMax - pad - hintW - metricW - textLeft - 4f, footerH);
+            Rect metricRect = new(panel.xMax - pad - hintW - metricW, stripY, metricW, footerH);
+            Rect hintRect = new(panel.xMax - pad - hintW, stripY, hintW, footerH);
+
+            PrototypeHud.DrawShadowLabel(objRect, objectiveText, miniFooterStyle);
+            GUI.Label(metricRect, metricText, miniMetricStyle);
+            GUI.Label(hintRect, hintText, miniHintStyle);
+
             LastMinimapTextClipped =
-                IsClipped(titleText, miniTitleStyle, titleRect.width)
-                || IsClipped(hintText, miniHintStyle, hintRect.width)
-                || IsClipped("Bắc ↑", miniNorthStyle, 48f)
-                || IsClipped(objectiveText, miniFooterStyle, objectiveRect.width)
-                || (!string.IsNullOrEmpty(countText) && IsClipped(countText, miniCountStyle, countRect.width));
+                PrototypeHud.IsTextClipped(objectiveText, miniFooterStyle, objRect.width)
+                || PrototypeHud.IsTextClipped(metricText, miniMetricStyle, metricRect.width)
+                || PrototypeHud.IsTextClipped(hintText, miniHintStyle, hintRect.width);
 
             GUI.depth = previousDepth;
         }
 
-        private void DrawMinimapContents(Rect localMap, Vector2 canvasOrigin)
+        private string BuildMinimapMetricText(Vector3? activeObj)
         {
-            DrawTrail(localMap, directTrail, BrownTrail, route.PlannedTrail == PrototypeRoute.Trail.Direct ? 3.2f : 2.2f);
-            DrawTrail(localMap, gentleTrail, BlueTrail, route.PlannedTrail == PrototypeRoute.Trail.Gentle ? 3.2f : 2.2f);
+            if (route != null && route.ReturnedToTrailhead)
+            {
+                return $"{route.CompletedCheckpoints}/{route.TotalCheckpoints}";
+            }
+            if (activeObj.HasValue && walker != null)
+            {
+                Vector3 pos = walker.transform.position;
+                float dist = Vector2.Distance(new Vector2(pos.x, pos.z), new Vector2(activeObj.Value.x, activeObj.Value.z));
+                return $"{dist:F0} m";
+            }
+            return route != null && route.HasJunctionCheckpoint ? $"{route.CompletedCheckpoints}/{route.TotalCheckpoints}" : string.Empty;
+        }
 
+        private void DrawMinimapContents(Rect localMap, Vector2 canvasOrigin, Rect viewBounds)
+        {
+            float scale = PrototypeHud.Scale;
+            bool gentleActive = IsGentleRouteActive;
+            Vector3[] mutedTrail = gentleActive ? directTrail : gentleTrail;
+            Vector3[] activeTrail = gentleActive ? gentleTrail : directTrail;
+
+            // Secondary branch stays visible but visually muted so the active route reads immediately.
+            DrawTrailSolid(localMap, mutedTrail, viewBounds, MutedBranch, 1.6f * scale);
+
+            // Real walked trace subtly layered underneath active dots.
             if (trace.Count > 1)
             {
-                Vector2 previous = Project(trace.Peek(), localMap);
+                Vector2 previous = Project(trace.Peek(), localMap, viewBounds);
                 foreach (Vector2 point in trace)
                 {
-                    Vector2 next = Project(point, localMap);
-                    DrawLine(previous, next, 1.2f, WalkedTrail);
+                    Vector2 next = Project(point, localMap, viewBounds);
+                    PrototypeHud.DrawLine(previous, next, 1.3f, WalkedTrail);
                     previous = next;
                 }
             }
 
-            // Subtle reference dots for existing POIs.
-            DrawDot(Project(ToGroundPoint(directTrail[0]), localMap), 4f, MutedPoi);
+            // Active route rendered as a crisp amber dotted path from real trail geometry.
+            DrawTrailSolid(localMap, activeTrail, viewBounds, TrailShadow, 6f * scale);
+            DrawDottedAmberTrail(localMap, activeTrail, viewBounds, 8.5f * scale, 6f * scale);
+
+            // Subtle reference dots for Trailhead, Junction, Lookout.
+            DrawDot(Project(ToGroundPoint(directTrail[0]), localMap, viewBounds), 4.5f, MutedPoi);
             if (junctionPoint.HasValue)
             {
-                DrawDot(Project(ToGroundPoint(junctionPoint.Value), localMap), 4f, MutedPoi);
+                DrawDot(Project(ToGroundPoint(junctionPoint.Value), localMap, viewBounds), 4.5f, MutedPoi);
             }
-            DrawDot(Project(ToGroundPoint(directTrail[^1]), localMap), 4f, MutedPoi);
+            DrawDot(Project(ToGroundPoint(directTrail[^1]), localMap, viewBounds), 4.5f, MutedPoi);
 
-            // Distinct high-contrast amber beacon for the active next checkpoint.
+            // Red/amber flag icon on the actual next checkpoint (clamped neatly inside edges if outside cropped window).
             Vector3? activePoint = ActiveObjectivePoint;
             if (activePoint.HasValue)
             {
-                Vector2 targetLocal = Project(ToGroundPoint(activePoint.Value), localMap);
-                DrawDiamond(targetLocal, 12f, MarkerHalo);
-                DrawDiamond(targetLocal, 9f, PrototypeHud.Accent);
-                DrawDot(targetLocal, 3.5f, CreamText);
-                MinimapObjectiveScreenPos = canvasOrigin + targetLocal;
+                Vector2 targetLocal = Project(ToGroundPoint(activePoint.Value), localMap, viewBounds);
+                float flagSize = Mathf.Round(35f * scale);
+                float edgePad = Mathf.Round(12f * scale);
+                Vector2 clamped = new(
+                    Mathf.Clamp(targetLocal.x, edgePad, localMap.width - flagSize),
+                    Mathf.Clamp(targetLocal.y, flagSize, localMap.height - edgePad));
+                // Anchor flag pole base cleanly on the target point.
+                Rect flagRect = new(clamped.x - flagSize * 0.28f, clamped.y - flagSize * 0.92f, flagSize, flagSize);
+                PrototypeHud.DrawDisc(clamped, 15f * scale, MarkerHalo);
+                PrototypeHud.DrawDisc(clamped, 11f * scale, PrototypeHud.Cream);
+                PrototypeHud.DrawDisc(clamped, 8f * scale, PrototypeHud.FlagRed);
+                PrototypeHud.DrawIcon(HudIcon.Flag, flagRect, PrototypeHud.Cream, PrototypeHud.FlagRed);
+                MinimapObjectiveScreenPos = canvasOrigin + clamped;
             }
             else
             {
                 MinimapObjectiveScreenPos = null;
             }
 
-            // North indicator pill.
-            Rect northPill = new(5f, 5f, 48f, 18f);
-            DrawRect(northPill, NorthPillBg);
-            DrawFrame(northPill, MinimapBorder, 1f);
-            GUI.Label(northPill, "Bắc ↑", miniNorthStyle);
+            // Understated North indicator (^ B) in top-left corner matching reference style.
+            float nx = Mathf.Round(21f * scale);
+            float ny = Mathf.Round(14f * scale);
+            PrototypeHud.DrawDisc(new Vector2(nx, ny + 10f * scale), 33f * scale, TrailShadow);
+            PrototypeHud.DrawLine(new Vector2(nx - 4f * scale, ny + 4f * scale), new Vector2(nx, ny), 1.6f, PrototypeHud.Cream);
+            PrototypeHud.DrawLine(new Vector2(nx, ny), new Vector2(nx + 4f * scale, ny + 4f * scale), 1.6f, PrototypeHud.Cream);
+            PrototypeHud.DrawShadowLabel(new Rect(nx - 10f * scale, ny + 4f * scale, 20f * scale, 16f * scale), "B", miniNorthStyle);
 
-            // Live player position and actual terrain-facing arrow (not TPS camera yaw).
+            // Live player position and terrain-facing arrow (strictly walker.FacingForward, not TPS camera yaw).
             Vector2 worldXZ = ToGroundPoint(walker.transform.position);
-            Vector2 center = Project(worldXZ, localMap);
-            center.x = Mathf.Clamp(center.x, 4f, localMap.width - 4f);
-            center.y = Mathf.Clamp(center.y, 4f, localMap.height - 4f);
+            Vector2 center = Project(worldXZ, localMap, viewBounds);
+            float inset = 20f * scale;
+            center.x = Mathf.Clamp(center.x, inset, localMap.width - inset);
+            center.y = Mathf.Clamp(center.y, inset, localMap.height - inset);
             Vector3 facing = walker.FacingForward;
             Vector2 forward = new Vector2(facing.x, -facing.z).normalized;
             if (forward.sqrMagnitude < 0.001f) forward = Vector2.down;
             Vector2 side = new(-forward.y, forward.x);
 
-            DrawPlayerArrow(center, forward, side, 9f, 5f);
+            DrawPlayerArrow(center, forward, side, 18f * scale, 11f * scale);
             MinimapPlayerScreenPos = canvasOrigin + center;
             MinimapPlayerHeading2D = forward;
         }
 
-        private void EnsureMinimapStyles()
+        private void DrawFullMapContents(Rect map)
         {
-            miniTitleStyle ??= new GUIStyle(GUI.skin.label)
+            DrawTrailSolid(map, directTrail, mapBounds, BrownTrail, 3.2f);
+            DrawTrailSolid(map, gentleTrail, mapBounds, BlueTrail, 3.2f);
+
+            if (trace.Count > 1)
             {
-                fontSize = 12,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleLeft,
-                normal = { textColor = CreamText }
-            };
-            miniHintStyle ??= new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 11,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleRight,
-                normal = { textColor = PrototypeHud.Accent }
-            };
-            miniNorthStyle ??= new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 11,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleCenter,
-                normal = { textColor = CreamText }
-            };
-            miniFooterStyle ??= new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 11,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleLeft,
-                normal = { textColor = CreamText }
-            };
-            miniCountStyle ??= new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 11,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleRight,
-                normal = { textColor = PrototypeHud.Accent }
-            };
-        }
-
-        private static bool IsClipped(string text, GUIStyle style, float availableWidth)
-        {
-            return style.CalcSize(new GUIContent(text)).x > availableWidth + 1f;
-        }
-
-        private static void DrawPlayerArrow(Vector2 center, Vector2 forward, Vector2 side, float length, float wingSpan)
-        {
-            Vector2 tail = center - forward * (length * 0.45f);
-            Vector2 tip = center + forward * length;
-            Vector2 wingBase = center + forward * (length * 0.35f);
-
-            // Dark halo for high contrast against any relief or trail color.
-            DrawDot(center, 7f, MarkerHalo);
-            DrawLine(tail, tip, 3.6f, MarkerHalo);
-            DrawLine(tip, wingBase + side * wingSpan, 3.6f, MarkerHalo);
-            DrawLine(tip, wingBase - side * wingSpan, 3.6f, MarkerHalo);
-
-            DrawDot(center, 4.5f, CreamText);
-            DrawLine(tail, tip, 2f, PlayerColor);
-            DrawLine(tip, wingBase + side * wingSpan, 2f, PlayerColor);
-            DrawLine(tip, wingBase - side * wingSpan, 2f, PlayerColor);
-        }
-
-        private static void DrawDot(Vector2 center, float size, Color color)
-        {
-            float half = size * 0.5f;
-            DrawRect(new Rect(center.x - half, center.y - half, size, size), color);
-        }
-
-        private static void DrawDiamond(Vector2 center, float size, Color color)
-        {
-            Matrix4x4 previous = GUI.matrix;
-            GUIUtility.RotateAroundPivot(45f, center);
-            DrawDot(center, size, color);
-            GUI.matrix = previous;
-        }
-
-        private static void DrawFrame(Rect rect, Color color, float thickness)
-        {
-            DrawRect(new Rect(rect.x, rect.y, rect.width, thickness), color);
-            DrawRect(new Rect(rect.x, rect.yMax - thickness, rect.width, thickness), color);
-            DrawRect(new Rect(rect.x, rect.y, thickness, rect.height), color);
-            DrawRect(new Rect(rect.xMax - thickness, rect.y, thickness, rect.height), color);
-        }
-
-        private void DrawCourse(Rect map)
-        {
-            DrawTrail(map, directTrail, BrownTrail, route.PlannedTrail == PrototypeRoute.Trail.Direct ? 5f : 3f);
-            DrawTrail(map, gentleTrail, BlueTrail, route.PlannedTrail == PrototypeRoute.Trail.Gentle ? 5f : 3f);
-            Vector2 previous = Project(trace.Peek(), map);
-            foreach (Vector2 point in trace)
-            {
-                Vector2 next = Project(point, map);
-                DrawLine(previous, next, 1.5f, WalkedTrail);
-                previous = next;
+                Vector2 previous = Project(trace.Peek(), map, mapBounds);
+                foreach (Vector2 point in trace)
+                {
+                    Vector2 next = Project(point, map, mapBounds);
+                    PrototypeHud.DrawLine(previous, next, 1.8f, WalkedTrail);
+                    previous = next;
+                }
             }
 
-            DrawWaypoint(map, directTrail[0], "Trạm nghỉ", WalkedTrail);
+            if (directTrail != null && directTrail.Length > 0)
+            {
+                DrawDot(Project(ToGroundPoint(directTrail[0]), map, mapBounds), 8f, PrototypeHud.CompleteGreen);
+                DrawDot(Project(ToGroundPoint(directTrail[^1]), map, mapBounds), 9f, LookoutColor);
+            }
             if (junctionPoint.HasValue)
             {
-                DrawWaypoint(map, junctionPoint.Value, "Ngã rẽ", JunctionColor, 6f);
+                DrawDot(Project(ToGroundPoint(junctionPoint.Value), map, mapBounds), 8f, JunctionColor);
             }
-            DrawWaypoint(map, directTrail[^1], "Đài ngắm", LookoutColor);
-            GUI.Label(new Rect(12f, 8f, 40f, 23f), "Bắc ↑");
 
-            Vector2 position = ToGroundPoint(walker.transform.position);
-            if (!mapBounds.Contains(position))
+            Vector3? activePoint = ActiveObjectivePoint;
+            if (activePoint.HasValue)
             {
-                GUI.Label(new Rect(11f, map.height - 27f, map.width - 22f, 22f), "Bạn đã ra ngoài bản đồ");
-                return;
+                Vector2 target = Project(ToGroundPoint(activePoint.Value), map, mapBounds);
+                Rect flagRect = new(target.x - 6f, target.y - 18f, 20f, 20f);
+                PrototypeHud.DrawDisc(target, 9f, MarkerHalo);
+                PrototypeHud.DrawIcon(HudIcon.Flag, flagRect, PrototypeHud.Cream, PrototypeHud.FlagRed);
             }
-            Vector2 center = Project(position, map);
+
+            Vector2 center = Project(ToGroundPoint(walker.transform.position), map, mapBounds);
             Vector3 facing = walker.FacingForward;
             Vector2 forward = new Vector2(facing.x, -facing.z).normalized;
             if (forward.sqrMagnitude < 0.001f) forward = Vector2.down;
             Vector2 side = new(-forward.y, forward.x);
-            DrawPlayerArrow(center, forward, side, 10f, 5f);
+            DrawPlayerArrow(center, forward, side, 12f, 6.5f);
         }
 
-        private void DrawTrail(Rect map, Vector3[] trail, Color color, float thickness)
+        private void DrawDottedAmberTrail(Rect localMap, Vector3[] points, Rect bounds, float stepPx, float dotSize)
         {
-            for (int i = 1; i < trail.Length; i++)
+            if (points == null || points.Length < 2)
             {
-                DrawLine(Project(ToGroundPoint(trail[i - 1]), map), Project(ToGroundPoint(trail[i]), map), thickness, color);
+                return;
+            }
+
+            float carry = 0f;
+            for (int i = 1; i < points.Length; i++)
+            {
+                Vector2 a = Project(ToGroundPoint(points[i - 1]), localMap, bounds);
+                Vector2 b = Project(ToGroundPoint(points[i]), localMap, bounds);
+                Vector2 seg = b - a;
+                float len = seg.magnitude;
+                if (len < 0.5f)
+                {
+                    continue;
+                }
+                Vector2 dir = seg / len;
+                float dist = carry;
+                while (dist <= len)
+                {
+                    Vector2 p = a + dir * dist;
+                    if (p.x >= -dotSize && p.x <= localMap.width + dotSize && p.y >= -dotSize && p.y <= localMap.height + dotSize)
+                    {
+                        PrototypeHud.DrawDisc(p, dotSize + 2f, MarkerHalo);
+                        PrototypeHud.DrawDisc(p, dotSize, TrailGold);
+                    }
+                    dist += stepPx;
+                }
+                carry = dist - len;
             }
         }
 
-        private void DrawWaypoint(Rect map, Vector3 worldPoint, string label, Color color, float markerSize = 8f)
+        private void DrawTrailSolid(Rect map, Vector3[] points, Rect bounds, Color color, float width)
         {
-            Vector2 point = Project(ToGroundPoint(worldPoint), map);
-            float half = markerSize * 0.5f;
-            DrawRect(new Rect(point.x - half, point.y - half, markerSize, markerSize), color);
-            float labelX = point.x >= 76f ? point.x - 72f : point.x + half + 4f;
-            labelX = Mathf.Clamp(labelX, 4f, Mathf.Max(4f, map.width - 70f));
-            float labelY = Mathf.Clamp(point.y - 11f, 2f, Mathf.Max(2f, map.height - 22f));
-            GUI.Label(new Rect(labelX, labelY, 68f, 22f), label);
+            if (points == null || points.Length < 2)
+            {
+                return;
+            }
+
+            Vector2 previous = Project(ToGroundPoint(points[0]), map, bounds);
+            for (int i = 1; i < points.Length; i++)
+            {
+                Vector2 next = Project(ToGroundPoint(points[i]), map, bounds);
+                PrototypeHud.DrawLine(previous, next, width, color);
+                previous = next;
+            }
         }
 
-        private static void DrawLegend(float x, float y, Color color, string label)
+        private void EnsureMinimapStyles()
         {
-            DrawRect(new Rect(x, y + 9f, 12f, 3f), color);
-            GUI.Label(new Rect(x + 17f, y, 52f, 21f), label);
+            int key = Mathf.RoundToInt(PrototypeHud.Scale * 100f);
+            if (miniFooterStyle != null && cachedScaleKey == key)
+            {
+                return;
+            }
+            cachedScaleKey = key;
+
+            titleStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(16),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft,
+                normal = { textColor = PrototypeHud.Cream }
+            };
+            fullCloseStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(12),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleRight,
+                normal = { textColor = PrototypeHud.Accent }
+            };
+            fullFooterStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(13),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft,
+                normal = { textColor = PrototypeHud.Cream }
+            };
+            miniNorthStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(12),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.UpperCenter,
+                normal = { textColor = PrototypeHud.Cream }
+            };
+            miniFooterStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(15),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft,
+                normal = { textColor = PrototypeHud.Cream }
+            };
+            miniMetricStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(15),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleRight,
+                normal = { textColor = PrototypeHud.CreamMuted }
+            };
+            miniHintStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(14),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleRight,
+                normal = { textColor = PrototypeHud.Accent }
+            };
         }
 
-        private static void DrawLine(Vector2 start, Vector2 end, float thickness, Color color)
+        private static void DrawPlayerArrow(Vector2 center, Vector2 forward, Vector2 side, float length, float wingSpan)
         {
-            Vector2 span = end - start;
+            Vector2 tail = center - forward * (length * 0.06f);
+            Vector2 tip = center + forward * length;
+            Vector2 leftWing = center - forward * (length * 0.5f) + side * wingSpan;
+            Vector2 rightWing = center - forward * (length * 0.5f) - side * wingSpan;
+
             Matrix4x4 previous = GUI.matrix;
-            GUIUtility.RotateAroundPivot(Mathf.Atan2(span.y, span.x) * Mathf.Rad2Deg, start);
-            DrawRect(new Rect(start.x, start.y - thickness * 0.5f, span.magnitude, thickness), color);
+            GUIUtility.RotateAroundPivot(Vector2.SignedAngle(Vector2.up, forward), center);
+            PrototypeHud.DrawDownTriangle(center + Vector2.up * (length * .25f), wingSpan * 2.1f, length * 1.5f, MarkerHalo);
             GUI.matrix = previous;
+            PrototypeHud.DrawLine(tip, leftWing, 3.8f, MarkerHalo);
+            PrototypeHud.DrawLine(tip, rightWing, 3.8f, MarkerHalo);
+            PrototypeHud.DrawLine(leftWing, tail, 3.2f, MarkerHalo);
+            PrototypeHud.DrawLine(rightWing, tail, 3.2f, MarkerHalo);
+
+            PrototypeHud.DrawLine(tip, leftWing, 2.0f, PlayerArrowFill);
+            PrototypeHud.DrawLine(tip, rightWing, 2.0f, PlayerArrowFill);
+            PrototypeHud.DrawLine(leftWing, tail, 1.6f, PlayerArrowFill);
+            PrototypeHud.DrawLine(rightWing, tail, 1.6f, PlayerArrowFill);
         }
 
-        private static void DrawRect(Rect rect, Color color)
+        private static void DrawDot(Vector2 center, float size, Color color)
         {
-            Color previous = GUI.color;
-            GUI.color = color;
-            GUI.DrawTexture(rect, Texture2D.whiteTexture);
-            GUI.color = previous;
+            PrototypeHud.DrawDisc(center, size, color);
         }
 
-        private Vector2 Project(Vector2 position, Rect rect)
+        private void DrawLegend(float x, float y, Color swatch, string label)
+        {
+            float scale = PrototypeHud.Scale;
+            PrototypeHud.Fill(new Rect(x, y + Mathf.Round(5f * scale), Mathf.Round(10f * scale), Mathf.Round(8f * scale)), swatch);
+            GUI.Label(new Rect(x + Mathf.Round(14f * scale), y, Mathf.Round(72f * scale), Mathf.Round(18f * scale)), label, fullFooterStyle);
+        }
+
+        private static Vector2 Project(Vector2 position, Rect rect, Rect bounds)
         {
             return new Vector2(
-                rect.x + (position.x - mapBounds.xMin) / mapBounds.width * rect.width,
-                rect.y + (mapBounds.yMax - position.y) / mapBounds.height * rect.height);
+                rect.x + (position.x - bounds.xMin) / bounds.width * rect.width,
+                rect.y + (bounds.yMax - position.y) / bounds.height * rect.height);
         }
 
         private static Vector2 ToGroundPoint(Vector3 position) => new(position.x, position.z);
@@ -543,47 +686,74 @@ namespace TrekkingOnline.Prototype
 
         private Texture2D CreateReliefMap()
         {
-            int size = applyHillshade ? 160 : 128;
-            var pixels = new Color32[size * size];
-            var low = new Color(0.14f, 0.26f, 0.23f);
-            var high = new Color(0.37f, 0.47f, 0.32f);
-            var contour = new Color(0.47f, 0.56f, 0.41f);
-            var water = new Color(0.20f, 0.43f, 0.54f);
-            float sampleStepX = mapBounds.width / size;
-            float sampleStepZ = mapBounds.height / size;
+            // Sample each height just once. Derive slopes and contour widths from this same grid.
+            int size = applyHillshade ? 448 : 224;
+            float stepX = mapBounds.width / size;
+            float stepZ = mapBounds.height / size;
+            var heights = new float[size * size];
+            var pixels = new Color32[heights.Length];
             for (int row = 0; row < size; row++)
             {
-                float z = Mathf.Lerp(mapBounds.yMin, mapBounds.yMax, (row + 0.5f) / size);
+                float z = mapBounds.yMin + (row + .5f) * stepZ;
                 for (int column = 0; column < size; column++)
                 {
-                    float x = Mathf.Lerp(mapBounds.xMin, mapBounds.xMax, (column + 0.5f) / size);
-                    float height = heightSampler(x, z);
-                    Color color = Color.Lerp(low, high, Mathf.InverseLerp(reliefMinHeight, reliefMaxHeight, height));
-                    if (applyHillshade)
-                    {
-                        float dx = (heightSampler(x + sampleStepX, z) - heightSampler(x - sampleStepX, z)) / (2f * sampleStepX);
-                        float dz = (heightSampler(x, z + sampleStepZ) - heightSampler(x, z - sampleStepZ)) / (2f * sampleStepZ);
-                        Vector3 normal = new Vector3(-dx, 1f, -dz).normalized;
-                        float shade = Mathf.Clamp(Vector3.Dot(normal, new Vector3(-0.45f, 0.78f, 0.43f).normalized), 0.62f, 1.18f);
-                        color = new Color(
-                            Mathf.Clamp01(color.r * shade),
-                            Mathf.Clamp01(color.g * shade),
-                            Mathf.Clamp01(color.b * shade),
-                            1f);
-                    }
-                    float contourBand = Mathf.Max(0.10f, contourInterval * 0.08f);
-                    if (height > reliefMinHeight + 1.3f && Mathf.Repeat(height - reliefMinHeight, contourInterval) < contourBand)
-                    {
-                        color = Color.Lerp(color, contour, 0.65f);
-                    }
-                    if (waterSampler != null && waterSampler(x, z))
-                    {
-                        color = water;
-                    }
-                    pixels[row * size + column] = color;
+                    float x = mapBounds.xMin + (column + .5f) * stepX;
+                    heights[row * size + column] = heightSampler(x, z);
                 }
             }
-            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+
+            var valley = new Color(.012f, .019f, .007f);
+            var slope = new Color(.063f, .085f, .035f);
+            var ridge = new Color(.204f, .245f, .071f);
+            var contour = new Color(.38f, .425f, .156f);
+            var creek = new Color(.024f, .072f, .076f);
+            Vector3 light = new Vector3(-.72f, .58f, .48f).normalized;
+            for (int row = 0; row < size; row++)
+            {
+                float z = mapBounds.yMin + (row + .5f) * stepZ;
+                for (int column = 0; column < size; column++)
+                {
+                    int index = row * size + column;
+                    float x = mapBounds.xMin + (column + .5f) * stepX;
+                    if (waterSampler != null && waterSampler(x, z))
+                    {
+                        pixels[index] = creek;
+                        continue;
+                    }
+
+                    float h = heights[index];
+                    float dx = (heights[column < size - 1 ? index + 1 : index] - heights[column > 0 ? index - 1 : index]) * .5f;
+                    float dz = (heights[row < size - 1 ? index + size : index] - heights[row > 0 ? index - size : index]) * .5f;
+                    float t = Mathf.InverseLerp(reliefMinHeight, reliefMaxHeight, h);
+                    Color tint = t < .50f ? Color.Lerp(valley, slope, t * 2f) : Color.Lerp(slope, ridge, t * 2f - 1f);
+                    float illumination = 1f;
+                    if (applyHillshade)
+                    {
+                        Vector3 normal = new Vector3(-dx / stepX, 1f, -dz / stepZ).normalized;
+                        illumination = Mathf.Clamp(.19f + Vector3.Dot(normal, light) * 1.45f, .34f, 1.62f);
+                    }
+
+                    // Lift the uphill edge and shade its foot, keeping strokes fine even across shallow slopes.
+                    float band = Mathf.Repeat(h - reliefMinHeight, contourInterval);
+                    float gradient = Mathf.Max(.001f, Mathf.Sqrt(dx * dx + dz * dz));
+                    // Suppress aliasing where many contour lines converge on steep slopes.
+                    float spacing = contourInterval / gradient;
+                    float edge = Mathf.Min(band, contourInterval - band) / gradient;
+                    float line = Mathf.SmoothStep(1f, 0f, edge / 1.6f);
+                    float shoulder = Mathf.SmoothStep(1f, 0f, band / (gradient * 6f));
+                    float shadow = Mathf.SmoothStep(1f, 0f, (contourInterval - band) / (gradient * 7f));
+                    float detail = Mathf.SmoothStep(.16f, 1f, Mathf.InverseLerp(4f, 15f, spacing));
+                    Color color = tint * (illumination * (1f + detail * (.42f * shoulder - .30f * shadow)));
+                    color = Color.Lerp(color, contour, .13f * detail * line);
+                    color.a = 1f;
+                    pixels[index] = color;
+                }
+            }
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
             texture.SetPixels32(pixels);
             texture.Apply(false, true);
             return texture;

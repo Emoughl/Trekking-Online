@@ -99,6 +99,9 @@ namespace TrekkingOnline.Prototype
             PrototypeGpsWatch gpsWatch = gameObject.AddComponent<PrototypeGpsWatch>();
             gpsWatch.Initialize(player, route, fieldMap, survival, resolvedTrailhead.y);
 
+            PrototypeCompass compass = gameObject.AddComponent<PrototypeCompass>();
+            compass.Initialize(player, route, fieldMap);
+
             // Overlay both faces of the existing model without changing the source GLB.
             Transform signs = transform.Find("Signposts");
             if (trailLabel != null && signs != null)

@@ -9,6 +9,21 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-15 — ValleyTrail, HUD tiếng Việt trên PC
+
+Dùng hình tham chiếu trang 9 GDD làm cơ sở sắp xếp thông tin. Giữ nguyên cảnh, camera, điều khiển di chuyển, luật sinh tồn, dữ liệu hành trình và cơ chế lưu hiện có.
+
+- Cột trái hiển thị tên khu vực, bề mặt đang đứng, quãng đường và thời gian hành trình. Bản đồ nhỏ ở khoảng 57% chiều cao màn hình, hướng Bắc lên trên. Lớp địa hình tạo một lần từ độ cao thật, có bóng sườn núi, đường đồng mức, tuyến chấm vàng, cờ và mũi tên nhân vật. Mở bản đồ lớn bằng **M** sẽ ẩn hai khối này.
+- Cột phải tách tên tuyến, chênh cao so với trạm và độ dốc khỏi danh sách nhiệm vụ. Biểu đồ lấy mẫu theo tuyến, dùng cùng mốc chân nhân vật với GPS. Danh sách phân biệt mốc đã qua, mốc hiện tại và mốc còn lại. Dùng **H** hoặc nhấp tiêu đề để thu gọn và mở hướng dẫn. Bảng hướng dẫn tạm ẩn khi mở **M**, **G** hoặc **C**.
+- Sáu ô **M**, **R**, **V**, **E**, **F**, **C** có hình minh họa riêng tạo bằng mã trong `PrototypeGearIcons.cs`, có phản hồi khi nhấn và hiển thị số ngụm nước còn lại. Thanh sinh tồn và cảnh báo đặt cùng cụm dưới màn hình. La bàn giữ dấu mục tiêu bên trong dải hướng khi mục tiêu ở ngoài góc hiển thị.
+- Không thêm dữ liệu mô phỏng tổ đội, chat, thời tiết hay kho đồ. Cảnh 3D vẫn dùng ánh sáng, địa hình, nhân vật và thực vật của bản hiện tại.
+
+**Kiểm thử** — Unity 6000.6.10f1 mở trực tiếp `Assets/Scenes/ValleyTrail.unity` trong bản sao `HudProject`. Đạt 435/435 kiểm tra ở lượt cuối. Đã chạy Game View 1920×1080 và 1280×720 với HUD thường, GPS, bản đồ lớn và bảng tình trạng. Kiểm tra vùng trung tâm, giao nhau giữa các bảng, kích thước chữ, thu mở hướng dẫn, sáu nút chuột, đổi góc nhìn, chọn lối 1/2, thông báo nghỉ và hoàn thành vòng 3 mốc rồi đặt lại. GPS và biểu đồ cùng ghi +1,84 m ở vị trí thử giữa dốc. Không đổi số camera, bản đồ địa hình chỉ tạo một lần.
+
+Ảnh Play Mode đã gửi để duyệt; báo cáo kiểm thử lưu riêng ngoài kho. Dùng cùng góc quay như lần trước, vị trí dừng lệch dưới một bước do nhân vật đi bằng input. Chưa thử bản build độc lập, màn hình dọc, riêng scene `MovementPrototype` hoặc mọi tình huống cảnh báo.
+
+_Đã được Product Owner duyệt ngày 2026-12-15._
+
 ### 2026-12-15 — Ghi chú kiểm thử & bàn giao cho Codex (ValleyTrail toggleable PC GPS Watch)
 
 - **Phạm vi triển khai**: Bổ sung đồng hồ GPS dạng HUD bật/tắt gọn nhẹ cho PC `ValleyTrail` (chưa làm prop 3D trên cổ tay), vỏ xanh thông đậm có tai dây/nút bên hông, chữ kem và điểm nhấn hổ phách; mặc định ẩn, chỉ hiện gợi ý gọn `G Đồng hồ GPS` góc trên-phải. Giữ nguyên hoàn toàn minimap đã duyệt (`PrototypeFieldMap.cs`), các module HUD khác, input, movement, art, scene và logic mốc.

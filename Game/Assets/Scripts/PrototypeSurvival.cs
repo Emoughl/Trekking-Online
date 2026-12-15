@@ -7,13 +7,12 @@ namespace TrekkingOnline.Prototype
     {
         public const int MaxWaterSips = 3;
 
-        private static readonly Color BarTrack = new(0.18f, 0.21f, 0.20f, 0.95f);
-        private static readonly Color FatigueCapColor = new(0.32f, 0.22f, 0.22f, 0.95f);
-        private static readonly Color StaminaColor = new(0.28f, 0.80f, 0.48f);
-        private static readonly Color StaminaLowColor = new(0.92f, 0.56f, 0.18f);
-        private static readonly Color FatigueColor = new(0.84f, 0.42f, 0.26f);
-        private static readonly Color HydrationColor = new(0.26f, 0.67f, 0.90f);
-        private static readonly Color HydrationLowColor = new(0.92f, 0.34f, 0.30f);
+        private static readonly Color FatigueCapColor = new(0.32f, 0.19f, 0.18f, 0.92f);
+        private static readonly Color StaminaColor = new(0.46f, 0.69f, 0.33f, 1f);
+        private static readonly Color StaminaLowColor = new(0.94f, 0.62f, 0.20f, 1f);
+        private static readonly Color FatigueColor = new(0.84f, 0.46f, 0.24f, 1f);
+        private static readonly Color HydrationColor = new(0.30f, 0.69f, 0.88f, 1f);
+        private static readonly Color HydrationLowColor = new(0.89f, 0.28f, 0.24f, 1f);
 
         private PrototypeWalker walker;
         private PrototypeOrbitCamera orbitCamera;
@@ -23,9 +22,20 @@ namespace TrekkingOnline.Prototype
         private string statusNotice;
         private float noticeTimer;
         private PrototypeFieldMap fieldMap;
+        private GUIStyle tileValueStyle;
+        private GUIStyle tileCaptionStyle;
         private GUIStyle valueLabel;
         private GUIStyle boldLabel;
         private GUIStyle smallLabel;
+        private GUIStyle alertStyle;
+        private GUIStyle telemetryStyle;
+        private int cachedScaleKey;
+
+        // Compact horizontal bottom strip rect (always visible) + optional lower-right C details panel & warning pill.
+        public Rect PanelRect { get; private set; }
+        public Rect ConditionDetailRect { get; private set; }
+        public Rect AlertBannerRect { get; private set; }
+        public bool LastSurvivalTextClipped { get; private set; }
 
         public float Stamina { get; private set; } = 100f;
         public float Fatigue { get; private set; }
@@ -201,43 +211,253 @@ namespace TrekkingOnline.Prototype
                 return;
             }
 
-            boldLabel ??= new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, wordWrap = true };
-            smallLabel ??= new GUIStyle(GUI.skin.label) { fontSize = 11 };
+            EnsureStyles();
 
-            valueLabel ??= new GUIStyle(smallLabel) { alignment = TextAnchor.MiddleRight };
-            DrawConditionHud();
-        }
+            int previousDepth = GUI.depth;
+            GUI.depth = -4;
 
-        private void DrawConditionHud()
-        {
-            bool mapOpen = fieldMap != null && fieldMap.IsOpen;
-            const float width = PrototypeHud.StatusWidth;
-            float left = mapOpen ? PrototypeHud.Margin : Screen.width - width - PrototypeHud.Margin;
-            string alert = GetPriorityAlert();
-            float height = 104f + (IsConditionPanelOpen ? 152f : 0f);
-            bool hasAlert = !string.IsNullOrEmpty(alert);
-            // On short screens the notice takes the place of the shortcut reminder.
-            if (hasAlert) height += IsConditionPanelOpen ? 12f : 32f;
-            Rect panel = new(left, PrototypeHud.StatusBottom(mapOpen) - height, width, height);
-            PrototypeHud.Fill(panel, PrototypeHud.Background);
-            float x = panel.x + 10f;
-            float y = panel.y + 8f;
-            const float innerW = width - 20f;
+            bool clipped = DrawCompactBottomStrip();
+            clipped |= DrawPriorityWarningBanner();
 
             if (IsConditionPanelOpen)
             {
-                GUI.Label(new Rect(x, y, innerW, 22f), "Tình trạng cơ thể", boldLabel);
-                GUI.Label(new Rect(x, y, innerW, 22f), "C   Đóng", valueLabel);
-                y += 26f;
+                clipped |= DrawExpandedConditionDetails();
+            }
+            else
+            {
+                ConditionDetailRect = Rect.zero;
             }
 
-            DrawStaminaBar(x, y, innerW);
-            y += 22f;
-            DrawMeter(x, y, innerW, "Mệt mỏi", Fatigue, 100f, FatigueColor, $"{Fatigue:F0}%");
-            y += 22f;
-            DrawMeter(x, y, innerW, "Nước", Hydration, 100f,
-                IsDehydrated ? HydrationLowColor : HydrationColor, $"{Hydration:F0}%  ({WaterSips}/{MaxWaterSips})");
-            y += 24f;
+            LastSurvivalTextClipped = clipped;
+            GUI.depth = previousDepth;
+        }
+
+        private void EnsureStyles()
+        {
+            int key = Mathf.RoundToInt(PrototypeHud.Scale * 100f);
+            if (boldLabel != null && cachedScaleKey == key)
+            {
+                return;
+            }
+            cachedScaleKey = key;
+
+            tileValueStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(19),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft,
+                normal = { textColor = PrototypeHud.Cream }
+            };
+            tileCaptionStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(14),
+                alignment = TextAnchor.MiddleLeft,
+                normal = { textColor = PrototypeHud.CreamMuted }
+            };
+            boldLabel = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(15),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft,
+                normal = { textColor = PrototypeHud.Cream }
+            };
+            smallLabel = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(12),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft,
+                normal = { textColor = PrototypeHud.Cream }
+            };
+            valueLabel = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(12),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleRight,
+                normal = { textColor = PrototypeHud.Cream }
+            };
+            telemetryStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(12),
+                alignment = TextAnchor.MiddleLeft,
+                normal = { textColor = PrototypeHud.CreamMuted }
+            };
+            alertStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = PrototypeHud.FontSize(16),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = PrototypeHud.Accent }
+            };
+        }
+
+        private bool DrawCompactBottomStrip()
+        {
+            float scale = PrototypeHud.Scale;
+            Rect strip = PrototypeHud.SurvivalStripRect();
+            PanelRect = strip;
+
+            PrototypeHud.DrawRoundedPanel(strip, PrototypeHud.Background, PrototypeHud.WarmBorder);
+
+            float padX = Mathf.Round(8f * scale);
+            float innerW = strip.width - padX * 2f;
+            float tileW = innerW / 3f;
+            bool clipped = false;
+
+            clipped |= DrawCompactTile(
+                new Rect(strip.x + padX, strip.y, tileW, strip.height),
+                HudIcon.Stamina,
+                IsExhausted ? StaminaLowColor : StaminaColor,
+                "Thể lực",
+                $"{Stamina:F0}%",
+                Stamina / 100f,
+                EffectiveMaxStamina / 100f);
+
+            PrototypeHud.Fill(new Rect(strip.x + padX + tileW, strip.y + Mathf.Round(8f * scale), 1f, strip.height - Mathf.Round(16f * scale)),
+                PrototypeHud.Divider);
+
+            clipped |= DrawCompactTile(
+                new Rect(strip.x + padX + tileW, strip.y, tileW, strip.height),
+                HudIcon.Fatigue,
+                FatigueColor,
+                "Mệt mỏi",
+                $"{Fatigue:F0}%",
+                Fatigue / 100f,
+                1f);
+
+            PrototypeHud.Fill(new Rect(strip.x + padX + tileW * 2f, strip.y + Mathf.Round(8f * scale), 1f, strip.height - Mathf.Round(16f * scale)),
+                PrototypeHud.Divider);
+
+            clipped |= DrawCompactTile(
+                new Rect(strip.x + padX + tileW * 2f, strip.y, tileW, strip.height),
+                HudIcon.Droplet,
+                IsDehydrated ? HydrationLowColor : HydrationColor,
+                "Nước",
+                $"{Hydration:F0}%",
+                Hydration / 100f,
+                1f);
+
+            return clipped;
+        }
+
+        private bool DrawCompactTile(
+            Rect tile,
+            HudIcon icon,
+            Color meterColor,
+            string caption,
+            string valueText,
+            float fillRatio,
+            float capRatio)
+        {
+            float scale = PrototypeHud.Scale;
+            float insetX = Mathf.Round(11f * scale);
+            float x = tile.x + insetX;
+            float w = tile.width - insetX * 2f;
+
+            // Row 1: Icon + bold cream value.
+            float topY = tile.y + Mathf.Round(8f * scale);
+            float iconSize = Mathf.Round(21f * scale);
+            float valH = Mathf.Round(26f * scale);
+            Rect iconRect = new(x, topY + (valH - iconSize) * 0.5f, iconSize, iconSize);
+            PrototypeHud.DrawIcon(icon, iconRect, meterColor, PrototypeHud.Accent);
+
+            Rect valRect = new(x + iconSize + Mathf.Round(8f * scale), topY, w - iconSize - Mathf.Round(8f * scale), valH);
+            PrototypeHud.DrawShadowLabel(valRect, valueText, tileValueStyle);
+
+            // Row 2: Concise Vietnamese micro-label.
+            float capH = Mathf.Round(20f * scale);
+            float capY = topY + valH + Mathf.Round(1f * scale);
+            Rect capRect = new(x, capY, w, capH);
+            GUI.Label(capRect, caption, tileCaptionStyle);
+
+            // Row 3: Slim dark-olive meter bar.
+            float barH = Mathf.Round(8f * scale);
+            float barY = tile.yMax - barH - Mathf.Round(8f * scale);
+            float barR = barH * 0.5f;
+            Rect bar = new(x, barY, w, barH);
+            PrototypeHud.DrawRoundedRect(bar, PrototypeHud.PanelInner, barR);
+            PrototypeHud.DrawRoundedBorder(bar, PrototypeHud.WarmBorder, barR, 0.85f);
+
+            if (capRatio < 0.995f)
+            {
+                Rect blocked = new(bar.x + bar.width * capRatio, bar.y, bar.width * (1f - capRatio), bar.height);
+                PrototypeHud.DrawRoundedRect(blocked, FatigueCapColor, barR);
+            }
+            float clamped = Mathf.Clamp01(fillRatio);
+            if (clamped > 0.01f)
+            {
+                PrototypeHud.DrawRoundedRect(new Rect(bar.x, bar.y, bar.width * clamped, bar.height), meterColor, barR);
+            }
+
+            return PrototypeHud.IsTextClipped(valueText, tileValueStyle, valRect.width)
+                || PrototypeHud.IsTextClipped(caption, tileCaptionStyle, capRect.width);
+        }
+
+        private bool DrawPriorityWarningBanner()
+        {
+            string alert = GetPriorityAlert();
+            if (string.IsNullOrEmpty(alert))
+            {
+                AlertBannerRect = Rect.zero;
+                return false;
+            }
+
+            float scale = PrototypeHud.Scale;
+            float textW = alertStyle.CalcSize(new GUIContent(alert)).x;
+            float bannerW = Mathf.Clamp(textW + Mathf.Round(24f * scale), Mathf.Round(220f * scale), PanelRect.width + Mathf.Round(120f * scale));
+            float bannerH = Mathf.Round(36f * scale);
+            float x = Mathf.Clamp(PanelRect.x, PrototypeHud.Margin, Screen.width - PrototypeHud.Margin - bannerW);
+            float y = Mathf.Min(PanelRect.y, PrototypeHud.DockTop) - bannerH - PrototypeHud.PanelGap;
+            Rect banner = new(Mathf.Round(x), y, Mathf.Round(bannerW), bannerH);
+            AlertBannerRect = banner;
+
+            PrototypeHud.DrawRoundedPanel(banner, PrototypeHud.BackgroundDeep, PrototypeHud.Accent, Mathf.Round(6f * scale), 1.2f);
+            Rect labelRect = new(banner.x + 8f, banner.y, banner.width - 16f, banner.height);
+            PrototypeHud.DrawShadowLabel(labelRect, alert, alertStyle);
+            return PrototypeHud.IsTextClipped(alert, alertStyle, labelRect.width);
+        }
+
+        private bool DrawExpandedConditionDetails()
+        {
+            float scale = PrototypeHud.Scale;
+            float margin = PrototypeHud.Margin;
+            float width = PrototypeHud.RightRailWidth;
+            float pad = Mathf.Round(10f * scale);
+            float headerH = Mathf.Round(24f * scale);
+            float rowH = Mathf.Round(21f * scale);
+            float detailH = Mathf.Round(19f * scale);
+            float telemetryH = Mathf.Round(19f * scale);
+
+            float height = pad * 2f + headerH + Mathf.Round(6f * scale) + rowH * 3f
+                + Mathf.Round(6f * scale) + telemetryH + Mathf.Round(10f * scale) + detailH * 6f;
+            Rect panel = new(Screen.width - margin - width, Screen.height - margin - height, width, height);
+            ConditionDetailRect = panel;
+
+            PrototypeHud.DrawRoundedPanel(panel, PrototypeHud.Background, PrototypeHud.WarmBorderStrong);
+
+            float x = panel.x + pad;
+            float y = panel.y + pad;
+            float innerW = width - pad * 2f;
+            bool clipped = false;
+
+            const string title = "Tình trạng cơ thể";
+            const string closeHint = "[C] Đóng";
+            float closeW = Mathf.Round(66f * scale);
+            Rect titleRect = new(x, y, innerW - closeW, headerH);
+            Rect closeRect = new(x + innerW - closeW, y, closeW, headerH);
+            PrototypeHud.DrawShadowLabel(titleRect, title, boldLabel);
+            GUI.Label(closeRect, closeHint, valueLabel);
+            clipped |= PrototypeHud.IsTextClipped(title, boldLabel, titleRect.width);
+            y += headerH + Mathf.Round(2f * scale);
+            PrototypeHud.Fill(new Rect(x, y, innerW, 1f), PrototypeHud.Divider);
+            y += Mathf.Round(4f * scale);
+
+            clipped |= DrawStaminaBar(x, y, innerW, rowH);
+            y += rowH;
+            clipped |= DrawMeter(x, y, innerW, rowH, "Mệt mỏi", Fatigue, 100f, FatigueColor, $"{Fatigue:F0}%");
+            y += rowH;
+            clipped |= DrawMeter(x, y, innerW, rowH, "Nước", Hydration, 100f,
+                IsDehydrated ? HydrationLowColor : HydrationColor, $"{Hydration:F0}% ({WaterSips}/{MaxWaterSips})");
+            y += rowH + Mathf.Round(4f * scale);
 
             string pace = walker.CurrentPace switch
             {
@@ -248,65 +468,97 @@ namespace TrekkingOnline.Prototype
                 _ => "Đứng yên"
             };
             string viewTag = orbitCamera != null && orbitCamera.IsFirstPerson ? "Góc 1" : "Góc 3";
-            string telemetry = $"{walker.CurrentSurface}   {walker.CurrentSlopeDegrees:F0}°   {pace}   {viewTag}";
-            GUI.Label(new Rect(x, y, innerW, 20f), telemetry, smallLabel);
-            y += 20f;
-            if (IsConditionPanelOpen)
-            {
-                PrototypeHud.Fill(new Rect(x, y, innerW, 1f), BarTrack);
-                y += 4f;
-                Detail("Tốc độ", $"{walker.CurrentSpeed:F1} m/s");
-                Detail("Tốc độ theo dốc", $"{walker.CurrentSlopeSpeedFactor * 100f:F0}%");
-                Detail("Hồi thể lực", $"{HydrationRecoveryMultiplier * 100f:F0}%");
-                Detail("Nơi nghỉ", IsAtRestSpot ? "Hồi sức nhanh" : "Ven đường");
-                Detail("Nguồn nước", CanRefillWater ? "Nhấn F để lấy nước" : "Trạm nghỉ hoặc suối");
-                if (!hasAlert)
-                {
-                    GUI.Label(new Rect(x, y, innerW, 20f), "Shift  Chạy     Ctrl  Đi chậm     E  Nghỉ     F  Uống", smallLabel);
-                }
-            }
-            if (hasAlert)
-            {
-                GUI.Label(new Rect(x, y, innerW, 36f), alert, boldLabel);
-            }
+            string telemetry = $"{walker.CurrentSurface} · {walker.CurrentSlopeDegrees:F0}° · {pace} · {viewTag}";
+            Rect telRect = new(x, y, innerW, telemetryH);
+            GUI.Label(telRect, telemetry, telemetryStyle);
+            clipped |= PrototypeHud.IsTextClipped(telemetry, telemetryStyle, telRect.width);
+            y += telemetryH + Mathf.Round(4f * scale);
 
-            void Detail(string name, string value)
+            PrototypeHud.Fill(new Rect(x, y, innerW, 1f), PrototypeHud.Divider);
+            y += Mathf.Round(6f * scale);
+
+            clipped |= Detail("Tốc độ", $"{walker.CurrentSpeed:F1} m/s");
+            clipped |= Detail("Tốc độ theo dốc", $"{walker.CurrentSlopeSpeedFactor * 100f:F0}%");
+            clipped |= Detail("Hồi thể lực", $"{HydrationRecoveryMultiplier * 100f:F0}%");
+            clipped |= Detail("Nơi nghỉ", IsAtRestSpot ? "Hồi sức nhanh" : "Ven đường");
+            clipped |= Detail("Nguồn nước", CanRefillWater ? "Nhấn F lấy nước" : "Trạm hoặc suối");
+            const string keys = "Shift Chạy · Ctrl Chậm · E Nghỉ · F Uống";
+            Rect keysRect = new(x, y, innerW, detailH);
+            GUI.Label(keysRect, keys, telemetryStyle);
+            clipped |= PrototypeHud.IsTextClipped(keys, telemetryStyle, keysRect.width);
+
+            return clipped;
+
+            bool Detail(string name, string value)
             {
-                Rect row = new(x, y, innerW, 20f);
-                GUI.Label(row, name, smallLabel);
-                GUI.Label(row, value, valueLabel);
-                y += 20f;
+                float valW = Mathf.Round(124f * scale);
+                Rect leftRect = new(x, y, innerW - valW, detailH);
+                Rect rightRect = new(x + innerW - valW, y, valW, detailH);
+                GUI.Label(leftRect, name, telemetryStyle);
+                GUI.Label(rightRect, value, valueLabel);
+                y += detailH;
+                return PrototypeHud.IsTextClipped(name, telemetryStyle, leftRect.width)
+                    || PrototypeHud.IsTextClipped(value, valueLabel, rightRect.width);
             }
         }
 
-        private void DrawStaminaBar(float x, float y, float width)
+        private bool DrawStaminaBar(float x, float y, float width, float rowH)
         {
-            GUI.Label(new Rect(x, y - 2f, 68f, 20f), "Thể lực", smallLabel);
-            Rect bar = new(x + 68f, y + 2f, width - 134f, 12f);
-            PrototypeHud.Fill(bar, BarTrack);
+            float scale = PrototypeHud.Scale;
+            float labelW = Mathf.Round(64f * scale);
+            float readW = Mathf.Round(76f * scale);
+            float barH = Mathf.Round(9f * scale);
+            float barR = barH * 0.5f;
+
+            Rect labelRect = new(x, y, labelW, rowH);
+            GUI.Label(labelRect, "Thể lực", smallLabel);
+            Rect bar = new(x + labelW, y + Mathf.Round((rowH - barH) * 0.5f), width - labelW - readW - 6f, barH);
+            PrototypeHud.DrawRoundedRect(bar, PrototypeHud.PanelInner, barR);
+            PrototypeHud.DrawRoundedBorder(bar, PrototypeHud.WarmBorder, barR, 1f);
 
             float capRatio = Mathf.Clamp01(EffectiveMaxStamina / 100f);
             if (capRatio < 0.995f)
             {
                 Rect blocked = new(bar.x + bar.width * capRatio, bar.y, bar.width * (1f - capRatio), bar.height);
-                PrototypeHud.Fill(blocked, FatigueCapColor);
+                PrototypeHud.DrawRoundedRect(blocked, FatigueCapColor, barR);
             }
 
             float fillRatio = Mathf.Clamp01(Stamina / 100f);
-            PrototypeHud.Fill(new Rect(bar.x, bar.y, bar.width * fillRatio, bar.height),
-                IsExhausted ? StaminaLowColor : StaminaColor);
+            if (fillRatio > 0.01f)
+            {
+                PrototypeHud.DrawRoundedRect(new Rect(bar.x, bar.y, bar.width * fillRatio, bar.height),
+                    IsExhausted ? StaminaLowColor : StaminaColor, barR);
+            }
 
-            GUI.Label(new Rect(bar.xMax + 6f, y - 2f, 62f, 20f), $"{Stamina:F0}/{EffectiveMaxStamina:F0}", smallLabel);
+            string readout = $"{Stamina:F0}/{EffectiveMaxStamina:F0}";
+            Rect readRect = new(x + width - readW, y, readW, rowH);
+            GUI.Label(readRect, readout, valueLabel);
+            return PrototypeHud.IsTextClipped("Thể lực", smallLabel, labelRect.width)
+                || PrototypeHud.IsTextClipped(readout, valueLabel, readRect.width);
         }
 
-        private void DrawMeter(float x, float y, float width, string label, float value, float max, Color fill, string readout)
+        private bool DrawMeter(float x, float y, float width, float rowH, string label, float value, float max, Color fill, string readout)
         {
-            GUI.Label(new Rect(x, y - 2f, 68f, 20f), label, smallLabel);
-            Rect bar = new(x + 68f, y + 2f, width - 134f, 12f);
-            PrototypeHud.Fill(bar, BarTrack);
+            float scale = PrototypeHud.Scale;
+            float labelW = Mathf.Round(64f * scale);
+            float readW = Mathf.Round(76f * scale);
+            float barH = Mathf.Round(9f * scale);
+            float barR = barH * 0.5f;
+
+            Rect labelRect = new(x, y, labelW, rowH);
+            GUI.Label(labelRect, label, smallLabel);
+            Rect bar = new(x + labelW, y + Mathf.Round((rowH - barH) * 0.5f), width - labelW - readW - 6f, barH);
+            PrototypeHud.DrawRoundedRect(bar, PrototypeHud.PanelInner, barR);
+            PrototypeHud.DrawRoundedBorder(bar, PrototypeHud.WarmBorder, barR, 1f);
             float ratio = Mathf.Clamp01(value / max);
-            PrototypeHud.Fill(new Rect(bar.x, bar.y, bar.width * ratio, bar.height), fill);
-            GUI.Label(new Rect(bar.xMax + 6f, y - 2f, 66f, 20f), readout, smallLabel);
+            if (ratio > 0.01f)
+            {
+                PrototypeHud.DrawRoundedRect(new Rect(bar.x, bar.y, bar.width * ratio, bar.height), fill, barR);
+            }
+            Rect readRect = new(x + width - readW, y, readW, rowH);
+            GUI.Label(readRect, readout, valueLabel);
+            return PrototypeHud.IsTextClipped(label, smallLabel, labelRect.width)
+                || PrototypeHud.IsTextClipped(readout, valueLabel, readRect.width);
         }
 
         private string GetPriorityAlert()
