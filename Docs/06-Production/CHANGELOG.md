@@ -9,6 +9,18 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-15 — ValleyTrail, đánh dấu ghế nghỉ khu trại trên bản đồ lớn
+
+- Bản đồ lớn (**M**) có dấu vuông nhỏ màu xanh lục lam đậm, viền kem, bên trong là hình lều giống ô **E**. Dấu đặt đúng tâm vùng nghỉ của ghế khu trại. Chân bản đồ có thêm dòng chú thích “Chỗ nghỉ · E khi đến gần”, nằm giữa hàng màu tuyến và dòng mốc. Đây không phải waypoint hay mốc: không cờ, không khoảng cách, không đổi mục tiêu.
+- Vị trí lấy từ `ValleyCampsite.RestCenter`, cùng nguồn với `IsInRestArea` mà phím **E** dùng. Dấu chỉ được đặt khi trại thật sự được dựng, qua `PrototypeFieldMap.SetRestSpot` (tùy chọn, các cảnh khác không bị ảnh hưởng). Dấu dùng phép chiếu `Project`/`mapBounds` có sẵn. Dấu vẽ sau tuyến, trước chấm mốc, cờ và mũi tên người chơi. Kích thước 15 px ở 1080p, 12 px ở 720p. Dấu giữ nguyên khi chọn **1** hoặc **2**.
+- Bảng bản đồ cao thêm một dòng chữ (20 px ở 1080p). Bản đồ nhỏ, GPS, sinh tồn, tuyến, mốc, nhật ký, scene và phím tắt giữ nguyên. Thêm vài property chỉ đọc (`FullMapCanvasRect`, `FullMapRestMarkerRect`…) phục vụ kiểm thử.
+
+**Kiểm thử** — Chạy Unity 6000.6.10f1 Play Mode qua `ValleyTrail.unity` trên bản sao cô lập mới, không có Library hay Temp cũ. Nhật ký lưu trong sandbox. Lượt cuối đạt 195/195 kiểm tra. Đổi ngược tọa độ dấu ra thế giới cho sai số 0,000 m so với tâm vùng nghỉ; ghế thật cách 0,45 m. Đi bộ theo Lối thoải, đứng trên tuyến cách trại 7,38 m: HUD báo “Ghế gần”, khoảng cách người chơi tới dấu trên bản đồ cũng là 7,38 m. Tại ghế: HUD báo “Ghế · E”, người chơi cách dấu 0,15 m, **E** nghỉ và đứng dậy đúng. Dấu cách Lối thoải 17,3 px và Lối dốc 49,6 px ở 1080p (11,5 và 35,5 px ở 720p), không chạm chấm mốc hay cờ. Khi tạm dừng thời gian, canvas bản đồ nhỏ giống nhau từng pixel dù có hay không có dấu, đo cạnh trại và tại ghế. **J** vẫn loại trừ với **M**. **M** và **C** vẫn mở cùng lúc như trước và không chồng nhau ở cả hai độ phân giải. Chữ không bị cắt. Đi đủ vòng 3/3 (Lối thoải đi, Lối dốc về) hoàn thành một lần. Ảnh 1080p và 720p đã được xem lại. Lỗi duy nhất trên console là lỗi `SearchDatabase` của Editor đã có từ trước.
+
+**Giới hạn** — Ở 720p dấu chỉ 12 px, hình lều bên trong khoảng 8 px. Tại ghế, mũi tên người chơi che gần hết dấu. Chưa thử **E** khi bản đồ đang mở, góc nhìn 1P, tỷ lệ màn hình khác 16:9 và bản build độc lập. Chưa đo FPS.
+
+_Huy đã duyệt ảnh Play Mode và đồng ý push ngày 2026-12-15._
+
 ### 2026-12-15 — ValleyTrail, so sánh hai lối tại trạm nghỉ
 
 - Khi còn ở trạm nghỉ và chưa xuất phát, bảng nhiệm vụ hiện hai hàng gọn: **[1] Lối dốc** và **[2] Lối thoải**. Mỗi hàng có ba cột **Dài**, **TB** và **Max**. Dòng chú thích “Một chiều · dốc sau ngã rẽ, Max theo 10 m” giải thích các cột. Hàng này thay hai dòng cũ “[1] Lối dốc · [2] Lối thoải” và “WASD Di chuyển · Chuột phải Xoay”; bảng hướng dẫn phím ngay bên dưới vẫn có hai thao tác này.

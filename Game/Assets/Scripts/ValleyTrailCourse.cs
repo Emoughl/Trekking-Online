@@ -142,6 +142,8 @@ namespace TrekkingOnline.Prototype
             {
                 new ValleyCampsite(valleyTerrain).Build(scenery, campMaterial, sceneryMeshes);
                 campRestEnabled = true;
+                Vector2 rest = ValleyCampsite.RestCenter;
+                fieldMap.SetRestSpot(new Vector3(rest.x, SampleGroundHeight(rest.x, rest.y), rest.y));
                 survival.SetPlaceHints(CampCue, p => campRestEnabled && ValleyCampsite.IsInRestArea(p) ? "ghế khu trại" : null);
             }
             if (valleyTerrain != null && meadowMaterial != null)

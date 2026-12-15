@@ -19,6 +19,9 @@ namespace TrekkingOnline.Prototype
         private static readonly Color PlayerArrowFill = new(0.95f, 0.93f, 0.82f, 1f);
         private static readonly Color TrailGold = new(1f, 0.50f, 0.015f);
         private static readonly Color TrailShadow = new(0.012f, 0.009f, 0.002f, 0.65f);
+        // Deep teal square badge: distinct in hue and shape from the round checkpoint dots and both trail colours.
+        private static readonly Color RestBadgeFill = new(0.07f, 0.27f, 0.29f, 0.96f);
+        private const string RestLegendText = "Chỗ nghỉ · E khi đến gần";
         private const int MaxTracePoints = 2048;
 
         private readonly Queue<Vector2> trace = new();
@@ -33,6 +36,7 @@ namespace TrekkingOnline.Prototype
         private Vector3[] directTrail;
         private Vector3[] gentleTrail;
         private Vector3? junctionPoint;
+        private Vector3? restSpot;
         private PrototypeWalker walker;
         private PrototypeOrbitCamera orbitCamera;
         private PrototypeRoute route;
@@ -50,6 +54,7 @@ namespace TrekkingOnline.Prototype
         public bool IsOpen { get; private set; }
         public bool IsMinimapVisible { get; private set; }
         public Rect FullMapPanelRect { get; private set; }
+        public Rect FullMapCanvasRect { get; private set; }
         public Rect MinimapPanelRect { get; private set; }
         public Rect MinimapCanvasRect { get; private set; }
         public Rect MinimapViewBounds { get; private set; }
@@ -64,6 +69,11 @@ namespace TrekkingOnline.Prototype
         public Rect MapBounds => mapBounds;
         public Vector3[] DirectTrail => directTrail;
         public Vector3[] GentleTrail => gentleTrail;
+        public Vector3? RestSpot => restSpot;
+        public Vector2? FullMapRestMarkerScreenPos { get; private set; }
+        public Rect FullMapRestMarkerRect { get; private set; }
+        public Rect FullMapRestLegendRect { get; private set; }
+        public bool LastFullMapTextClipped { get; private set; }
 
         public float SampleTerrainHeight(float x, float z)
         {
@@ -146,6 +156,12 @@ namespace TrekkingOnline.Prototype
             junctionPoint = worldPoint;
         }
 
+        // Optional usable rest spot shown only on the full map (M), never on the minimap.
+        public void SetRestSpot(Vector3 worldPoint)
+        {
+            restSpot = worldPoint;
+        }
+
         public void SetTrails(Vector3[] direct, Vector3[] gentle)
         {
             directTrail = direct;
@@ -200,6 +216,10 @@ namespace TrekkingOnline.Prototype
                 ReliefTextureBuildCount++;
             }
 
+            FullMapRestMarkerScreenPos = null;
+            FullMapRestMarkerRect = Rect.zero;
+            FullMapRestLegendRect = Rect.zero;
+            FullMapCanvasRect = Rect.zero;
             if (!IsOpen)
             {
                 FullMapPanelRect = Rect.zero;
@@ -218,7 +238,7 @@ namespace TrekkingOnline.Prototype
             float aspect = mapBounds.height / Mathf.Max(1f, mapBounds.width);
             float pad = Mathf.Round(10f * scale);
             float headerH = Mathf.Round(28f * scale);
-            float footerH = Mathf.Round(44f * scale);
+            float footerH = Mathf.Round((restSpot.HasValue ? 64f : 44f) * scale);
             float maxHeight = PrototypeHud.DockTop - gutter * 2f - headerH - footerH - pad * 2f;
             float compassLeft = (Screen.width - PrototypeHud.CompassWidth) * 0.5f;
             float maxWidth = Mathf.Min(
@@ -247,21 +267,41 @@ namespace TrekkingOnline.Prototype
             GUI.Label(closeRect, "[M] Đóng", fullCloseStyle);
 
             Rect map = new(panel.x + (panelWidth - width) * 0.5f, panel.y + pad + headerH, width, height);
+            FullMapCanvasRect = map;
             GUI.DrawTexture(map, reliefMap);
             PrototypeHud.DrawRoundedBorder(map, PrototypeHud.WarmBorder, Mathf.Round(4f * scale), 1.15f);
             GUI.BeginGroup(map);
             Rect localMap = new(0f, 0f, width, height);
             DrawFullMapContents(localMap);
             GUI.EndGroup();
+            if (FullMapRestMarkerScreenPos.HasValue)
+            {
+                FullMapRestMarkerScreenPos = map.position + FullMapRestMarkerScreenPos.Value;
+                Rect local = FullMapRestMarkerRect;
+                FullMapRestMarkerRect = new Rect(local.position + map.position, local.size);
+            }
 
             float footer = map.yMax + Mathf.Round(6f * scale);
             DrawLegend(panel.x + pad, footer, BrownTrail, "Lối dốc");
             DrawLegend(panel.x + pad + Mathf.Round(82f * scale), footer, BlueTrail, "Lối thoải");
             DrawLegend(panel.x + pad + Mathf.Round(170f * scale), footer, WalkedTrail, "Đã đi");
+            float row = Mathf.Round(20f * scale);
+            bool clipped = false;
+            if (restSpot.HasValue)
+            {
+                float badge = Mathf.Round(14f * scale);
+                DrawRestBadge(new Rect(panel.x + pad, footer + row + Mathf.Round(2f * scale), badge, badge));
+                Rect legend = new(panel.x + pad + badge + Mathf.Round(5f * scale), footer + row, panelWidth - pad * 2f - badge - Mathf.Round(5f * scale), Mathf.Round(18f * scale));
+                GUI.Label(legend, RestLegendText, fullFooterStyle);
+                FullMapRestLegendRect = new Rect(panel.x + pad, legend.y, legend.xMax - panel.x - pad, legend.height);
+                clipped = PrototypeHud.IsTextClipped(RestLegendText, fullFooterStyle, legend.width);
+                footer += row;
+            }
             string goal = route.HasJunctionCheckpoint
                 ? $"Mốc {route.CompletedCheckpoints}/{route.TotalCheckpoints} · {route.CurrentObjective}"
                 : (route.ReturnedToTrailhead ? "Đã về trạm" : route.ReachedDestination ? "Về trạm nghỉ" : "Đến đài ngắm cảnh");
-            GUI.Label(new Rect(panel.x + pad, footer + Mathf.Round(20f * scale), panelWidth - pad * 2f, Mathf.Round(20f * scale)), goal, fullFooterStyle);
+            GUI.Label(new Rect(panel.x + pad, footer + row, panelWidth - pad * 2f, Mathf.Round(20f * scale)), goal, fullFooterStyle);
+            LastFullMapTextClipped = clipped || PrototypeHud.IsTextClipped(goal, fullFooterStyle, panelWidth - pad * 2f);
             GUI.depth = previousDepth;
         }
 
@@ -499,6 +539,17 @@ namespace TrekkingOnline.Prototype
                 }
             }
 
+            // Usable campsite bench (same point as the E rest check), drawn under checkpoints, flag and player.
+            if (restSpot.HasValue)
+            {
+                Vector2 rest = Project(ToGroundPoint(restSpot.Value), map, mapBounds);
+                float size = Mathf.Max(12f, Mathf.Round(15f * PrototypeHud.Scale));
+                Rect badge = new(rest.x - size * 0.5f, rest.y - size * 0.5f, size, size);
+                DrawRestBadge(badge);
+                FullMapRestMarkerScreenPos = rest;
+                FullMapRestMarkerRect = badge;
+            }
+
             if (directTrail != null && directTrail.Length > 0)
             {
                 DrawDot(Project(ToGroundPoint(directTrail[0]), map, mapBounds), 8f, PrototypeHud.CompleteGreen);
@@ -656,6 +707,16 @@ namespace TrekkingOnline.Prototype
             PrototypeHud.DrawLine(tip, rightWing, 2.0f, PlayerArrowFill);
             PrototypeHud.DrawLine(leftWing, tail, 1.6f, PlayerArrowFill);
             PrototypeHud.DrawLine(rightWing, tail, 1.6f, PlayerArrowFill);
+        }
+
+        private static void DrawRestBadge(Rect r)
+        {
+            float radius = Mathf.Round(r.width * 0.22f);
+            PrototypeHud.DrawRoundedRect(new Rect(r.x - 2f, r.y - 2f, r.width + 4f, r.height + 4f), MarkerHalo, radius + 2f);
+            PrototypeHud.DrawRoundedRect(r, RestBadgeFill, radius);
+            PrototypeHud.DrawRoundedBorder(r, PrototypeHud.Cream, radius, 1f);
+            float inset = Mathf.Round(r.width * 0.16f);
+            PrototypeHud.DrawIcon(HudIcon.Rest, new Rect(r.x + inset, r.y + inset, r.width - inset * 2f, r.height - inset * 2f), PrototypeHud.Cream, PrototypeHud.Cream);
         }
 
         private static void DrawDot(Vector2 center, float size, Color color)
