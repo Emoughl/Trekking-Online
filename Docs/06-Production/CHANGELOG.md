@@ -9,6 +9,18 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-15 — ValleyTrail, mặt suối và bờ đá
+
+- Giữ nguyên mesh mặt nước và địa hình. Shader URP tạo hai lớp gợn trôi xuôi dòng theo chiều giảm Z. Nước trong hơn ở rìa nông, có vệt bọt gần đá và phản chiếu nhẹ từ ảnh nền trời Alps sẵn có. Cảnh vẫn dùng một camera.
+- `ValleyCreekBanks` tạo sỏi, cụm đá và cỏ theo từng đoạn 20 m khi nạp cảnh. Đá dùng lại texture Marble Cliff 02 và Rocky Trail đã ghi nguồn trong danh mục asset. Cỏ dùng vật liệu Meadow. Đá và cỏ chỉ để hiển thị, không có collider riêng.
+- Chạy `python3 ArtSource/generate_creek_flow.py` để tạo lại `CreekFlow.png` 256×256 trong thư mục tạm mới. Kênh RG lưu độ dốc, kênh B điều biến vệt nước. Import dạng dữ liệu tuyến tính, lặp, bật mipmap. Trình tạo cảnh dùng lại vật liệu suối và gắn vật liệu bờ như trong scene đã lưu.
+
+**Kiểm thử** — Unity 6000.6.10f1 Play Mode mở `Assets/Scenes/ValleyTrail.unity` trên bản sao cô lập. Lượt cuối đạt 58/58 kiểm tra. Đã đi từ ngã rẽ theo lối thoải tới suối và lên bờ tây nam. Phím **F** không nạp ở cách tim suối 6,81 m và nạp đầy ở 6,18 m. Mở và đóng **M** giữ nguyên tuyến và mốc. Đã đổi góc nhìn bằng **V** và đối chiếu ảnh Game View 1920×1080 trước và sau ở cùng vị trí. Hai tuyến, địa hình và 17 collider giữ nguyên.
+
+**Giới hạn** — Unity Editor báo `ArgumentOutOfRangeException` trong `SearchDatabase` cả trước và sau khi sửa. Báo cáo cuối ghi riêng lỗi này và không phát hiện lỗi mới. Đá sát mép nước có thể che chân khi đi xuyên qua cụm đá. Chưa đo hiệu năng GPU hoặc thử bản build độc lập.
+
+_Đã được Product Owner duyệt ngày 2026-12-15._
+
 ### 2026-12-15 — ValleyTrail, HUD tiếng Việt trên PC
 
 Dùng hình tham chiếu trang 9 GDD làm cơ sở sắp xếp thông tin. Giữ nguyên cảnh, camera, điều khiển di chuyển, luật sinh tồn, dữ liệu hành trình và cơ chế lưu hiện có.

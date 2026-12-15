@@ -63,7 +63,6 @@ namespace TrekkingOnline.Prototype
         private static readonly Color GentleTrailColor = new(0.22f, 0.53f, 0.68f);
         private static readonly Color ArrowWhiteColor = new(0.99f, 0.96f, 0.85f);
         private static readonly Color LookoutGoldColor = new(0.97f, 0.75f, 0.19f);
-        private static readonly Color CreekWaterColor = new(0.22f, 0.49f, 0.60f);
 
         [MenuItem("Trekking Online/Rebuild Valley Trail Scene")]
         public static void BuildScene()
@@ -83,7 +82,7 @@ namespace TrekkingOnline.Prototype
             Material arrowMat = CreateLitMaterial(AssetRoot + "/SignArrow.mat", ArrowWhiteColor, 0.15f);
             Material trailheadMat = CreateLitMaterial(AssetRoot + "/TrailheadMarker.mat", ArrowWhiteColor, 0.15f);
             Material lookoutMat = CreateLitMaterial(AssetRoot + "/LookoutMarker.mat", LookoutGoldColor, 0.25f);
-            Material creekMat = CreateLitMaterial(AssetRoot + "/ValleyCreek.mat", CreekWaterColor, 0.72f);
+            Material creekMat = AssetDatabase.LoadAssetAtPath<Material>(AssetRoot + "/ValleyCreek.mat");
             Material pineTrunkMat = CreateLitMaterial(AssetRoot + "/PineTrunk.mat", new Color(0.27f, 0.19f, 0.13f), 0.1f);
             Material pineFoliageA = CreateLitMaterial(AssetRoot + "/PineFoliageDark.mat", new Color(0.13f, 0.27f, 0.19f), 0.12f);
             Material pineFoliageB = CreateLitMaterial(AssetRoot + "/PineFoliageMid.mat", new Color(0.18f, 0.34f, 0.22f), 0.12f);
@@ -258,6 +257,8 @@ namespace TrekkingOnline.Prototype
                 AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Highlands/AlpineSky.mat");
             serializedCourse.FindProperty("meadowMaterial").objectReferenceValue =
                 AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Highlands/Meadow.mat");
+            serializedCourse.FindProperty("creekBankMaterial").objectReferenceValue =
+                AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Highlands/CreekBank.mat");
             serializedCourse.FindProperty("trailheadPoint").objectReferenceValue = trailheadT;
             serializedCourse.FindProperty("junctionPoint").objectReferenceValue = junctionT;
             serializedCourse.FindProperty("lookoutPoint").objectReferenceValue = lookoutT;

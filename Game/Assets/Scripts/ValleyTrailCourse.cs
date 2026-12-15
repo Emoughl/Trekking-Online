@@ -22,7 +22,8 @@ namespace TrekkingOnline.Prototype
         [SerializeField] private GameObject trailLabel;
         [SerializeField] private Material alpineSky;
         [SerializeField] private Material meadowMaterial;
-        private readonly List<Mesh> meadowMeshes = new();
+        [SerializeField] private Material creekBankMaterial;
+        private readonly List<Mesh> sceneryMeshes = new();
 
         [Header("Trail & Map Tuning")]
         [SerializeField] private float trailCorridorHalfWidth = 4.6f;
@@ -130,12 +131,17 @@ namespace TrekkingOnline.Prototype
                 sun.intensity = 1.42f;
             }
             if (valleyTerrain != null && meadowMaterial != null)
-                ValleyMeadow.Populate(valleyTerrain, meadowMaterial, meadowMeshes);
+            {
+                ValleyMeadow.Populate(valleyTerrain, meadowMaterial, sceneryMeshes);
+                Transform creek = transform.Find("Valley Scenery/Mountain Creek");
+                if (creek != null && creekBankMaterial != null)
+                    new ValleyCreekBanks(valleyTerrain).Populate(creek, creekBankMaterial, meadowMaterial, sceneryMeshes);
+            }
         }
 
         private void OnDestroy()
         {
-            foreach (Mesh mesh in meadowMeshes) Destroy(mesh);
+            foreach (Mesh mesh in sceneryMeshes) Destroy(mesh);
         }
 
         public float SampleGroundHeight(float x, float z)
