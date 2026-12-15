@@ -23,6 +23,34 @@ namespace TrekkingOnline.Prototype
         private PrototypeJournal journal;
         private float trailheadGroundY;
 
+        // Along-route distance: a position counts as on the active route within EnterLateralMeters (horizontal) and
+        // RouteVerticalMeters (same height test as the route corridor), and keeps that fix out to StayLateralMeters.
+        public const float EnterLateralMeters = 4f;
+        public const float StayLateralMeters = 5f;
+        public const float RouteVerticalMeters = 3.5f;
+        public const float TargetOnRouteMeters = 1f;
+        public const string RouteDistanceLabel = "Theo lối (ngang)";
+        public const string StraightDistanceLabel = "Chim bay (ngang)";
+
+        public enum RouteDistanceStatus
+        {
+            NotComputed,
+            NoTarget,
+            OnRoute,
+            OffRoute,
+            Ambiguous,
+            TargetNotOnRoute,
+            InvalidTrail
+        }
+
+        private TrailPathLocator locatorA;
+        private TrailPathLocator locatorB;
+        private TrailPathLocator targetLocator;
+        private Vector3 cachedTarget;
+        private TrailPathLocator.Result cachedTargetResult;
+        private float cachedTargetAlong;
+        private bool routeFixLatched;
+
         private Keyboard activeKeyboard;
         private string keyboardLayout;
         private KeyControl toggleKey;
@@ -57,6 +85,17 @@ namespace TrekkingOnline.Prototype
         public string NextCheckpointName { get; private set; } = "Ngã rẽ";
         public float? StraightLineDistanceMeters { get; private set; }
         public bool HasActiveDistance => StraightLineDistanceMeters.HasValue;
+
+        // Estimated horizontal walking distance along the active trail to the next checkpoint; null when the player
+        // cannot be placed on that trail with confidence (then the watch shows StraightLineDistanceMeters).
+        public float? RouteDistanceMeters { get; private set; }
+        public RouteDistanceStatus RouteStatus { get; private set; } = RouteDistanceStatus.NotComputed;
+        public float RouteLateralMeters { get; private set; } = float.PositiveInfinity;
+        public float RouteAlongMeters { get; private set; }
+        public float RouteTargetAlongMeters { get; private set; }
+        public bool IsDistanceAlongRoute => RouteDistanceMeters.HasValue;
+        public float? DisplayedDistanceMeters => RouteDistanceMeters ?? StraightLineDistanceMeters;
+        public string DistanceLabel => IsDistanceAlongRoute ? RouteDistanceLabel : StraightDistanceLabel;
 
         public void Initialize(
             PrototypeWalker player,
@@ -93,6 +132,7 @@ namespace TrekkingOnline.Prototype
         private void HandleRespawned()
         {
             IsToggledOn = false;
+            routeFixLatched = false;
             RefreshTelemetry();
         }
 
@@ -176,6 +216,7 @@ namespace TrekkingOnline.Prototype
             {
                 NextCheckpointName = "Đã hoàn thành";
                 StraightLineDistanceMeters = null;
+                ClearRouteDistance(RouteDistanceStatus.NoTarget);
                 return;
             }
 
@@ -186,12 +227,92 @@ namespace TrekkingOnline.Prototype
                 Vector3 pos = walker.transform.position;
                 Vector2 deltaXZ = new(target.Value.x - pos.x, target.Value.z - pos.z);
                 StraightLineDistanceMeters = deltaXZ.magnitude;
+                RefreshRouteDistance(target.Value, pos, deltaXZ.magnitude);
             }
             else
             {
                 NextCheckpointName = route != null ? route.CurrentObjective : "—";
                 StraightLineDistanceMeters = null;
+                ClearRouteDistance(RouteDistanceStatus.NoTarget);
             }
+        }
+
+        // Only while the watch face is shown. The target and the player are both projected onto the active trail;
+        // the estimate is the distance between them along it, never less than the straight-line distance.
+        private void RefreshRouteDistance(Vector3 target, Vector3 position, float straightLine)
+        {
+            if (!IsVisible || fieldMap == null)
+            {
+                ClearRouteDistance(RouteDistanceStatus.NotComputed);
+                return;
+            }
+
+            TrailPathLocator locator = LocatorFor(fieldMap.ActiveTrailPoints);
+            if (locator == null || !locator.IsValid)
+            {
+                ClearRouteDistance(RouteDistanceStatus.InvalidTrail);
+                return;
+            }
+
+            if (locator != targetLocator || target != cachedTarget)
+            {
+                targetLocator = locator;
+                cachedTarget = target;
+                cachedTargetResult = locator.Locate(target, TargetOnRouteMeters, RouteVerticalMeters, out cachedTargetAlong, out _);
+                routeFixLatched = false;
+            }
+            if (cachedTargetResult != TrailPathLocator.Result.OnPath)
+            {
+                ClearRouteDistance(RouteDistanceStatus.TargetNotOnRoute);
+                return;
+            }
+
+            float limit = routeFixLatched ? StayLateralMeters : EnterLateralMeters;
+            TrailPathLocator.Result fix = locator.Locate(position, limit, RouteVerticalMeters, out float along, out float lateral);
+            if (fix != TrailPathLocator.Result.OnPath)
+            {
+                ClearRouteDistance(fix == TrailPathLocator.Result.Ambiguous ? RouteDistanceStatus.Ambiguous
+                    : fix == TrailPathLocator.Result.Invalid ? RouteDistanceStatus.InvalidTrail
+                    : RouteDistanceStatus.OffRoute);
+                return;
+            }
+
+            routeFixLatched = true;
+            RouteStatus = RouteDistanceStatus.OnRoute;
+            RouteLateralMeters = lateral;
+            RouteAlongMeters = along;
+            RouteTargetAlongMeters = cachedTargetAlong;
+            RouteDistanceMeters = Mathf.Max(Mathf.Abs(cachedTargetAlong - along), straightLine);
+        }
+
+        private void ClearRouteDistance(RouteDistanceStatus status)
+        {
+            routeFixLatched = false;
+            RouteStatus = status;
+            RouteDistanceMeters = null;
+            RouteLateralMeters = float.PositiveInfinity;
+            RouteAlongMeters = 0f;
+            RouteTargetAlongMeters = 0f;
+        }
+
+        // Two cached slots (Direct and Gentle); a locator is built once per trail array.
+        private TrailPathLocator LocatorFor(Vector3[] trail)
+        {
+            if (trail == null)
+            {
+                return null;
+            }
+            if (locatorA != null && locatorA.IsBuiltFrom(trail))
+            {
+                return locatorA;
+            }
+            if (locatorB != null && locatorB.IsBuiltFrom(trail))
+            {
+                return locatorB;
+            }
+            locatorB = locatorA;
+            locatorA = new TrailPathLocator(trail);
+            return locatorA;
         }
 
         private string ResolveCheckpointName()
@@ -364,7 +485,7 @@ namespace TrekkingOnline.Prototype
             PrototypeHud.Fill(new Rect(x, y, w, 1f), PrototypeHud.Divider);
             y += Mathf.Round(5f * scale);
 
-            // Next checkpoint & straight-line horizontal distance, or completion without stale distance.
+            // Next checkpoint & horizontal distance (along the trail when located on it, else straight line), or completion.
             bool finished = route != null && route.ReturnedToTrailhead;
             string cpCaption = finished ? "HOÀN THÀNH" : "MỐC KẾ TIẾP";
             string cpProgress = route != null && route.HasJunctionCheckpoint
@@ -402,10 +523,10 @@ namespace TrekkingOnline.Prototype
                 GUI.Label(doneRect, doneSub, distanceLabelStyle);
                 clipped |= PrototypeHud.IsTextClipped(doneSub, distanceLabelStyle, doneRect.width);
             }
-            else if (StraightLineDistanceMeters.HasValue)
+            else if (DisplayedDistanceMeters.HasValue)
             {
-                const string distLabel = "Chim bay (ngang)";
-                string distValue = $"{StraightLineDistanceMeters.Value:F0} m";
+                string distLabel = DistanceLabel;
+                string distValue = $"{DisplayedDistanceMeters.Value:F0} m";
                 float distW = Mathf.Round(66f * scale);
                 Rect distLabelRect = new(x, y, w - distW, subH);
                 Rect distValRect = new(x + w - distW, y, distW, subH);

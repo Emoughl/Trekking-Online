@@ -9,6 +9,41 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — ValleyTrail, đồng hồ GPS (G) ước tính quãng đường theo lối tới mốc kế tiếp
+
+Đã kiểm thử trong phạm vi làm việc qua đêm Huy cho phép. Không build lại `.app`; bản playtest đã giao không thay đổi.
+
+- **Hiển thị:** dòng khoảng cách sẵn có của đồng hồ GPS giờ có hai dạng. Vẫn một dòng, cùng chỗ, cùng cỡ chữ.
+  - **Theo lối (ngang)**: khi xác định chắc chắn người chơi đang ở trên lối đang chọn. Số mét là quãng đường dọc theo các waypoint thật của lối, từ điểm chiếu của người chơi tới mốc kế tiếp (ngã rẽ, đài ngắm cảnh, rồi trạm nghỉ khi về).
+  - **Chim bay (ngang)**: khi ở ngoài lối, đi nhầm nhánh, hoặc vị trí không rõ (giữa hai đoạn lối gấp khúc sát nhau). Đây là khoảng cách đường thẳng ngang, công thức và giá trị giữ nguyên như trước.
+  - Không có thời gian dự kiến, cũng không tính theo độ dốc. "(ngang)" nghĩa là chỉ đo trên mặt phẳng ngang, giống bảng so sánh hai lối.
+- **Quy ước mét:** chỉ tính khoảng cách ngang XZ giữa các waypoint, giống `PrototypeRoute.MeasureTrail`. Tổng chiều dài trùng `OneWayMeters` của bảng so sánh: Lối dốc 355,91 m, Lối thoải 626,17 m. Giá trị hiển thị không bao giờ nhỏ hơn khoảng cách đường thẳng, nên không về 0 khi mốc còn xa.
+- **Lối đang chọn:** dùng đúng logic sẵn có của bản đồ (`IsGentleRouteActive`): lối đã chọn bằng 1/2; nếu chưa chọn thì theo lối đã đi; mặc định Lối dốc. Đoạn chung từ trạm tới ngã rẽ nằm trên cả hai lối. Lượt về đi lối kia (khác lối đang chọn) hiện "Chim bay" cho tới khi về lại đoạn chung.
+- **Khi nào coi là "trên lối":**
+  - cách tim lối tối đa 4 m theo phương ngang; khi đã trên lối thì giữ tới 5 m để chữ không nhấp nháy ở mép;
+  - lệch cao tối đa 3,5 m so với lối, như phép thử hành lang lối của `PrototypeRoute`;
+  - không có đoạn lối khác (khúc cua gấp song song, chỗ lối tự cắt) cũng nằm trong tầm đó. Nếu có thì coi là không rõ và hiện "Chim bay".
+- **Lỗi dữ liệu:** waypoint rỗng, một điểm, NaN, hoặc mốc không nằm trên lối đều quay về "Chim bay". Waypoint lặp liền nhau được bỏ qua.
+- **Code:** thêm `TrailPathLocator` (tệp mới + `.meta`). Chiều dài cộng dồn được tính một lần cho mỗi mảng waypoint; mỗi lần chiếu không cấp phát bộ nhớ. `PrototypeGpsWatch` chỉ tính khi đồng hồ đang hiện (không bị M/C/J che). `StraightLineDistanceMeters`, `HasActiveDistance`, phím G, việc M/C/J tạm ẩn đồng hồ, tên mốc, trạng thái hoàn thành và R giữ nguyên. Không đổi bản đồ nhỏ/lớn, cài đặt HUD, luật mốc, sinh tồn, scene hay định dạng lưu.
+
+**Kiểm thử** — Unity 6000.6.10f1 `-batchmode`, Play Mode `ValleyTrail.unity` trên bản sao cô lập (tên công ty/sản phẩm riêng, HOME riêng, nhật ký và cài đặt trỏ vào sandbox). Bàn phím ảo qua Input System. Kết quả: 119/119 kiểm tra đạt, 0 lỗi console.
+- **Hình học tổng hợp:** khúc cua gấp song song cách 8 m và 4 m, hai đoạn chồng nhau lệch cao 6 m, khúc cua tròn, lối tự cắt, đi dốc 30 m trên 40 m ngang (tính 40 m), waypoint lặp/NaN/rỗng. Cùng đầu vào chạy 1000 lần cho kết quả như nhau.
+- **Dữ liệu thật của hai lối:**
+  - tim lối được định vị đúng 100% từng mét, sai số 0;
+  - lưới 1 m quanh mỗi lối (cao độ địa hình) được đối chiếu với phép kiểm brute-force độc lập: không lần nào bám nhầm sang đoạn khác;
+  - Lối thoải có hai đoạn gấp khúc cách 6,4 m; ở giữa chúng đồng hồ hiện "Chim bay";
+  - trên Lối dốc, các đoạn lối gần nhau luôn lệch cao hơn 3,5 m.
+- **Hành trình thật:** chuyển mốc thật qua ngã rẽ → đài → trạm, kết hợp đi bộ thật bằng W và dịch chuyển. Đã thử:
+  - lối dốc đã chọn; chưa chọn rồi đi Lối thoải; tới đài trước ngã rẽ (hiện 602 m theo lối, không phải 0);
+  - đi nhầm nhánh, xa lối 40 m, mép lối 3/4,5/7 m;
+  - quét tim lối mỗi 3 m: giá trị giảm đều, khớp phần lối còn lại;
+  - lượt về theo cùng lối và theo lối kia, hoàn thành (không còn số cũ), R, G, M, C, J;
+  - mảng waypoint hỏng truyền qua đồng hồ.
+- **Bộ nhớ:** đếm bằng bộ đếm Unity "GC Allocated In Frame". Một khung thêm 20.000 lần cập nhật đồng hồ hay 20.000 lần chiếu: 0 lần cấp phát.
+- **Chữ:** đo bằng CalcSize với font IMGUI mặc định ở 720p/900p/1080p × 3 cỡ HUD: "Theo lối (ngang)" (73–109 px) và "Chim bay (ngang)" (79–119 px) đều vừa chỗ trống (217–355 px). Số dài nhất "636 m" cũng vừa ô giá trị.
+
+**Giới hạn** — Batch mode không chạy OnGUI: chưa có ảnh chụp, chưa thấy tận mắt chữ trên đồng hồ, chưa đo khung hình. Khi chưa chọn lối mà đã đi vào hành lang của cả hai lối (lượt đi "Mixed"), logic sẵn có của bản đồ chọn Lối dốc; khi đó trên Lối thoải đồng hồ hiện "Chim bay". Trường hợp này chưa chạy thử riêng. Quãng đường là ước tính theo tim lối, không phải quãng bước chân thật.
+
 ### 2026-12-16 — ValleyTrail, bảng “Tùy chỉnh HUD” bằng chuột trên PC
 
 Đã kiểm thử thao tác và kích thước bố cục theo phạm vi làm việc qua đêm Huy duyệt. Không build lại `.app`; bản playtest đã giao không thay đổi.
