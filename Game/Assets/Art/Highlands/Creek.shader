@@ -5,6 +5,9 @@ Shader "Trekking/Creek"
         _Flow ("Ripple slopes and eddies", 2D) = "gray" {}
         _Sky ("Valley sky", 2D) = "black" {}
         _Speed ("Current (m/s)", Range(0, 2)) = 0.86
+        _Lake ("Still lake (0 creek, 1 tarn)", Range(0, 1)) = 0
+        _Shallow ("Shallow water", Color) = (0.072, 0.253, 0.199, 1)
+        _Deep ("Deep water", Color) = (0.008, 0.085, 0.108, 1)
     }
     SubShader
     {
@@ -26,6 +29,9 @@ Shader "Trekking/Creek"
             TEXTURE2D(_Sky); SAMPLER(sampler_Sky);
             CBUFFER_START(UnityPerMaterial)
                 float _Speed;
+                float _Lake;
+                half4 _Shallow;
+                half4 _Deep;
             CBUFFER_END
             struct Varyings
             {
@@ -35,15 +41,14 @@ Shader "Trekking/Creek"
                 half fog : TEXCOORD2;
             };
 
-            Varyings Vert(float3 p : POSITION)
+            Varyings Vert(float3 p : POSITION, float2 uv : TEXCOORD0)
             {
                 Varyings o;
                 o.world = TransformObjectToWorld(p);
                 o.clip = TransformWorldToHClip(o.world);
                 o.fog = ComputeFogFactor(o.clip.z);
-                // Local transverse distance and longitudinal slope along CreekCenterX.
-                float a = (o.world.z + 10) * .042;
-                o.channel = float2(o.world.x - (48 + 5.5 * sin(a)), .231 * cos(a));
+                // The mesh carries the offset across the channel and dx/dz of its centre line (ValleyTrailLayout).
+                o.channel = uv;
                 return o;
             }
 
@@ -51,10 +56,11 @@ Shader "Trekking/Creek"
             {
                 float3 view = GetWorldSpaceNormalizeViewDir(i.world);
                 float gap = LinearEyeDepth(SampleSceneDepth(GetNormalizedScreenSpaceUV(i.clip)), _ZBufferParams) + TransformWorldToView(i.world).z;
-                float bank = smoothstep(1.55, 3.1, abs(i.channel.x));
+                // A lake has no banks in the mesh: the terrain shore and the depth fade do that job.
+                float bank = smoothstep(1.55, 3.1, abs(i.channel.x)) * (1 - _Lake);
                 // The bed rises towards +Z. Two advected frequency bands travel towards -Z.
                 float time = _Time.y * _Speed;
-                float2 stream = float2(i.channel.x, i.world.z + time);
+                float2 stream = float2(lerp(i.channel.x, i.world.x, _Lake), i.world.z + time);
                 half3 broad = SAMPLE_TEXTURE2D(_Flow, sampler_Flow, stream * float2(.163, .195)).rgb;
                 float2 fineUV = (stream - float2(0, .32 * time)) * float2(.47,.63);
                 half3 fine = SAMPLE_TEXTURE2D(_Flow, sampler_Flow, fineUV + .062 * broad.rg).rgb;
@@ -69,7 +75,7 @@ Shader "Trekking/Creek"
                 half grazing = pow(1 - saturate(dot(view, n)), 4);
                 half depth = saturate(gap * max(.14, view.y) * 1.04);
                 half deep = smoothstep(.03, .91, depth) * (1 - .72 * bank);
-                half3 water = lerp(half3(.072,.253,.199), half3(.008,.085,.108), deep);
+                half3 water = lerp(_Shallow.rgb, _Deep.rgb, deep);
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.world));
                 half sunlit = sun.shadowAttenuation * saturate(dot(n, sun.direction));
                 water *= (.61 + .21 * eddy + sunlit * sun.color) * (1 - .29 * bank);
@@ -83,6 +89,7 @@ Shader "Trekking/Creek"
                 half threads = smoothstep(.68, .88, eddy + .23 * (fine.r - .5));
                 half foam = saturate(contact * (.25 + riffle) + riffle * (.075 + bank * .31)
                     + threads * (.08 + .47 * fine.b));
+                foam *= 1 - .85 * _Lake; // still water: only a faint line where it meets the shore
                 water = lerp(water, half3(.53,.62,.57) * (.53 + .58 * sunlit), foam);
                 half opacity = saturate(.27 + deep * .51 + grazing * .28 + .55 * foam);
                 return half4(MixFog(water, i.fog), opacity * smoothstep(0, .045, gap));

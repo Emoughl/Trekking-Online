@@ -4,13 +4,12 @@ using UnityEngine.Rendering;
 
 namespace TrekkingOnline.Prototype
 {
-    // A small rest clearing on the flat shoulder south of Gentle_06–Gentle_07. Visual only:
-    // no collider, trigger, map marker or rest/refill zone. Geometry is generated once on load.
+    // A small rest clearing beside the Gentle trail at the foot of the switchbacks (ValleyTrailLayout.CampSite).
+    // The scene builder stamps a flat pad there and keeps pines away. No collider; the rest area, map marker
+    // and hints are wired by ValleyTrailCourse. Geometry is generated once on load.
     internal sealed class ValleyCampsite
     {
-        // Surveyed on the existing heightmap: under 0.2 m of relief across the tent footprint,
-        // about 4 m from the nearest pines and outside the routes, creek and lookout rest radius.
-        public static readonly Vector2 Site = new(13.0f, 28.1f);
+        public static readonly Vector2 Site = ValleyTrailLayout.CampSite;
         private const float DoorYaw = 50f;
         private const float MinTrailClearance = 5f;
         private const float MinCreekClearance = 12f;

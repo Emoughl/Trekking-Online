@@ -9,6 +9,63 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-15 — ValleyTrail thành lòng chảo núi cao
+
+Huy đã duyệt đưa bản đồ này vào main ngày 2026-12-15. Theo [đề xuất](../05-WorldDesign/ALPINE_CIRQUE_PROPOSAL.md), phương án B. Bố cục, dáng núi, đường hồ và texture đều do dự án tự tạo. Ảnh tham khảo chỉ dùng để định hướng phong cách; không lấy heightmap, đường viền hay texture nào từ đó.
+
+- **Địa hình:** 512 × 512 m (trước là 200 × 200 m), heightmap 513, 6 lớp texture, đỉnh khoảng 190 m.
+  - Thung lũng chữ U có lòng thung gợn sóng, vách hai bên chân thoải, càng lên càng dốc, có khe và gờ.
+  - Lòng chảo hình móng ngựa mở về phía Nam, ôm một hồ băng màu ngọc. Bờ hồ là bãi sỏi.
+  - Suối chảy từ hồ xuống dọc chân vách Đông. Tuyết chỉ phủ trên sống núi.
+- **Tạo địa hình:** heightmap sinh bằng mã gồm noise sống núi có lệch miền, xói mòn nhiệt và giới hạn mềm cho đỉnh. Sau đó khoét suối và hồ, rồi san bãi và lối.
+  - Độ cao của lối là trung bình trượt 25 m theo mặt cắt thung lũng.
+  - Ở các khúc cua tay áo, mặt lối trộn độ cao mọi đoạn lân cận nên không còn bậc giữa hai nhánh.
+- **Tuyến đi:** vẫn gồm trạm → ngã rẽ → đài ngắm → về trạm, với 3 checkpoint, hai lối, phím 1/2 và R như cũ.
+  - Lối Thẳng (nâu) dài 358 m, leo zíc zắc lên bậc đá.
+  - Lối Thoải (xanh) dài 635 m, theo 4 khúc cua tay áo dài.
+  - Đài ngắm đặt trên gờ đá nhìn xuống hồ, cao hơn trạm 60,6 m (trước là 14 m).
+- **Nước và nghỉ:**
+  - Vùng lấy nước (F) chỉ có ở đoạn suối đang chảy và ở trạm. Hồ chỉ để ngắm, không lấy nước.
+  - Khu trại dời tới chân đoạn zíc zắc, cạnh lối Thoải; vẫn là chỗ nghỉ (E) và vẫn có dấu trên bản đồ.
+  - Nhật ký J không đổi.
+- **Bề mặt:** khi đi ngoài lối, nhãn đọc theo lớp texture: Đồng cỏ, Sườn đá, Bãi sỏi, Tuyết. Hệ số tốc độ và gắng sức giữ nguyên.
+- **Cảnh vật:**
+  - 520 cây thông rải theo cụm dưới ranh giới cây 74 m.
+  - Cụm đá ở bờ hồ và dưới vách, đá rải ven lối. Cỏ chỉ mọc gần lối và dưới 104 m.
+  - Tầm nhìn camera tăng lên 900 m, sương mù 60–620 m.
+- **Mã nguồn:** thêm `ValleyTrailLayout.cs`, nơi duy nhất giữ toạ độ trạm, ngã rẽ, đài, hai lối, suối, hồ và trại. Builder và runtime cùng đọc từ đây.
+  - `Creek.shader` không còn ghi cứng đường suối cũ, và có thêm chế độ hồ.
+  - Bản đồ lớn bao trọn suối và hồ, đường đồng mức cách 5 m.
+
+**Kiểm thử** — Unity 6000.6.10f1, batch-mode Editor Play Mode trên bản sao cô lập, GPU Intel UHD 630 (Mac mini 2018). Builder chạy trên bản sao, mất 17 s. Lượt cuối đạt 26/26 kiểm tra, không có lỗi console.
+- Kết nối gameplay:
+  - 3 checkpoint.
+  - Khu trại được bật vì vị trí trống.
+  - 2 điểm nước trên bản đồ, cả hai nằm trong vùng F.
+  - Điểm trại, trạm và đài đều là vùng nghỉ E.
+  - Hồ không phải vùng F.
+  - Bản đồ bao trọn hồ.
+  - Có đủ nhãn Đồng cỏ, Sườn đá và Bãi sỏi.
+- Đi bộ thật bằng phím W ảo, camera hướng theo waypoint. Cả hai lối đi đủ vòng, không kẹt, 0% thời gian ngoài lối, checkpoint đúng thứ tự; R đặt lại hành trình ở trạm.
+  - Lối Thẳng: đi 2,2 phút, về 2,3 phút. Dốc dưới chân p50 13,8°, p99 19,6°, tối đa 24°.
+  - Lối Thoải: đi 3,6 phút, về 3,9 phút. Dốc p50 6,1°, p99 13,6°, tối đa 17°.
+- Lượt trước có điểm dốc 35–50° dài vài mét ở đỉnh các khúc cua tay áo. Đã sửa bằng cách trộn độ cao giữa các nhánh lối.
+- Thời gian render 1080p, đo bằng `Camera.Render` + đọc lại 1 px, trung vị trong batch:
+  - Cảnh cũ: 62–85 ms.
+  - Cảnh mới: 75–96 ms, chậm hơn khoảng 10–20%.
+  - Số tam giác cỏ tăng từ 147 nghìn lên 727 nghìn.
+  - Đây không phải FPS thật trên bản build.
+- Có 10 ảnh camera 3D và ảnh bản đồ địa hình. HUD không vẽ được trong batch nên không có ảnh HUD.
+
+**Giới hạn** —
+- Chưa đo FPS trên bản build độc lập ở Mac mini.
+- Minimap thu nhỏ khoảng 2 lần vì vùng bản đồ rộng ra (189 × 438 m). `PrototypeFieldMap` không được sửa trong lượt này.
+- **Cân bằng sinh tồn chưa chỉnh lại.** Nếu đi liên tục không nghỉ, thể lực về 0 sau khoảng 60 s trên lối Thẳng và 87 s trên lối Thoải. Đi hết vòng lối Thoải mà không lấy nước thì nước còn 0. Người chơi cần nghỉ (E), đi chậm hoặc lấy nước ở suối.
+- Có thể lội vào mép hồ như với suối cũ.
+- Vách núi dốc vẫn kéo giãn texture vì terrain URP không có chiếu triplanar.
+- Chưa chạy GUI Editor và chưa xem HUD trên cảnh mới.
+- Chạy Rebuild sẽ ghi đè `ValleyTrail.unity` và `ValleyTrailTerrain.asset`. 296 cây vẽ tay cũ sẽ mất.
+
 ### 2026-12-15 — ValleyTrail, nhớ cỡ HUD và nền HUD giữa các lần chơi trên PC
 
 - Cỡ HUD (**- = 0**) và nền bảng (**O**) giờ được nhớ sau khi tắt game. Phím, các mức, ô thông báo, bảng H và giao diện giữ nguyên; không thêm menu, mức mới hay dải độ đục.

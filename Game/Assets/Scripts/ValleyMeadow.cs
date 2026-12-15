@@ -5,10 +5,12 @@ using UnityEngine.Rendering;
 namespace TrekkingOnline.Prototype
 {
     // Build small, independently culled patches. Paint weights keep the footpaths clear.
+    // includePatch (world-space patch rect) limits grass to where it is seen; maxHeight is a world height.
     internal static class ValleyMeadow
     {
         public static void Populate(Terrain terrain, Material material, List<Mesh> meshes,
-            System.Func<float, float, bool> cleared = null)
+            System.Func<float, float, bool> cleared = null, System.Func<Rect, bool> includePatch = null,
+            float maxHeight = 26f)
         {
             TerrainData data = terrain.terrainData;
             int width = data.alphamapWidth, height = data.alphamapHeight;
@@ -23,6 +25,8 @@ namespace TrekkingOnline.Prototype
             for (int z = 0; z < size.z; z += patch)
             for (int x = 0; x < size.x; x += patch)
             {
+                Vector3 origin = terrain.transform.position;
+                if (includePatch != null && !includePatch(new Rect(origin.x + x, origin.z + z, patch, patch))) continue;
                 vertices.Clear();
                 colors.Clear();
                 indices.Clear();
@@ -36,7 +40,7 @@ namespace TrekkingOnline.Prototype
                     if (meadow < .24f || Sample() > meadow * (clump * 1.75f - .36f)) continue;
 
                     float y = data.GetInterpolatedHeight(u, v);
-                    if (y > 26f) continue;
+                    if (y + terrain.transform.position.y > maxHeight) continue;
                     // Skip blades in cleared spots after drawing their random values, so the rest of the meadow is unchanged.
                     bool skip = cleared != null && cleared(px + terrain.transform.position.x, pz + terrain.transform.position.z);
                     float h = (.12f + Sample() * .29f) * meadow * (clump + .55f);

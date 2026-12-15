@@ -46,9 +46,14 @@ namespace TrekkingOnline.Prototype
 
         public Terrain ValleyTerrain => valleyTerrain;
 
-        public static float CreekCenterX(float z) => 48f + 5.5f * Mathf.Sin((z + 10f) * 0.042f);
+        // The creek and tarn come from ValleyTrailLayout, which the scene builder also uses.
+        public static float CreekCenterX(float z) => ValleyTrailLayout.CreekCenterX(z);
 
-        public static float CreekWaterY(float z) => 2.1f + 0.025f * (z + 40f);
+        public static float CreekWaterY(float z) => ValleyTrailLayout.CreekWaterY(z);
+
+        // Off-trail surface labels from the painted terrain layers (0 meadow, 1 rock, 4 scree, 5 snow).
+        private float[,,] surfaceWeights;
+        private static readonly string[] SurfaceLabels = { "Đồng cỏ", "Sườn đá", null, null, "Bãi sỏi", "Tuyết" };
 
         private void Awake()
         {
@@ -57,9 +62,15 @@ namespace TrekkingOnline.Prototype
                 valleyTerrain = FindFirstObjectByType<Terrain>();
             }
 
-            resolvedTrailhead = SnapToTerrain(trailheadPoint != null ? trailheadPoint.position : new Vector3(0f, 4f, -34f));
-            Vector3 junction = SnapToTerrain(junctionPoint != null ? junctionPoint.position : new Vector3(0f, 4.5f, -18f));
-            resolvedLookout = SnapToTerrain(lookoutPoint != null ? lookoutPoint.position : new Vector3(0f, 18f, 32f));
+            Vector2 t = ValleyTrailLayout.Trailhead, j = ValleyTrailLayout.Junction, l = ValleyTrailLayout.Lookout;
+            resolvedTrailhead = SnapToTerrain(trailheadPoint != null ? trailheadPoint.position : new Vector3(t.x, 0f, t.y));
+            Vector3 junction = SnapToTerrain(junctionPoint != null ? junctionPoint.position : new Vector3(j.x, 0f, j.y));
+            resolvedLookout = SnapToTerrain(lookoutPoint != null ? lookoutPoint.position : new Vector3(l.x, 0f, l.y));
+            if (valleyTerrain != null && valleyTerrain.terrainData != null && valleyTerrain.terrainData.alphamapLayers >= 6)
+            {
+                TerrainData data = valleyTerrain.terrainData;
+                surfaceWeights = data.GetAlphamaps(0, 0, data.alphamapWidth, data.alphamapHeight);
+            }
 
             resolvedDirectTrail = ResolveTrailPoints(directWaypoints, resolvedTrailhead, resolvedLookout);
             resolvedGentleTrail = ResolveTrailPoints(gentleWaypoints, resolvedTrailhead, resolvedLookout);
@@ -79,11 +90,12 @@ namespace TrekkingOnline.Prototype
             route.SetJunctionCheckpoint(junction, Mathf.Max(arrivalHalfExtent, 3.2f), Mathf.Max(arrivalHeight, 2.0f));
             route.Initialize(player, resolvedTrailhead, resolvedLookout, arrivalHalfExtent, arrivalHeight);
 
+            // The cirque headwall is up to ~450 m from the trailhead: see it through the haze.
             PrototypeOrbitCamera orbitCamera = PrototypeRig.CreateFollowCamera(
                 player.transform,
-                farClipPlane: 280f,
-                fogStartDistance: 65f,
-                fogEndDistance: 240f);
+                farClipPlane: 900f,
+                fogStartDistance: 60f,
+                fogEndDistance: 620f);
             PrototypeHikerVisual hikerVisual = player.GetComponentInChildren<PrototypeHikerVisual>();
             if (hikerVisual != null)
             {
@@ -128,8 +140,8 @@ namespace TrekkingOnline.Prototype
             {
                 RenderSettings.skybox = alpineSky;
                 RenderSettings.fogColor = new Color(.73f, .81f, .86f);
-                RenderSettings.fogStartDistance = 18f;
-                RenderSettings.fogEndDistance = 173f;
+                RenderSettings.fogStartDistance = 45f;
+                RenderSettings.fogEndDistance = 640f;
                 RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
                 RenderSettings.ambientSkyColor = new Color(.68f,.75f,.85f);
                 RenderSettings.ambientEquatorColor = new Color(.48f,.52f,.53f);
@@ -152,7 +164,9 @@ namespace TrekkingOnline.Prototype
             }
             if (valleyTerrain != null && meadowMaterial != null)
             {
-                ValleyMeadow.Populate(valleyTerrain, meadowMaterial, sceneryMeshes, camp ? ValleyCampsite.IsCleared : null);
+                // Grass only where it is seen up close: within reach of the trails and clearings, below the grass line.
+                ValleyMeadow.Populate(valleyTerrain, meadowMaterial, sceneryMeshes, camp ? ValleyCampsite.IsCleared : null,
+                    NearTrailPatch, ValleyTrailLayout.GrassMaxY);
                 Transform creek = transform.Find("Valley Scenery/Mountain Creek");
                 if (creek != null && creekBankMaterial != null)
                     new ValleyCreekBanks(valleyTerrain).Populate(creek, creekBankMaterial, meadowMaterial, sceneryMeshes);
@@ -193,8 +207,33 @@ namespace TrekkingOnline.Prototype
                     : new PrototypeWalker.SurfaceInfo("Đường sỏi", 1f, 1f, isOffTrail: false);
             }
 
-            string offTrailLabel = worldPosition.y > 21f ? "Sườn đá" : "Đồng cỏ";
-            return new PrototypeWalker.SurfaceInfo(offTrailLabel, 0.84f, 1.25f, isOffTrail: true);
+            return new PrototypeWalker.SurfaceInfo(OffTrailLabel(worldPosition), 0.84f, 1.25f, isOffTrail: true);
+        }
+
+        private string OffTrailLabel(Vector3 worldPosition)
+        {
+            if (surfaceWeights == null || valleyTerrain == null) return worldPosition.y > 90f ? "Sườn đá" : "Đồng cỏ";
+            Vector3 local = worldPosition - valleyTerrain.transform.position;
+            Vector3 size = valleyTerrain.terrainData.size;
+            int width = surfaceWeights.GetLength(1), height = surfaceWeights.GetLength(0);
+            int ax = Mathf.Clamp((int)(local.x / size.x * width), 0, width - 1);
+            int az = Mathf.Clamp((int)(local.z / size.z * height), 0, height - 1);
+            int best = 0;
+            for (int layer = 1; layer < SurfaceLabels.Length; layer++)
+            {
+                if (SurfaceLabels[layer] != null && surfaceWeights[az, ax, layer] > surfaceWeights[az, ax, best]) best = layer;
+            }
+            return SurfaceLabels[best];
+        }
+
+        private bool NearTrailPatch(Rect patch)
+        {
+            Vector3 c = new(patch.center.x, 0f, patch.center.y);
+            float reach = 34f + patch.width * .71f;
+            return DistanceToPolylineXZ(c, resolvedDirectTrail) <= reach
+                || DistanceToPolylineXZ(c, resolvedGentleTrail) <= reach
+                || HorizontalDistance(c, resolvedTrailhead) <= reach + 10f
+                || HorizontalDistance(c, resolvedLookout) <= reach + 10f;
         }
 
         private bool IsAtRestSpot(Vector3 worldPosition)
@@ -225,7 +264,8 @@ namespace TrekkingOnline.Prototype
             {
                 return true;
             }
-            return Mathf.Abs(worldPosition.x - CreekCenterX(worldPosition.z)) <= CreekWaterReach;
+            return ValleyTrailLayout.HasCreek(worldPosition.z)
+                && Mathf.Abs(worldPosition.x - CreekCenterX(worldPosition.z)) <= CreekWaterReach;
         }
 
         private Vector3 SnapToTerrain(Vector3 position)
@@ -288,8 +328,16 @@ namespace TrekkingOnline.Prototype
             ExpandBounds(gentleTrail, ref minX, ref maxX, ref minZ, ref maxZ);
 
             // Include the creek channel east of the gentle trail so it anchors map orientation.
-            maxX = Mathf.Max(maxX, CreekCenterX(minZ) + creekHalfWidth);
-            maxX = Mathf.Max(maxX, CreekCenterX(maxZ) + creekHalfWidth);
+            for (float z = minZ; z <= maxZ; z += 4f)
+            {
+                if (ValleyTrailLayout.HasCreek(z)) maxX = Mathf.Max(maxX, CreekCenterX(z) + creekHalfWidth);
+            }
+            // And the whole tarn: the destination view.
+            Vector2 tarn = ValleyTrailLayout.TarnCenter;
+            float tarnReach = Mathf.Max(ValleyTrailLayout.TarnRadiusX, ValleyTrailLayout.TarnRadiusZ);
+            minX = Mathf.Min(minX, tarn.x - tarnReach);
+            maxX = Mathf.Max(maxX, tarn.x + tarnReach);
+            maxZ = Mathf.Max(maxZ, tarn.y + ValleyTrailLayout.TarnRadiusZ + 8f);
 
             minX -= mapPadding;
             maxX += mapPadding;
@@ -333,8 +381,8 @@ namespace TrekkingOnline.Prototype
                 SampleGroundHeight,
                 minHeight,
                 maxHeight,
-                contourStep: 2.0f,
-                sampleWater: IsInCreek,
+                contourStep: 5.0f,
+                sampleWater: IsInCreekOrTarn,
                 sampleDistance: 0.7f);
             fieldMap.SetTrails(directTrail, gentleTrail);
             fieldMap.SetJunction(junction);
@@ -359,6 +407,7 @@ namespace TrekkingOnline.Prototype
             float maxRise = Mathf.Tan(WaterAccessMaxSlope * Mathf.Deg2Rad);
             for (float z = bounds.yMin; z <= bounds.yMax; z += 0.5f)
             {
+                if (!ValleyTrailLayout.HasCreek(z)) continue;
                 float cx = CreekCenterX(z);
                 if (!bounds.Contains(new Vector2(cx, z))) continue;
                 foreach (Vector3[] trail in new[] { directTrail, gentleTrail })
@@ -411,9 +460,13 @@ namespace TrekkingOnline.Prototype
             return best;
         }
 
-        private bool IsInCreek(float x, float z)
+        private bool IsInCreekOrTarn(float x, float z)
         {
-            if (Mathf.Abs(x - CreekCenterX(z)) > creekHalfWidth)
+            if (ValleyTrailLayout.TarnRadius01(x, z) < 1.2f && SampleGroundHeight(x, z) <= ValleyTrailLayout.TarnLevel + .05f)
+            {
+                return true;
+            }
+            if (!ValleyTrailLayout.HasCreek(z) || Mathf.Abs(x - CreekCenterX(z)) > creekHalfWidth)
             {
                 return false;
             }

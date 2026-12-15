@@ -42,8 +42,8 @@ Unity 6000.6.10f1 không đi kèm sẵn importer `.glb` built-in. Chọn một t
 
 Lưu bản sao scene và TerrainData trước khi chạy **Trekking Online → Rebuild Valley Trail Scene**. Lệnh này dựng lại scene, địa hình và các asset sinh tự động. Các file dưới đây nằm trong `Game/Assets/Art/Models/`.
 
-- **Cây thông** — Có 296 cây trên Terrain. Dùng Terrain Trees với các prefab `ValleyPine01.prefab` đến `ValleyPine03.prefab` trong `Assets/Environment/ValleyTrail/`. Mỗi prefab kế thừa một GLB và dùng LODGroup để giữ mesh 3D trong tầm nhìn thay cho billboard cũ. Khi dựng lại, chỉ cần có một cây thuộc nhóm này trên Terrain thì builder bỏ qua toàn bộ mesh cây placeholder. Nếu chỉ thêm prototype mà chưa sơn cây, mesh vẫn xuất hiện.
-- **Đá tảng** — Builder chọn trong các file `boulder_01.glb` đến `boulder_03.glb` đã import được, kể cả khi thiếu một số biến thể. Nếu thiếu cả nhóm, builder dùng mesh đá cũ.
+- **Cây thông** — **Draft (lòng chảo alpine)**: builder tự rải tới 520 cây bằng Terrain Trees mỗi lần dựng lại, theo cụm, chỉ dưới ranh giới cây (74 m), tránh lối, bãi, suối và hồ. Dùng các prefab `ValleyPine01.prefab` đến `ValleyPine03.prefab` trong `Assets/Environment/ValleyTrail/`; mỗi prefab kế thừa một GLB và dùng LODGroup. 296 cây vẽ tay của thung lũng cũ không còn được giữ lại. Nếu thiếu cả ba prefab, builder dùng mesh cây placeholder.
+- **Đá tảng** — Builder chọn trong các file `boulder_01.glb` đến `boulder_03.glb` đã import được, kể cả khi thiếu một số biến thể. Nếu thiếu cả nhóm, builder dùng mesh đá cũ. Bản lòng chảo alpine thêm cụm đá ở bờ hồ và dưới vách (cỡ 0,7–3,2 lần) cùng đá rải ven lối.
 - **Ụ đá** — Khi có `trail_cairn.glb`, builder đặt một ụ gần ngã rẽ và một ụ bên đường dốc. Hai vị trí này độc lập với nhóm đá tảng.
 
 ## Nguồn và giấy phép
@@ -71,4 +71,6 @@ Các script trong `ArtSource/` chạy bằng Python 3 và in đường dẫn th�
 - [generate_sign_label.py](../../ArtSource/generate_sign_label.py) tạo `trail_label_vi.glb` 124 tam giác. Hai mặt chữ “LỐI MÒN” gắn lên biển GLB gốc khi vào Play Mode.
 - [generate_branches.py](../../ArtSource/generate_branches.py) tạo `Branches01.obj` đến `Branches03.obj` cho LOD gần, lần lượt 1.038, 1.110 và 858 tam giác. Các prefab ValleyPine giữ GLB cũ làm LOD xa. Shader Conifer dùng vùng UV riêng cho thân và lá.
 - `ValleyMeadow` tạo các cụm cỏ theo trọng số lớp đồng cỏ trên Terrain khi vào Play Mode. Shader Meadow làm ngọn cỏ đung đưa, không thêm collider.
+- **Draft, chờ duyệt** — [generate_alpine_ground.py](../../ArtSource/generate_alpine_ground.py) tạo `alpine_scree_Diffuse.png`/`alpine_scree_nor_gl.png` (bãi sỏi, đá cuội xám kiểu Voronoi) và `alpine_snow_Diffuse.png`/`alpine_snow_nor_gl.png` (tuyết), 512 × 512, lặp liền mạch, trong `Game/Assets/Art/Highlands/`. Chỉ dùng Python chuẩn, không lấy ảnh hay texture bên ngoài. Hai lớp Terrain `AlpineScree` và `AlpineSnow` dùng các file này.
+- **Draft, chờ duyệt** — Mặt hồ trong lòng chảo là mesh hình elip sinh bằng mã, dùng vật liệu `ValleyTarn.mat` sao từ vật liệu suối. Shader `Creek.shader` thêm chế độ hồ (`_Lake`: tắt bờ và bọt, nước chảy rất chậm) và hai màu `_Shallow`/`_Deep`; suối giữ nguyên màu cũ.
 - **Draft, chờ duyệt** — `ValleyCampsite` dựng khoảng trống nghỉ chân (lều chữ A màu ô liu, cột nhôm, dây néo và cọc, ghế gỗ bổ đôi, túi đồ, cuộn đệm, vài hòn đá) bằng mã khi nạp cảnh. Hình khối do dự án tự tạo, không dùng model bên thứ ba. Shader `CampProp` dùng lại texture vỏ cây Fir Tree 01 và đá Marble Cliff 02 đã ghi nguồn CC0 ở bảng trên. Chỉ để hiển thị: không collider, không điểm bản đồ, không vùng nghỉ hay lấy nước.

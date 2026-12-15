@@ -23,8 +23,9 @@ namespace TrekkingOnline.Prototype
         public void Populate(Transform creek, Material rock, Material grass, List<Mesh> owned)
         {
             const int reach = 20;
-            float end = terrain.transform.position.z + terrain.terrainData.size.z;
-            for (float z = terrain.transform.position.z; z < end; z += reach)
+            // Only along the running creek: from the south edge up to where it leaves the tarn.
+            float end = Mathf.Min(terrain.transform.position.z + terrain.terrainData.size.z, ValleyTrailLayout.CreekStartZ - 2f);
+            for (float z = Mathf.Max(terrain.transform.position.z, ValleyTrailLayout.CreekEndZ); z < end; z += reach)
             {
                 float stop = Mathf.Min(z + reach, end);
                 for (int side = -1; side <= 1; side += 2)
