@@ -227,13 +227,22 @@ namespace TrekkingOnline.Prototype
             Mesh creekMesh = SaveMeshAsset(CreateCreekMesh(), CreekMeshPath);
             CreateMeshObject("Mountain Creek", sceneryRoot.transform, creekMesh, new[] { creekMat }, castShadows: false);
 
-            Mesh pinesMesh = SaveMeshAsset(CreatePinesMesh(SampleY, denseDirect, denseGentle), PinesMeshPath);
-            CreateMeshObject("Valley Pines", sceneryRoot.transform, pinesMesh,
-                new[] { pineTrunkMat, pineFoliageA, pineFoliageB, pineFoliageC }, castShadows: false);
+            if (!HasPaintedPines(terrainData))
+            {
+                Mesh pinesMesh = SaveMeshAsset(CreatePinesMesh(SampleY, denseDirect, denseGentle), PinesMeshPath);
+                CreateMeshObject("Valley Pines", sceneryRoot.transform, pinesMesh,
+                    new[] { pineTrunkMat, pineFoliageA, pineFoliageB, pineFoliageC }, castShadows: false);
+            }
 
-            Mesh rocksMesh = SaveMeshAsset(CreateRocksMesh(SampleY, denseDirect, denseGentle), RocksMeshPath);
-            CreateMeshObject("Valley Boulders", sceneryRoot.transform, rocksMesh,
-                new[] { graniteMat != null ? graniteMat : timberMat }, castShadows: true);
+            CreateBoulders(sceneryRoot.transform, SampleY, denseDirect, denseGentle,
+                graniteMat != null ? graniteMat : timberMat);
+
+            GameObject cairn = LoadSceneryModel("trail_cairn");
+            if (cairn != null)
+            {
+                PlaceScenery(cairn, sceneryRoot.transform, OnGround(new Vector3(-2.8f, 0f, -19f)), 0f);
+                PlaceScenery(cairn, sceneryRoot.transform, OnGround(new Vector3(-6f, 0f, 12f)), 135f);
+            }
 
             // Wire serialized fields on ValleyTrailCourse
             SerializedObject serializedCourse = new(course);
@@ -967,8 +976,57 @@ namespace TrekkingOnline.Prototype
             return mesh;
         }
 
-        private static Mesh CreateRocksMesh(Func<float, float, float> sampleY, Vector3[] directSamples, Vector3[] gentleSamples)
+        private static GameObject LoadSceneryModel(string name)
         {
+            string path = $"Assets/Art/Models/{name}.glb";
+            if (!File.Exists(path)) return null;
+
+            GameObject model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            if (model != null && model.GetComponentInChildren<MeshRenderer>() != null) return model;
+
+            Debug.LogWarning($"[ValleyTrailSceneBuilder] Skipping {path}: no renderable mesh.");
+            return null;
+        }
+
+        private static bool HasPaintedPines(TerrainData data)
+        {
+            if (data.treeInstanceCount == 0) return false;
+
+            var prototypes = data.treePrototypes;
+            for (int i = 1; i <= 3; i++)
+            {
+                GameObject pine = LoadSceneryModel($"pine_tree_{i:00}");
+                if (pine == null) continue;
+                int index = Array.FindIndex(prototypes, prototype => prototype.prefab == pine);
+                if (index >= 0 && Array.Exists(data.treeInstances, tree => tree.prototypeIndex == index))
+                    return true;
+            }
+            return false;
+        }
+
+        private static void PlaceScenery(GameObject prefab, Transform parent, Vector3 position, float yaw)
+        {
+            var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
+            instance.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
+        }
+
+        private static void CreateBoulders(Transform parent, Func<float, float, float> sampleY,
+            Vector3[] directSamples, Vector3[] gentleSamples, Material material)
+        {
+            var models = new List<GameObject>();
+            for (int i = 1; i <= 3; i++)
+            {
+                GameObject model = LoadSceneryModel($"boulder_{i:00}");
+                if (model != null) models.Add(model);
+            }
+
+            Transform group = null;
+            if (models.Count > 0)
+            {
+                group = new GameObject("Valley Boulders").transform;
+                group.SetParent(parent, false);
+            }
+
             var vertices = new List<Vector3>();
             var triangles = new List<int>();
             var rng = new System.Random(509);
@@ -986,16 +1044,25 @@ namespace TrekkingOnline.Prototype
                 if (dDist < 4.2f || gDist < 4.4f) continue;
 
                 float y = sampleY(x, z);
+                if (group != null)
+                {
+                    var model = models[rng.Next(models.Count)];
+                    PlaceScenery(model, group, new Vector3(x, y - 0.08f, z), 360f * (float)rng.NextDouble());
+                    continue;
+                }
                 float radius = Mathf.Lerp(0.45f, 1.35f, (float)rng.NextDouble());
                 AddBoulder(new Vector3(x, y + radius * 0.22f, z), radius, rng, vertices, triangles);
             }
+
+            if (group != null) return;
 
             var mesh = new Mesh { name = "ValleyRocks" };
             mesh.SetVertices(vertices);
             mesh.SetTriangles(triangles, 0);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
-            return mesh;
+            CreateMeshObject("Valley Boulders", parent, SaveMeshAsset(mesh, RocksMeshPath),
+                new[] { material }, castShadows: true);
         }
 
         private static void AddBoulder(Vector3 center, float radius, System.Random rng, List<Vector3> vertices, List<int> triangles)

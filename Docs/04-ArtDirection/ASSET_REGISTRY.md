@@ -37,6 +37,14 @@ Unity 6000.6.10f1 không đi kèm sẵn importer `.glb` built-in. Chọn một t
 | Cây thông thung lũng (1–3 biến thể) | `pine_tree_01.glb` .. `03.glb` | Cao `3,0 – 6,5 m`, tán rộng `1,5 – 2,8 m` | Đáy thân cây `(0, 0, 0)` | 300 – 1.200 tris / cây | Sơn trực tiếp bằng Terrain Trees trên `Valley Terrain` và ẩn/xóa `Valley Scenery/Valley Pines` | Placeholder mesh |
 | Đá tảng / ụ đá mốc đường | `boulder_01.glb` .. `03.glb`, `trail_cairn.glb` | Đường kính `0,6 – 1,6 m` | Đáy đá `(0, 0, 0)` | 200 – 800 tris / cục | Đặt dọc ngã rẽ / sườn núi và thay `Valley Scenery/Valley Boulders` | Placeholder mesh |
 
+### Kiểm tra cây và đá khi dựng lại ValleyTrail
+
+Lưu bản sao scene và TerrainData trước khi chạy **Trekking Online → Rebuild Valley Trail Scene**. Lệnh này dựng lại scene, địa hình và các asset sinh tự động. Các file dưới đây nằm trong `Game/Assets/Art/Models/`.
+
+- **Cây thông** — Sơn cây trực tiếp bằng Terrain Trees với prefab `pine_tree_01.glb`, `pine_tree_02.glb` hoặc `pine_tree_03.glb`. Khi dựng lại, chỉ cần có một cây thuộc nhóm này trên Terrain thì builder bỏ qua toàn bộ mesh cây placeholder. Nếu chỉ thêm prototype mà chưa sơn cây, mesh vẫn xuất hiện.
+- **Đá tảng** — Builder chọn trong các file `boulder_01.glb` đến `boulder_03.glb` đã import được, kể cả khi thiếu một số biến thể. Nếu thiếu cả nhóm, builder dùng mesh đá cũ.
+- **Ụ đá** — Khi có `trail_cairn.glb`, builder đặt một ụ gần ngã rẽ và một ụ bên đường dốc. Hai vị trí này độc lập với nhóm đá tảng.
+
 ## Nguồn và giấy phép
 
 - Ghi nguồn, tác giả và giấy phép thương mại (CC0 / tự dựng / bản quyền mua) cho từng file `.glb` khi đưa vào `Game/Assets/Art/Models/`.
