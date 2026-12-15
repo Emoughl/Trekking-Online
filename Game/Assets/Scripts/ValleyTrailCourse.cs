@@ -41,6 +41,13 @@ namespace TrekkingOnline.Prototype
         [SerializeField, Range(0, 59)] private int worldClockStartMinute = WorldClock.DefaultStartMinute;
         [SerializeField] private float worldClockRate = WorldClock.DefaultRate;
 
+        // Developer-only daylight preview (default OFF: lighting and play are unchanged). When on, it drives only the
+        // rotation and intensity of the directional Light assigned here, from the World Clock. Nothing is searched for:
+        // assign the scene's "Sun" in the Inspector. Preview values are placeholders, not final art or a player setting.
+        [Header("Daylight preview (prototype, developer only)")]
+        [SerializeField] private bool daylightPreviewEnabled;
+        [SerializeField] private Light daylightPreviewSun;
+
         private Vector3 resolvedTrailhead;
         private Vector3 resolvedLookout;
         private Vector3[] resolvedDirectTrail;
@@ -160,6 +167,11 @@ namespace TrekkingOnline.Prototype
                 sun.transform.rotation = Quaternion.Euler(31f, -54f, 0f);
                 sun.color = new Color(1f, .94f, .84f);
                 sun.intensity = 1.42f;
+            }
+            // After the course has set its own sun look, so the preview's restore point is that look.
+            if (daylightPreviewEnabled)
+            {
+                gameObject.AddComponent<PrototypeDaylightPreview>().Initialize(worldClock, daylightPreviewSun);
             }
             Transform scenery = transform.Find("Valley Scenery");
             bool camp = valleyTerrain != null && campMaterial != null && scenery != null

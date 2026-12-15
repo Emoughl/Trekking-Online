@@ -9,6 +9,21 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — ValleyTrail, xem trước ánh sáng ngày đêm theo World Clock (chỉ dành cho nhà phát triển, mặc định TẮT)
+
+Đã kiểm thử trong phạm vi làm việc qua đêm Huy cho phép. Không build lại `.app`; bản playtest đã giao không thay đổi.
+
+- **Thêm:** `PrototypeDaylightPreview` (component) và `DaylightPreviewCurve` (C# thuần, tất định). Khi được bật, driver chỉ đổi rotation và intensity của đèn Directional được gán tường minh, theo World Clock. Keyframe bình minh, ngày, hoàng hôn và đêm chỉ là giá trị xem trước, nội suy liên tục qua nửa đêm. Không chốt giá trị nghệ thuật, mốc giờ hay cài đặt người chơi.
+- **Cấu hình:** `ValleyTrailCourse` có thêm nhóm Inspector **Daylight preview (prototype, developer only)**, gồm một ô bật/tắt (mặc định tắt) và ô gán Light. Cách gán đèn Sun được ghi trong `INITIAL_PROTOTYPE.md`. Không sửa scene hay asset.
+- **An toàn:** driver không tìm đèn, không đụng `RenderSettings`, ambient, sky, fog, màu đèn, thời tiết, post-processing, save hay scene khác. `Initialize` chỉ nhận một lần, nên không thể đổi đèn trong khi vẫn giữ điểm khôi phục của đèn cũ. Thuộc tính đã đúng giá trị đường cong thì không bị ghi, cũng không bị trả lại. Khi tắt, hủy component hoặc khi World Clock bị hủy, driver chỉ trả lại giá trị nó đã ghi và còn sở hữu rồi dừng, không gây lỗi kể cả khi đèn cũng mất. Nếu nơi khác đã ghi đè thì driver nhường, không giành lại. Driver chỉ ghi khi giá trị đổi vượt ngưỡng, và code cập nhật được viết để không tạo đối tượng mới mỗi khung hình.
+
+**Kiểm thử:** Unity 6000.6.10f1 chạy `-batchmode -nographics` trên bản sao cô lập (HOME riêng, công ty/sản phẩm/bundle id riêng, save và cài đặt HUD trỏ vào sandbox trước khi nạp scene). Bật thử bằng cách gán Inspector trong bộ nhớ, không lưu scene. Lượt cuối có 3 lần chạy, tổng 184/184 kiểm tra đạt, 0 lỗi console, mã thoát 0: mặc định tắt 53/53, bật với Sun 78/78, bật nhưng không gán đèn 53/53. Mã nguồn `Assets/Scripts` khớp SHA-256 giữa repo và bản sao.
+- Đã kiểm: các keyframe trúng chính xác; liên tục trên cả ngày (lấy mẫu mỗi giây trong game) và qua 23:59 → 00:00; kết quả tất định; NaN/vô cực không lọt vào đèn; đèn Sun thật khớp đường cong ở 9 mốc giờ; bước 60 fps ở 1440x qua nửa đêm thay đổi tối đa 0,108° mỗi khung; đồng hồ gần như đứng yên thì 0 lần ghi; gọi `LateUpdate` 20.000 lần cho chênh lệch heap bằng 0, trong khi đối chứng dương tăng khoảng 1,6 MB. Đây chỉ là chỉ báo, không chứng minh chắc chắn không có cấp phát mỗi khung hình; tắt rồi bật lại, hủy component đều trả đúng góc nhìn cũ tới từng bit; nơi khác ghi đè thì driver nhường, không ghi lại; đèn null, đèn Point, đèn đổi loại hoặc bị hủy giữa chừng đều được xử lý; ánh sáng không liên quan giữ nguyên; mặc định tắt thì không có component và không đổi giá trị ánh sáng nào sau +12 giờ trong game; World Clock bắt đầu 07:00/12x và vẫn chạy khi `timeScale` = 0; **W** vẫn di chuyển; `MovementPrototype` không đổi.
+- Hồi quy cho phần rà soát (chạy trong cả 3 lần): gọi lại `Initialize` với đèn hoặc đồng hồ khác bị từ chối, đèn kia không bị chạm và tắt vẫn trả đúng góc nhìn của Sun; hủy World Clock thì trả lại chính xác và dừng, chỉ có một cảnh báo, không lỗi; hủy đồng hồ sau khi nơi khác giành intensity thì chỉ trả rotation; hủy đồng hồ và đèn cùng một khung hình thì không có exception; Sun đã ở đúng giá trị 12:00 thì 0 lần ghi và 0 lần trả lại; chỉ thuộc tính khác giá trị mới bị ghi rồi trả lại; sau cùng Sun giống hệt lúc đầu tới từng bit.
+- Cảnh báo chỉ đến từ các ca kiểm thử cố ý gán sai hoặc ghi đè đèn. Trình biên dịch chỉ báo các cảnh báo “obsolete” có sẵn trong `ValleyTrailCourse` (không phải do lượt này).
+
+**Giới hạn:** batch `-nographics` không render, nên **chưa xem pixel thật** của ánh sáng. Các giá trị xem trước chưa được kiểm bằng mắt. Mỗi lần mở Editor vẫn ghi đường dẫn dự án gần nhất và bộ đếm phiên vào EditorPrefs thật của Unity, đồng thời tạo một plist mang tên bản sao.
+
 ### 2026-12-16 — ValleyTrail, nền tảng World Clock cấu hình được và giờ `HH:mm` trên đồng hồ GPS (G)
 
 Đã kiểm thử trong phạm vi làm việc qua đêm Huy cho phép. Không build lại `.app`; bản playtest đã giao không thay đổi.
