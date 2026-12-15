@@ -16,6 +16,7 @@ namespace TrekkingOnline.Prototype
         private GUIStyle guideText;
         private PrototypeGpsWatch watch;
         private PrototypeRoute route;
+        private PrototypeJournal journal;
         private Rect guideHeader;
         private bool guideFolded;
         private int flashedSlot = -1;
@@ -26,6 +27,7 @@ namespace TrekkingOnline.Prototype
         {
             watch = GetComponent<PrototypeGpsWatch>();
             route = GetComponent<PrototypeRoute>();
+            journal = GetComponent<PrototypeJournal>();
         }
 
         private void Flash(int index)
@@ -327,14 +329,14 @@ namespace TrekkingOnline.Prototype
             ("WASD", "Di chuyển"), ("Shift", "Chạy"), ("Ctrl", "Đi chậm"),
             ("Chuột phải", "Xoay góc nhìn"), ("V", "Đổi góc nhìn"),
             ("E", "Nghỉ / Đứng"), ("F", "Uống / Lấy nước"), ("M", "Bản đồ"),
-            ("C", "Tình trạng"), ("R", "Bắt đầu lại")
+            ("C", "Tình trạng"), ("J", "Nhật ký"), ("R", "Bắt đầu lại")
         };
 
         private bool DrawGuide()
         {
             GuideRect = guideHeader = Rect.zero;
             if (!extendedControls || fieldMap.IsOpen || survival.IsConditionPanelOpen ||
-                (watch != null && watch.IsVisible)) return false;
+                (watch != null && watch.IsVisible) || (journal != null && journal.IsOpen)) return false;
 
             float s = PrototypeHud.Scale;
             float w = PrototypeHud.GuideWidth;

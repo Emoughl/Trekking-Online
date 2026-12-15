@@ -20,6 +20,7 @@ namespace TrekkingOnline.Prototype
         private PrototypeRoute route;
         private PrototypeFieldMap fieldMap;
         private PrototypeSurvival survival;
+        private PrototypeJournal journal;
         private float trailheadGroundY;
 
         private Keyboard activeKeyboard;
@@ -41,7 +42,8 @@ namespace TrekkingOnline.Prototype
 
         public bool IsToggledOn { get; private set; }
         public bool IsSuppressed => (fieldMap != null && fieldMap.IsOpen)
-            || (survival != null && survival.IsConditionPanelOpen);
+            || (survival != null && survival.IsConditionPanelOpen)
+            || (journal != null && journal.IsOpen);
         public bool IsVisible => IsToggledOn && !IsSuppressed;
         public bool IsHintVisible => !IsToggledOn && !IsSuppressed;
         public Rect WatchPanelRect { get; private set; }
@@ -81,6 +83,11 @@ namespace TrekkingOnline.Prototype
                 walker.Respawned += HandleRespawned;
             }
             RefreshTelemetry();
+        }
+
+        private void Start()
+        {
+            journal = GetComponent<PrototypeJournal>();
         }
 
         private void HandleRespawned()

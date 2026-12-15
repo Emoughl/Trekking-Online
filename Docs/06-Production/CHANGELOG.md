@@ -9,6 +9,19 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-15 — ValleyTrail, nhật ký hành trình v0
+
+- Phím **J** mở và đóng bảng “Nhật ký hành trình” ở cột phải, ngay dưới bảng nhiệm vụ. Bảng ghi một chuyến duy nhất là chuyến khứ hồi hợp lệ gần nhất, gồm lối đi và lối về thực tế, tổng quãng đường, tổng thời gian và 3/3 mốc. Lần chạy đầu tiên hiện “Chưa có chuyến nào được ghi”. Bảng không tự mở khi vào game.
+- Lối đi và lối về lấy từ `OutboundTrail` và `ReturnTrail` tại thời điểm `JourneyCompleted`, không lấy lựa chọn 1/2 hiện tại. Bản ghi chỉ được tạo từ tín hiệu hoàn thành 3/3 theo thứ tự. Đi dở, đi tắt bỏ ngã rẽ hoặc quay lại trạm lần nữa đều không ghi. Mỗi lần hoàn thành chỉ được ghi một lần.
+- `ExpeditionJournalStore` lưu tệp JSON nhỏ có số phiên bản tại `Application.persistentDataPath/Journal/expedition-journal.json`. Tệp không chứa đường dẫn hay dữ liệu cá nhân. Hệ thống ghi qua tệp tạm rồi thay thế. Tệp hỏng, khác phiên bản hoặc quá lớn được báo “Không đọc được nhật ký đã lưu” và giữ nguyên khi tải. Khi có chuyến hợp lệ mới, tệp cũ được giữ thành `expedition-journal.unreadable-N.json` trước khi ghi bản mới. `PrototypeJournal.StorageRootOverride` chỉ dùng cho test.
+- Bảng **J** không chồng với **M** hoặc **C**: mở bảng này thì bảng kia đóng. Khi nhật ký mở, đồng hồ GPS, gợi ý **G** và bảng hướng dẫn tạm ẩn. Hướng dẫn phím thêm dòng “J Nhật ký”. Dòng cuối bảng hoàn thành đổi thành “R chuyến mới · J xem nhật ký”. **R**, hai lối, di chuyển, sinh tồn, mốc, bản đồ, GPS và khu trại giữ nguyên.
+
+**Kiểm thử** — Chạy Unity 6000.6.10f1 Play Mode với `ValleyTrail.unity` trên bản sao cô lập mới, thư mục lưu đặt trong sandbox. Tiến trình A đạt 81/81 kiểm tra. Lần đầu mở game, nhật ký trống. Phím **J** thật phối hợp đúng với M, C và G. Đi dở 1/3 và 2/3 rồi nhấn R, cũng như đi tắt bằng cách đặt nhân vật trực tiếp lên đài, đều không ghi. Chuyến đầu chọn lối dốc nhưng đi lối thoải rồi về lối dốc (182,07 m, 50,30 s) được ghi “Lối thoải / Lối dốc”. Quay lại trạm lần nữa và phát lại tín hiệu hoàn thành không làm đổi tệp. Chuyến thứ hai đi lối dốc cả hai lượt (137,52 m, 40,11 s) thay bản ghi. Tiến trình B là một tiến trình Unity độc lập, đạt 49/49 kiểm tra. Tệp giữ nguyên từng byte và bản ghi được khôi phục. Chín dạng dữ liệu hỏng hoặc không hỗ trợ không gây ngoại lệ và không bị ghi đè. Nạp lại scene với tệp hỏng hoặc thiếu đều chạy đúng. Ở 1080p và 720p, các bảng không chồng nhau và chữ tiếng Việt không bị cắt. Lỗi duy nhất trên console là lỗi `SearchDatabase` của Editor đã có từ trước.
+
+**Giới hạn** — Chỉ giữ một chuyến, không lưu ngày giờ. Phép thử đi tắt đặt nhân vật trực tiếp, không đi bộ tới. Ở 720p, chữ nhỏ nhất của bảng là 11 px. Khi bảng nhiệm vụ có hai dòng kết quả cũ, hướng dẫn phím ở 720p chỉ còn hàng cao khoảng 18 px. Kết quả này tính theo công thức, chưa đo; bảng đã tự thu gọn như vậy từ trước. Chưa thử bản build độc lập và trường hợp ổ đĩa đầy hoặc không có quyền ghi.
+
+_Đã được Product Owner duyệt ngày 2026-12-15._
+
 ### 2026-12-15 — ValleyTrail, gợi ý trại trên ô E và trả lại thứ tự cảnh báo
 
 - Gợi ý khu trại rời khỏi ô cảnh báo. Ô cảnh báo trở lại đúng thứ tự cũ: thông báo vừa thao tác, kiệt sức, khát, ngoài đường mòn, gần nguồn nước. Gợi ý trại chuyển thành một nhãn nhỏ trên mép trên của dock, ngay trên ô **E** của thanh phím, không rộng quá ô.

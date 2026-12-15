@@ -40,6 +40,7 @@ namespace TrekkingOnline.Prototype
         private CharacterController walkerController;
         private PrototypeFieldMap fieldMap;
         private PrototypeSurvival survival;
+        private bool hasJournal;
 
         private float[] directRelHeights;
         private float[] gentleRelHeights;
@@ -54,6 +55,7 @@ namespace TrekkingOnline.Prototype
         {
             fieldMap = GetComponent<PrototypeFieldMap>();
             survival = GetComponent<PrototypeSurvival>();
+            hasJournal = GetComponent<PrototypeJournal>() != null;
         }
 
         private Bounds trailhead;
@@ -511,7 +513,7 @@ namespace TrekkingOnline.Prototype
 
             if (ReturnedToTrailhead)
             {
-                const string resetLine = "Nhấn R để bắt đầu chuyến mới";
+                string resetLine = hasJournal ? "R chuyến mới  ·  J xem nhật ký" : "Nhấn R để bắt đầu chuyến mới";
                 Rect resetRect = new(x, y, innerW, rowH);
                 GUI.Label(resetRect, resetLine, warningStyle);
                 clipped |= PrototypeHud.IsTextClipped(resetLine, warningStyle, resetRect.width);

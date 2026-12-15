@@ -102,6 +102,9 @@ namespace TrekkingOnline.Prototype
             PrototypeGpsWatch gpsWatch = gameObject.AddComponent<PrototypeGpsWatch>();
             gpsWatch.Initialize(player, route, fieldMap, survival, resolvedTrailhead.y);
 
+            PrototypeJournal journal = gameObject.AddComponent<PrototypeJournal>();
+            journal.Initialize(route, fieldMap, survival);
+
             PrototypeCompass compass = gameObject.AddComponent<PrototypeCompass>();
             compass.Initialize(player, route, fieldMap);
 
