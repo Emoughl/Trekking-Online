@@ -29,8 +29,49 @@ namespace TrekkingOnline.Prototype
         public const float StayLateralMeters = 5f;
         public const float RouteVerticalMeters = 3.5f;
         public const float TargetOnRouteMeters = 1f;
-        public const string RouteDistanceLabel = "Theo lối (ngang)";
-        public const string StraightDistanceLabel = "Chim bay (ngang)";
+        // The mode word (the part that differs between the two modes) is drawn bold in Cream; the shared qualifier keeps
+        // the muted caption style. Together they read exactly as the full label.
+        public const string RouteModeText = "Theo lối";
+        public const string StraightModeText = "Chim bay";
+        public const string DistanceQualifierText = " (ngang)";
+        public const string RouteDistanceLabel = RouteModeText + DistanceQualifierText;
+        public const string StraightDistanceLabel = StraightModeText + DistanceQualifierText;
+
+        // Distance row: one row of the watch face, laid out from measured text sizes so draw and tests share the math.
+        internal readonly struct DistanceRowLayout
+        {
+            public readonly Rect Mode;
+            public readonly Rect Qualifier;
+            public readonly Rect Value;
+            public readonly bool LabelClipped;
+
+            public DistanceRowLayout(Rect mode, Rect qualifier, Rect value, bool labelClipped)
+            {
+                Mode = mode;
+                Qualifier = qualifier;
+                Value = value;
+                LabelClipped = labelClipped;
+            }
+        }
+
+        // modeWidth/qualifierWidth are CalcSize widths (padding included). The qualifier starts where the mode word's
+        // glyphs end, so the space inside DistanceQualifierText is the only gap, as in the single-string label.
+        // The row grows from 18 to 20 units only into the face's existing bottom slack (never past faceBottom).
+        internal static DistanceRowLayout LayoutDistanceRow(float x, float y, float width, float faceBottom, float scale,
+            float modeWidth, float modePaddingRight, float qualifierWidth, float qualifierPaddingLeft)
+        {
+            float baseH = Mathf.Round(18f * scale);
+            float rowH = Mathf.Max(baseH, Mathf.Min(Mathf.Round(20f * scale), faceBottom - y));
+            float valueW = Mathf.Round(66f * scale);
+            float labelW = width - valueW;
+            float modeW = Mathf.Min(modeWidth, labelW);
+            float qualifierX = x + modeW - modePaddingRight - qualifierPaddingLeft;
+            Rect mode = new(x, y, modeW, rowH);
+            Rect qualifier = new(qualifierX, y, Mathf.Max(0f, x + labelW - qualifierX), rowH);
+            Rect value = new(x + width - valueW, y, valueW, rowH);
+            float textEnd = qualifierX + qualifierWidth;
+            return new DistanceRowLayout(mode, qualifier, value, textEnd > x + labelW + 1.5f);
+        }
 
         public enum RouteDistanceStatus
         {
@@ -65,7 +106,17 @@ namespace TrekkingOnline.Prototype
         private GUIStyle valueStyle;
         private GUIStyle objectiveStyle;
         private GUIStyle distanceLabelStyle;
+        private GUIStyle distanceModeStyle;
         private GUIStyle distanceValueStyle;
+
+        // Same size and weight as the saffron metres value, in Cream: the mode reads by its word and weight, not by colour.
+        internal static GUIStyle CreateDistanceModeStyle(GUIStyle baseLabel) => new(baseLabel)
+        {
+            fontSize = PrototypeHud.FontSize(13),
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleLeft,
+            normal = { textColor = PrototypeHud.Cream }
+        };
         private int cachedScaleKey;
 
         public bool IsToggledOn { get; private set; }
@@ -525,19 +576,36 @@ namespace TrekkingOnline.Prototype
             }
             else if (DisplayedDistanceMeters.HasValue)
             {
-                string distLabel = DistanceLabel;
+                string modeText = IsDistanceAlongRoute ? RouteModeText : StraightModeText;
                 string distValue = $"{DisplayedDistanceMeters.Value:F0} m";
-                float distW = Mathf.Round(66f * scale);
-                Rect distLabelRect = new(x, y, w - distW, subH);
-                Rect distValRect = new(x + w - distW, y, distW, subH);
-                GUI.Label(distLabelRect, distLabel, distanceLabelStyle);
-                GUI.Label(distValRect, distValue, distanceValueStyle);
-                clipped |= PrototypeHud.IsTextClipped(distLabel, distanceLabelStyle, distLabelRect.width)
-                    || PrototypeHud.IsTextClipped(distValue, distanceValueStyle, distValRect.width);
+                DistanceRowLayout row = MeasureDistanceRow(IsDistanceAlongRoute, x, y, w, faceRect.yMax - Mathf.Round(3f * scale), scale);
+                GUI.Label(row.Mode, modeText, distanceModeStyle);
+                GUI.Label(row.Qualifier, DistanceQualifierText, distanceLabelStyle);
+                GUI.Label(row.Value, distValue, distanceValueStyle);
+                clipped |= row.LabelClipped
+                    || PrototypeHud.IsTextClipped(distValue, distanceValueStyle, row.Value.width);
             }
 
             LastWatchTextClipped = clipped;
             GUI.depth = previousDepth;
+        }
+
+        // CalcSize allocates, so the three fixed texts are measured once per style rebuild (EnsureStyles), not per repaint.
+        private float routeModeWidth;
+        private float straightModeWidth;
+        private float qualifierWidth;
+
+        private void CacheDistanceRowWidths()
+        {
+            routeModeWidth = distanceModeStyle.CalcSize(new GUIContent(RouteModeText)).x;
+            straightModeWidth = distanceModeStyle.CalcSize(new GUIContent(StraightModeText)).x;
+            qualifierWidth = distanceLabelStyle.CalcSize(new GUIContent(DistanceQualifierText)).x;
+        }
+
+        private DistanceRowLayout MeasureDistanceRow(bool alongRoute, float x, float y, float w, float faceBottom, float scale)
+        {
+            return LayoutDistanceRow(x, y, w, faceBottom, scale, alongRoute ? routeModeWidth : straightModeWidth,
+                distanceModeStyle.padding.right, qualifierWidth, distanceLabelStyle.padding.left);
         }
 
         private void EnsureStyles()
@@ -618,6 +686,8 @@ namespace TrekkingOnline.Prototype
                 alignment = TextAnchor.MiddleLeft,
                 normal = { textColor = PrototypeHud.CreamMuted }
             };
+            distanceModeStyle = CreateDistanceModeStyle(GUI.skin.label);
+            CacheDistanceRowWidths();
             distanceValueStyle = new GUIStyle(GUI.skin.label)
             {
                 fontSize = PrototypeHud.FontSize(13),

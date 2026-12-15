@@ -9,6 +9,25 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — ValleyTrail, nhãn chế độ khoảng cách trên đồng hồ GPS dễ đọc hơn
+
+Đã kiểm thử trong phạm vi làm việc qua đêm Huy cho phép. Không build lại `.app`; bản playtest đã giao không thay đổi. Sửa lỗi nhỏ về độ dễ đọc ghi nhận ở lượt QA HUD 1080p: dòng “Theo lối (ngang)” / “Chim bay (ngang)” trên đồng hồ G bị vẽ bằng chữ nhỏ, mảnh, màu kem nhạt nên khó phân biệt hai chế độ.
+
+- **Hiển thị:** dòng khoảng cách giờ vẽ thành hai phần liền nhau. Phần khác nhau giữa hai chế độ (**Theo lối** / **Chim bay**) dùng chữ đậm màu kem sáng (`Cream`), cùng cỡ và độ đậm với số mét. Phần chung “ (ngang)” giữ nguyên kiểu chữ nhạt như trước. Hai chế độ phân biệt bằng chữ và độ đậm, không chỉ bằng màu. Số mét vẫn đậm màu hổ phách ở cột phải.
+- **Không đổi:** chữ hiển thị (ghép lại đúng “Theo lối (ngang)” / “Chim bay (ngang)”), giá trị khoảng cách và cách chọn chế độ, dòng “Đã về trạm nghỉ” khi hoàn thành, vị trí và kích thước đồng hồ, quy tắc ưu tiên M/C/J/U, bảng màu. Không có thay đổi nào được lưu vào tệp cài đặt.
+- **Chiều cao dòng:** dòng khoảng cách cao thêm tối đa 2 đơn vị (18 → 20 × cỡ HUD), chỉ lấy vào khoảng trống sẵn có ở đáy mặt đồng hồ. Khi mặt đồng hồ bị thu thấp ở màn hình nhỏ, dòng giữ chiều cao cũ.
+- **Độ tương phản** (WCAG, mặt đồng hồ trên nền trời trắng, đen và mờ sương, cả ba mức nền Đậm/Vừa/Nhẹ): chữ chế độ khoảng 17:1, trước đây khoảng 8,5:1. Mặt đồng hồ vẽ đè lên vỏ nên mức nền gần như không ảnh hưởng.
+- **Cỡ chữ:** 13 px đậm ở 1080p Mặc định (trước 12 px thường), 16 px ở 1080p Lớn, 14 px ở 900p Lớn. Ở cỡ HUD nhỏ nhất (hệ số 0,76: 720p, và Nhỏ ở mọi độ phân giải) cả chữ cũ lẫn chữ mới đều ở mức sàn 10 px, nên phần cải thiện ở đó là chữ đậm và màu sáng hơn.
+- **Bộ nhớ:** độ rộng ba đoạn chữ cố định được đo một lần mỗi khi dựng lại style (khi đổi cỡ HUD), không đo mỗi khung. Phần nhãn không còn tạo `GUIContent` mỗi lần vẽ; trước đây phép kiểm tra cắt chữ của nhãn tạo 3 lần cấp phát mỗi lần vẽ.
+- **Code:** chỉ `PrototypeGpsWatch`: thêm `RouteModeText`, `StraightModeText`, `DistanceQualifierText`, hàm bố cục dùng chung `LayoutDistanceRow` (struct `DistanceRowLayout`), `CreateDistanceModeStyle` và bộ đệm độ rộng. `RouteDistanceLabel` / `StraightDistanceLabel` giữ nguyên giá trị.
+
+**Kiểm thử:** Unity 6000.6.10f1 ở chế độ `-batchmode` trên bản sao cô lập (tên công ty/sản phẩm riêng, HOME riêng, cài đặt và nhật ký trỏ vào sandbox, cài mới không có tệp cài đặt). Lượt này không mở Editor có giao diện. Kết quả: 143/143, 0 lỗi console.
+- Bố cục ở 720p/900p/1080p × Nhỏ/Mặc định/Lớn, cả hai chế độ, tính bằng `LayoutDistanceRow` và `CalcSize` trên label của skin Game dựng sẵn: chữ không bị cắt, không chạm cột số mét, vẫn bắt đầu ở cùng toạ độ x và đỉnh dòng. Phần “ (ngang)” nối liền ngay sau chữ chế độ. Dòng nằm trong mặt đồng hồ. Trường hợp mặt đồng hồ bị thu thấp giữ chiều cao cũ.
+- Phím G ảo qua Input System: ở trạm, trên lối thì hiện “Theo lối”; cách 10 m về phía đông, trên đồng cỏ thì hiện “Chim bay” với khoảng cách đường chim bay; quay lại lối thì về đúng giá trị cũ. M, C, J vẫn ẩn đồng hồ. U bị chặn khi đồng hồ đang hiện; G khi bảng U đang mở thì đóng bảng U. Đi hết hành trình (ngã rẽ → đài → về trạm) thì không còn số mét, hiện dòng hoàn thành. R vẫn reset như cũ.
+- Cấp phát bộ nhớ: gọi hàm đo dòng thật 20.000 lần cho cả hai chế độ, 0 lần cấp phát. Đối chứng dương phát hiện đủ 20.000 lần.
+
+**Giới hạn:** chưa có ảnh chụp Game View thật cho thay đổi này vì lượt này chỉ được chạy batch, mà batch không vẽ IMGUI. Toạ độ dọc của dòng trong kiểm thử được tính lại theo đúng các bước của `DrawWatchPanel`, không đọc trực tiếp từ một lần vẽ thật. Ở cỡ HUD nhỏ nhất, chữ vẫn 10 px. Hai kiểu chữ khác cỡ (10–16 px so với 10–15 px) cùng căn giữa theo chiều dọc nên chân chữ có thể lệch nhau dưới 1 px.
+
 ### 2026-12-16 — ValleyTrail và MovementPrototype, nút phóng to/thu nhỏ bản đồ nhỏ (GDD v1 §08)
 
 Đã kiểm thử trong phạm vi làm việc qua đêm Huy cho phép. Không build lại `.app`; bản playtest đã giao không thay đổi.
