@@ -9,6 +9,11 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Cảnh báo đá ướt tại ngã rẽ ValleyTrail
+
+- Khi dừng ở ngã rẽ lượt đi và đang mưa, thẻ chọn lối nhắc đi chậm trên đá ướt ở lối dốc. Vẫn chọn được cả hai lối bằng 1/2; cảnh báo biến mất khi hết mưa, đang di chuyển hoặc mở bảng khác.
+- **Kiểm thử:** 40/40 Play Mode với hành trình và mưa thật trong game; đo độ vừa chữ ở 720p và 1080p, chưa kiểm ảnh hiển thị.
+
 ### 2026-12-16 — Đánh dấu cầu qua suối trên bản đồ lớn
 
 - Bản đồ **M** hiện “Cầu qua suối” nếu cầu gỗ thực sự được dựng. Không thêm điểm chỉ đường, không đổi GPS/minimap/đồng hồ cổ tay hoặc mốc hành trình.

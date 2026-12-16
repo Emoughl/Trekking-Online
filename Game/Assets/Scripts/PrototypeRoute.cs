@@ -48,6 +48,12 @@ namespace TrekkingOnline.Prototype
         private PrototypeControls controls;
         private PrototypeJournal journal;
         private bool junctionOverlayWasOpen;
+        // Rain note on the fork card. Weather is looked up once (it is added after the route); the Direct wet-rock check runs
+        // once, lazily, over the Direct points with the walker's own wet-rock predicate: 1 = rock, 0 = none, -1 = not yet.
+        internal const string WetRockForkNote = "Mưa · Dốc có đá ướt, bước chậm";
+        private PrototypeValleyWeather forkWeather;
+        private bool forkWeatherLookedUp;
+        private int directWetRock = -1;
 
         private float[] directRelHeights;
         private float[] gentleRelHeights;
@@ -276,6 +282,34 @@ namespace TrekkingOnline.Prototype
             && speed >= 0f && speed <= StationarySpeedMetersPerSecond
             && offset.y >= -JunctionPlanningHeightMeters && offset.y <= JunctionPlanningHeightMeters
             && offset.x * offset.x + offset.z * offset.z <= JunctionPlanningRadiusMeters * JunctionPlanningRadiusMeters;
+
+        // Shown only with the fork choice itself (stopped, grounded, outbound, no modal), on a Direct trail that has authored
+        // wet rock, while rain is actually falling. Information only: both keys stay as they are.
+        internal static bool ShowsWetRockForkNote(bool forkChoiceShown, bool directHasWetRock, bool raining, double intensity01) =>
+            forkChoiceShown && directHasWetRock && raining && intensity01 > 0d && intensity01 <= 1d;
+
+        private bool WetRockForkNoteVisible(bool forkChoiceShown)
+        {
+            if (!forkChoiceShown) return false;
+            if (!forkWeatherLookedUp)
+            {
+                forkWeatherLookedUp = true;
+                forkWeather = GetComponent<PrototypeValleyWeather>();
+            }
+            if (forkWeather == null || !forkWeather.Model.IsRaining) return false;
+            if (directWetRock < 0) directWetRock = DirectHasAuthoredWetRock() ? 1 : 0;
+            return ShowsWetRockForkNote(true, directWetRock == 1, forkWeather.Model.IsRaining, forkWeather.Model.Intensity01);
+        }
+
+        private bool DirectHasAuthoredWetRock()
+        {
+            if (walker == null || directCorridor == null) return false;
+            for (int i = 0; i < directCorridor.Length; i++)
+            {
+                if (walker.IsAuthoredWetRockAt(directCorridor[i])) return true;
+            }
+            return false;
+        }
 
         internal static Trail ChooseJunctionTrail(bool directPressed, bool gentlePressed) =>
             directPressed == gentlePressed ? Trail.None : directPressed ? Trail.Direct : Trail.Gentle;
@@ -639,7 +673,10 @@ namespace TrekkingOnline.Prototype
             float divGap = Mathf.Round(12f * scale);
 
             bool showStats = JourneyRect.width == 0f;
+            bool showJunctionChoice = walker != null && !JunctionOverlayOpen && CanReplanAtJunction(walker.transform.position);
+            bool showWetRockNote = WetRockForkNoteVisible(showJunctionChoice);
             float contentH = headerH + divGap + subH;
+            if (showWetRockNote) contentH += rowH;
             bool showComparison = planning && HasTrailComparison;
             float planRowH = Mathf.Round(28f * scale);
             float planNoteH = Mathf.Round(22f * scale);
@@ -684,7 +721,6 @@ namespace TrekkingOnline.Prototype
             // Active journey leg / status line.
             Trail activeTrail = ReachedDestination ? ReturnTrail : OutboundTrail;
             string trailLabel = DescribeTrail(activeTrail, DescribeTrail(PlannedTrail, "Đường chung"));
-            bool showJunctionChoice = walker != null && !JunctionOverlayOpen && CanReplanAtJunction(walker.transform.position);
             string stageText = ReturnedToTrailhead ? "Đã hoàn thành"
                 : planning ? "Chọn lối đi"
                 : ReachedDestination ? $"Lượt về · {trailLabel}"
@@ -694,6 +730,13 @@ namespace TrekkingOnline.Prototype
             PrototypeHud.DrawShadowLabel(stageRect, stageText, caption);
             clipped |= PrototypeHud.IsTextClipped(stageText, caption, stageRect.width);
             y += subH;
+            if (showWetRockNote)
+            {
+                Rect noteRect = new(x, y, innerW, rowH);
+                GUI.Label(noteRect, WetRockForkNote, line);
+                clipped |= PrototypeHud.IsTextClipped(WetRockForkNote, line, noteRect.width);
+                y += rowH;
+            }
 
             DirectPlanRowRect = GentlePlanRowRect = Rect.zero;
             HighlightedPlanTrail = Trail.None;

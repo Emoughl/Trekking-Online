@@ -131,6 +131,11 @@ namespace TrekkingOnline.Prototype
             if (CurrentSurface == RainRockLabel) CurrentSurface = "Đường mòn";
         }
 
+        // Read-only: whether the configured ValleyTrail wet-rock predicate (the one the slowdown uses) covers this terrain XZ.
+        // False when no authored rock is configured. Not used for movement.
+        internal bool IsAuthoredWetRockAt(Vector3 terrainPoint) =>
+            wetRockTerrain != null && authoredRockAtContact != null && authoredRockAtContact(terrainPoint);
+
         // CharacterController reports actual contacts during the existing Move call. Also require Below and
         // the existing downward ground sample; a separate floor mesh or a terrain side contact isn't enough.
         private void OnControllerColliderHit(ControllerColliderHit hit)
