@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Giữ ảnh chụp ở điểm ngắm cảnh
+
+- Bấm Enter khi đang xem thử để lưu đúng ảnh đó thành PNG trong thư mục dữ liệu game, mục Photos/VT-VIEW. Không tự lưu, không ghi đè ảnh cũ và không gửi ảnh đi. Bấm Enter nhiều lần trong cùng lượt xem không tạo bản trùng.
+- Nếu chưa ghi được, ảnh xem thử vẫn giữ nguyên để người chơi thử lại. Không đổi bản lưu chuyến đi, cài đặt hoặc nhật ký.
+- **Kiểm thử:** 67/67 Play Mode với camera Metal và thư mục tách riêng: hủy không ghi ảnh, lỗi khi điểm đến bị chặn, thử lại thành công, PNG giải mã khớp mẫu điểm ảnh xem thử và không dựng lại camera.
+
 ### 2026-12-16 — Chụp và xem thử ảnh ở điểm ngắm cảnh
 
 - Đứng yên tại điểm ngắm cảnh ValleyTrail, bấm P để ngắm không có HUD. Dùng chuột phải để chỉnh góc máy, bấm P lần nữa để xem ảnh. Esc hoặc di chuyển để thoát về chuyến đi.
