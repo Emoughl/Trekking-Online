@@ -225,6 +225,8 @@ namespace TrekkingOnline.Prototype
                 Vector2 rest = ValleyCampsite.RestCenter;
                 fieldMap.SetRestSpot(new Vector3(rest.x, SampleGroundHeight(rest.x, rest.y), rest.y));
                 survival.SetPlaceHints(CampCue, p => campRestEnabled && ValleyCampsite.IsInRestArea(p) ? "ghế khu trại" : null);
+                survival.SetTentRest(worldClock.Clock, p => ValleyCampsite.IsInsideTent(p)
+                    && Mathf.Abs(p.y - SampleGroundHeight(p.x, p.z)) <= .35f);
             }
             // Optional timber footbridge over the creek, off the original bank trail. Only where the terrain still matches its site.
             if (creekBridgeEnabled && timberMaterial != null && scenery != null && ValleyCreekBridge.SiteIsClear(valleyTerrain))

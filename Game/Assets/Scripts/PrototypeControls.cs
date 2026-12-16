@@ -1026,7 +1026,8 @@ namespace TrekkingOnline.Prototype
         {
             PrototypeSurvival.PlaceCue cue = survival.CurrentPlaceCue;
             bool resting = survival.IsResting;
-            string text = cue == PrototypeSurvival.PlaceCue.Here ? (resting ? "Đang nghỉ" : "Ghế · E")
+            string text = cue == PrototypeSurvival.PlaceCue.Tent ? survival.TentRestCueText
+                : cue == PrototypeSurvival.PlaceCue.Here ? (resting ? "Đang nghỉ" : "Ghế · E")
                 : cue == PrototypeSurvival.PlaceCue.Nearby && !resting ? "Ghế gần" : null;
             RestCueText = text;
             if (text == null)
@@ -1042,7 +1043,7 @@ namespace TrekkingOnline.Prototype
             float w = Mathf.Min(Mathf.Round(textW + 14f * scale), slot.width);
             Rect tab = new(Mathf.Round(slot.center.x - w * .5f), Mathf.Round(DockRect.y - h + 1f), w, h);
             RestCueRect = tab;
-            bool strong = cue == PrototypeSurvival.PlaceCue.Here;
+            bool strong = cue == PrototypeSurvival.PlaceCue.Here || cue == PrototypeSurvival.PlaceCue.Tent;
             Color fill = strong && resting ? new Color(.125f, .073f, .008f, .97f) : PrototypeHud.BackgroundDeep;
             Color border = strong ? PrototypeHud.Accent : PrototypeHud.WarmBorderStrong;
             PrototypeHud.DrawRoundedPanel(tab, fill, border, Mathf.Round(h * .5f), strong ? 1.4f : 1f);

@@ -19,6 +19,20 @@ namespace TrekkingOnline.Prototype
         private Func<Vector3, bool> waterRefillCheck;
         private Func<Vector3, PlaceCue> placeCue;
         private Func<Vector3, string> restPlaceName;
+        private Func<Vector3, bool> tentFloor;
+        private WorldClock tentClock;
+        private TentRestInterval tentInterval;
+        private float tentStartStamina;
+
+        internal TentRestResult? LastTentRest { get; private set; }
+        internal bool IsTrackingTentRest => tentInterval.Active;
+        internal double TentRestElapsedWorldSeconds => tentInterval.ElapsedWorldSeconds;
+
+        internal void SetTentRest(WorldClock clock, Func<Vector3, bool> isTentFloor)
+        {
+            tentClock = clock;
+            tentFloor = isTentFloor;
+        }
 
         private string statusNotice;
         private float noticeTimer;
@@ -124,7 +138,7 @@ namespace TrekkingOnline.Prototype
         }
 
         // Discovery cue for a named rest place, shown on the E hotbar slot (never in the warning banner).
-        public enum PlaceCue { None, Nearby, Here }
+        public enum PlaceCue { None, Nearby, Here, Tent }
 
         public PlaceCue CurrentPlaceCue { get; private set; }
 
@@ -137,20 +151,74 @@ namespace TrekkingOnline.Prototype
 
         public void ToggleRest()
         {
-            IsResting = !IsResting;
-            string place = IsResting && IsAtRestSpot && restPlaceName != null ? restPlaceName(walker.transform.position) : null;
-            ShowNotice(IsResting
-                ? (!string.IsNullOrEmpty(place) ? $"Đang nghỉ tại {place}, hồi sức nhanh"
-                    : IsAtRestSpot ? "Đang nghỉ, hồi sức nhanh" : "Đang nghỉ ven đường")
-                : "Tiếp tục hành trình");
+            if (IsResting)
+            {
+                bool stoppedTracking = tentInterval.Active;
+                StopResting();
+                ShowNotice(stoppedTracking ? "Dừng nghỉ lều · Xem C" : "Tiếp tục hành trình");
+                return;
+            }
+
+            ClearTentRest();
+            IsResting = true;
+            Vector3 position = walker.transform.position;
+            RefreshRestPlace(position);
+            if (CurrentPlaceCue == PlaceCue.Tent && walker.CurrentSpeed <= .15f && tentClock != null
+                && tentInterval.Start(tentClock.TotalWorldSeconds))
+            {
+                tentStartStamina = Stamina;
+                ShowNotice("Nghỉ trong lều · 1 phút trong game");
+                return;
+            }
+            string place = IsAtRestSpot && restPlaceName != null ? restPlaceName(position) : null;
+            ShowNotice(CurrentPlaceCue == PlaceCue.Tent ? "Đang trú trong lều"
+                : !string.IsNullOrEmpty(place) ? $"Đang nghỉ tại {place}, hồi sức nhanh"
+                : IsAtRestSpot ? "Đang nghỉ, hồi sức nhanh" : "Đang nghỉ ven đường");
         }
 
         public void StopResting()
         {
-            if (IsResting)
-            {
-                IsResting = false;
-            }
+            if (!IsResting) return;
+            FinishTentRest(completed: false);
+            IsResting = false;
+            if (walker != null) RefreshRestPlace(walker.transform.position);
+        }
+
+        private void RefreshRestPlace(Vector3 position)
+        {
+            bool tent = walker.IsGrounded && tentFloor != null && tentFloor(position);
+            IsAtRestSpot = (restSpotCheck != null && restSpotCheck(position)) || (tent && IsResting);
+            CurrentPlaceCue = tent ? PlaceCue.Tent : placeCue != null ? placeCue(position) : PlaceCue.None;
+        }
+
+        private void ClearTentRest()
+        {
+            tentInterval = default;
+            LastTentRest = null;
+        }
+
+        private void FinishTentRest(bool completed)
+        {
+            if (!tentInterval.Active) return;
+            int gain = Mathf.RoundToInt(Mathf.Max(0f, Stamina - tentStartStamina));
+            double wetness = coatWetness?.Invoke() ?? 0d;
+            LastTentRest = new TentRestResult(completed, tentInterval.ElapsedWorldSeconds, gain,
+                wetness >= ValleyRainModel.DryThreshold);
+            tentInterval = default;
+        }
+
+        internal string TentRestCueText => !IsResting ? "Lều · E" : LastTentRest?.Completed == true
+            ? "Đủ phút · C" : tentInterval.Active ? "Trú lều · C" : "Trú lều";
+
+        internal (string Label, string Value) RestDetail()
+        {
+            if (tentInterval.Active)
+                return ("Nghỉ trong lều", $"{Math.Ceiling(TentRestInterval.Duration - tentInterval.ElapsedWorldSeconds):0}s game");
+            if (LastTentRest is TentRestResult last && (CurrentPlaceCue == PlaceCue.Tent || !IsResting))
+                return (last.Completed ? "Nghỉ lều · đủ 1 phút" : "Nghỉ lều · dừng sớm",
+                    $"+{last.StaminaGained} lực · {(last.CoatWet ? "Áo ướt" : "Áo khô")}");
+            return ("Nơi nghỉ", CurrentPlaceCue == PlaceCue.Tent && IsResting ? "Trú trong lều"
+                : IsAtRestSpot ? "Hồi sức nhanh" : "Ven đường");
         }
 
         public void ToggleConditionPanel()
@@ -193,19 +261,21 @@ namespace TrekkingOnline.Prototype
 
         internal void ApplyRestoredCondition(ActiveTripSnapshot trip)
         {
+            // A save carries the physical seated posture and actual body, not the local one-minute report.
+            ClearTentRest();
             Stamina = trip.stamina;
             Fatigue = trip.fatigue;
             Hydration = trip.hydration;
             inventory.ApplyValidatedWaterBottle(new WaterBottleState(trip.remainingWaterSips));
             IsResting = trip.activity == TripActivity.Resting;
             Vector3 pos = walker.transform.position;
-            IsAtRestSpot = restSpotCheck != null && restSpotCheck(pos);
+            RefreshRestPlace(pos);
             CanRefillWater = waterRefillCheck != null && waterRefillCheck(pos);
-            CurrentPlaceCue = placeCue != null ? placeCue(pos) : PlaceCue.None;
         }
 
         public void ResetCondition()
         {
+            ClearTentRest();
             Stamina = 100f;
             Fatigue = 0f;
             Hydration = 100f;
@@ -233,13 +303,17 @@ namespace TrekkingOnline.Prototype
             }
 
             Vector3 pos = walker.transform.position;
-            IsAtRestSpot = restSpotCheck != null && restSpotCheck(pos);
+            RefreshRestPlace(pos);
             CanRefillWater = waterRefillCheck != null && waterRefillCheck(pos);
-            CurrentPlaceCue = placeCue != null ? placeCue(pos) : PlaceCue.None;
 
             float uphillDeg = walker.SignedTravelGrade > 0.02f
                 ? Mathf.Asin(Mathf.Clamp01(walker.SignedTravelGrade)) * Mathf.Rad2Deg
                 : 0f;
+
+            // Movement already cancels as soon as the Walker sees input. Also end the tracked rest if the real floor
+            // disappears; pause/restore never awards elapsed time. Ordinary roadside and outdoor bench E are unchanged.
+            if (tentInterval.Active && CurrentPlaceCue != PlaceCue.Tent)
+                StopResting();
 
             // The recovery multiplier (and its shelter check) is read only on the gain branches below, never on drain frames.
             if (IsResting)
@@ -249,6 +323,10 @@ namespace TrekkingOnline.Prototype
                 Fatigue = Mathf.Max(0f, Fatigue - fatigueRecover * dt);
                 Stamina = Mathf.Min(EffectiveMaxStamina, Stamina + staminaRecover * dt);
                 Hydration = Mathf.Max(0f, Hydration - 0.02f * dt);
+                // Only a report ends here. Stay seated/sheltered until the player moves or presses E; never auto-stand
+                // inside the low tent, skip world time, or add any extra recovery when the minute finishes.
+                if (tentInterval.Active && tentInterval.Advance(tentClock.TotalWorldSeconds, dt > 0f))
+                    FinishTentRest(completed: true);
                 return;
             }
 
@@ -574,7 +652,8 @@ namespace TrekkingOnline.Prototype
             clipped |= Detail("Tốc độ", $"{walker.CurrentSpeed:F1} m/s");
             clipped |= Detail("Tốc độ theo dốc", $"{walker.CurrentSlopeSpeedFactor * 100f:F0}%");
             clipped |= Detail(WetCoatSlowsRecovery ? "Hồi thể lực · áo ướt" : "Hồi thể lực", $"{StaminaRecoveryMultiplier * 100f:F0}%");
-            clipped |= Detail("Nơi nghỉ", IsAtRestSpot ? "Hồi sức nhanh" : "Ven đường");
+            var rest = RestDetail();
+            clipped |= Detail(rest.Label, rest.Value);
             clipped |= Detail("Nguồn nước", CanRefillWater ? "Nhấn F lấy nước" : "Trạm hoặc suối");
             string keys = activeTrip != null ? PrototypeActiveTrip.ShortcutHint : "Shift Chạy · Ctrl Chậm · E Nghỉ · F Uống";
             Rect keysRect = new(x, y, innerW, detailH);
@@ -705,6 +784,51 @@ namespace TrekkingOnline.Prototype
             {
                 walker.Respawned -= ResetCondition;
             }
+        }
+    }
+
+    internal readonly struct TentRestResult
+    {
+        public readonly bool Completed;
+        public readonly double ElapsedWorldSeconds;
+        public readonly int StaminaGained;
+        public readonly bool CoatWet;
+
+        public TentRestResult(bool completed, double elapsed, int gained, bool coatWet)
+        {
+            Completed = completed;
+            ElapsedWorldSeconds = elapsed;
+            StaminaGained = gained;
+            CoatWet = coatWet;
+        }
+    }
+
+    // Track live time only; no serialization, advancing the clock, coast accumulation, or recovered resources.
+    internal struct TentRestInterval
+    {
+        public const double Duration = 60d;
+        public bool Active { get; private set; }
+        public double ElapsedWorldSeconds { get; private set; }
+        private double lastClock;
+
+        public bool Start(double now)
+        {
+            if (!double.IsFinite(now) || now < 0d) return false;
+            lastClock = now;
+            ElapsedWorldSeconds = 0d;
+            Active = true;
+            return true;
+        }
+
+        // Keep the interval active until its caller has collected a result this frame.
+        public bool Advance(double now, bool simulationRunning)
+        {
+            if (!Active || !double.IsFinite(now) || now < 0d) return false;
+            double delta = now - lastClock;
+            lastClock = now;
+            if (!simulationRunning || delta <= 0d || delta > ValleyRainModel.MaxStepWorldSeconds) return false;
+            ElapsedWorldSeconds = Math.Min(Duration, ElapsedWorldSeconds + delta);
+            return ElapsedWorldSeconds >= Duration;
         }
     }
 }

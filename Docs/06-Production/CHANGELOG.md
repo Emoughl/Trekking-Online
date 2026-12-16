@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Nghỉ trú mưa trong lều ValleyTrail
+
+- Bấm E khi đứng đúng bên trong lều để ngồi trú và hồi thể lực theo mức nghỉ tại trại. Bảng C ghi mức hồi thực tế của phút đầu trong game và tình trạng áo. Bấm E hoặc di chuyển để dừng sớm. Hết phút, người chơi vẫn ngồi trú cho đến khi tự đứng lên.
+- Áo vẫn khô dần, không làm khô tức thì. F9 giữ tư thế, thời tiết và thể lực, không chạy lại đồng hồ nghỉ. Ghế ngoài trời và định dạng lưu không đổi.
+- **Kiểm thử:** 51/51 Play Mode qua hai tiến trình, gồm đo tốc độ hồi có/không trú, dừng sớm, hoàn thành một phút, lưu giữa lần nghỉ và tải nguội.
+
 ### 2026-12-16 — Ba biển mũi tên cho lối qua cầu
 
 - Thêm mũi tên trên lối rẽ và các đầu cầu để người chơi đi theo lối số 2 mà không cần mở bản đồ hay GPS. Biển đặt lệch khỏi đường đi, không có va chạm và không thêm lời nhắc, điểm đánh dấu hay tương tác.
