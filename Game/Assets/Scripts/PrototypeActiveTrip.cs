@@ -28,6 +28,8 @@ namespace TrekkingOnline.Prototype
         private PrototypeJournal journal;
         private Terrain terrain;
         private ActiveTripStore store;
+        private PrototypeTrailSurvey survey;
+        internal void SetTrailSurvey(PrototypeTrailSurvey quest) => survey = quest;
         private string savedTripId;
         private double nextCompletionAttempt;
         private static readonly Vector2[] SearchDirs =
@@ -81,6 +83,12 @@ namespace TrekkingOnline.Prototype
 
         private void SaveTrip()
         {
+            // Schema 1 stores the hike, not VT-01. Never publish an incomplete snapshot for an active survey.
+            if (survey != null && survey.IsActive)
+            {
+                Notice(PrototypeTrailSurvey.SaveBlockedMessage);
+                return;
+            }
             if (!route.HasActiveTrip)
             {
                 Notice("Chưa có chuyến đang đi để lưu.");
@@ -135,6 +143,11 @@ namespace TrekkingOnline.Prototype
 
         private void ContinueTrip()
         {
+            if (survey != null && survey.IsActive)
+            {
+                Notice(PrototypeTrailSurvey.ContinueBlockedMessage);
+                return;
+            }
             if (!route.CanContinueFromStation || !walker.IsGrounded || walker.CurrentSpeed > .15f)
             {
                 Notice("Chỉ tiếp tục chuyến đã lưu khi còn ở trạm.");

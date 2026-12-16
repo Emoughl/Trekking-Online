@@ -9,6 +9,14 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — ValleyTrail, khảo sát biển chỉ đường VT-01 (GDD v0.3 ch23, 28)
+
+- **Tùy chọn:** tại trạm, nhấn **F6** xem việc, rồi nhấn lần nữa để nhận; **Esc** bỏ qua. Đến gần và nhìn đúng biển ở ngã rẽ, nhấn **F6** rồi giữ trong tầm khoảng 1,15 giây để khảo sát. Quay lưng, rời xa hoặc mở bảng khác thì lần khảo sát đang dở dừng; biển khác chỉ cho đọc chỉ đường, không tính tiến độ.
+- Bản đồ lớn **M** có dấu VT-01 riêng, chuyển từ biển về trạm sau khi ghi nhận. Không thay mục tiêu GPS hay mốc đi–về. Có thể báo kết quả tại trạm mà không lên đỉnh; tương tác lại chỉ xem kết quả. **Shift+F6** tại trạm hủy việc đang làm, có thể nhận lại. Người bỏ qua vẫn đọc biển và đi cả hai lối bình thường.
+- Bản thử chỉ giữ mã biển, giờ, tình trạng và người khảo sát **trong phiên hiện tại**; không có tiền công, phần thưởng hoặc ghi nhật ký nhiệm vụ. R hủy việc đang làm, nhưng không cho báo lại việc đã báo trong cùng phiên. Mở lại game không thể nhận lại kết quả cũ. **F5/F9 bị chặn trước khi ghi hoặc tải khi VT-01 đang làm**, có thông báo; bình thường sau khi báo hoặc chọn bỏ qua. Đây chưa phải nghiệm thu §28 trọn vòng.
+- **Kiểm thử:** Unity 6000.6.10f1 chạy nền, hai hồ sơ lưu tạm riêng. Hồ sơ nhận việc **27/27**, hồ sơ bỏ qua **10/10**, mở lại hồ sơ nhận việc bằng tiến trình khác **6/6**, smoke **53/53**. Bấm thật và đi thật đến biển sai rồi biển đúng, thử quay lưng, trở về trạm ở 1/3 để báo, báo lại và khởi động lại. Hồ sơ bỏ qua đi lối thoải, về lối dốc đủ 3/3, F5/F9 và nhật ký chuyến thường hoạt động. Không lỗi hay cảnh báo game; chưa kiểm ảnh Game View.
+- Không đổi scene, không thêm thời tiết/mưa, không build lại `.app`.
+
 ### 2026-12-16 — ValleyTrail, lưu và tiếp tục một chuyến đang đi (GDD v0.3 ch14)
 
 - **F5 · Lưu chuyến:** trong chuyến đang đi, đứng yên trên nền an toàn và hạ GPS trước khi lưu. **F9 · Tiếp tục:** khi vào ValleyTrail, đứng yên ở trạm trước lúc khởi hành. Xem phím trong bảng **C**. Không tự tải, không cần menu mới. R đặt lại chuyến hiện tại nhưng không xóa bản lưu.

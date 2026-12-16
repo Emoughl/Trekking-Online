@@ -24,6 +24,9 @@ namespace TrekkingOnline.Prototype
         private float noticeTimer;
         private PrototypeFieldMap fieldMap;
         private PrototypeActiveTrip activeTrip;
+        private PrototypeTrailSurvey survey;
+
+        internal void SetTrailSurvey(PrototypeTrailSurvey quest) => survey = quest;
 
         internal void SetActiveTripHelp(PrototypeActiveTrip trip) => activeTrip = trip;
         private GUIStyle tileValueStyle;
@@ -621,6 +624,10 @@ namespace TrekkingOnline.Prototype
             {
                 return urgent;
             }
+            if (survey != null && !string.IsNullOrEmpty(survey.ContextHint))
+            {
+                return survey.ContextHint;
+            }
             if (walker.IsOffTrail)
             {
                 return "Ngoài đường mòn, di chuyển chậm hơn";
@@ -629,7 +636,7 @@ namespace TrekkingOnline.Prototype
             {
                 return "Gần nguồn nước. Nhấn F để lấy thêm.";
             }
-            return null;
+            return survey != null ? survey.ProgressHint : null;
         }
 
         private void OnDestroy()

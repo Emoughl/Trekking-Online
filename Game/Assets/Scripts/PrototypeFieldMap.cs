@@ -212,6 +212,12 @@ namespace TrekkingOnline.Prototype
             }
         }
 
+        // Optional VT-01 pin on the full map only; never change the GPS/checkpoint route objective.
+        public Vector3? SurveyObjectivePosition { get; private set; }
+        private static readonly Color SurveyPinColor = new(.36f, .87f, .79f, 1f);
+
+        internal void SetSurveyObjective(Vector3? worldPoint) => SurveyObjectivePosition = worldPoint;
+
         public void SetJunction(Vector3 worldPoint)
         {
             junctionPoint = worldPoint;
@@ -506,7 +512,8 @@ namespace TrekkingOnline.Prototype
             float aspect = mapBounds.height / Mathf.Max(1f, mapBounds.width);
             float pad = Mathf.Round(10f * scale);
             float headerH = Mathf.Round(28f * scale);
-            int legendRows = (restSpot.HasValue ? 1 : 0) + (waterPoints.Count > 0 ? 1 : 0);
+            int legendRows = (restSpot.HasValue ? 1 : 0) + (waterPoints.Count > 0 ? 1 : 0)
+                + (SurveyObjectivePosition.HasValue ? 1 : 0);
             float footerH = Mathf.Round((44f + 20f * legendRows) * scale);
             float maxHeight = PrototypeHud.DockTop - gutter * 2f - headerH - footerH - pad * 2f;
             float compassLeft = (Screen.width - PrototypeHud.CompassWidth) * 0.5f;
@@ -579,6 +586,19 @@ namespace TrekkingOnline.Prototype
                 GUI.Label(legend, WaterLegendText, fullFooterStyle);
                 FullMapWaterLegendRect = new Rect(panel.x + pad, legend.y, legend.xMax - panel.x - pad, legend.height);
                 clipped |= PrototypeHud.IsTextClipped(WaterLegendText, fullFooterStyle, legend.width);
+                footer += row;
+            }
+            if (SurveyObjectivePosition.HasValue)
+            {
+                float size = Mathf.Round(12f * scale);
+                float cx = panel.x + pad + size * .5f;
+                float cy = footer + row + Mathf.Round(9f * scale);
+                PrototypeHud.DrawDiamond(new Vector2(cx, cy), size * .72f, SurveyPinColor);
+                Rect legend = new(panel.x + pad + size + Mathf.Round(5f * scale), footer + row,
+                    panelWidth - pad * 2f - size - Mathf.Round(5f * scale), Mathf.Round(18f * scale));
+                const string text = "VT-01 · Điểm khảo sát / báo việc";
+                GUI.Label(legend, text, fullFooterStyle);
+                clipped |= PrototypeHud.IsTextClipped(text, fullFooterStyle, legend.width);
                 footer += row;
             }
             string goal = route.HasJunctionCheckpoint
@@ -1015,6 +1035,13 @@ namespace TrekkingOnline.Prototype
                 Rect flagRect = new(target.x - 6f, target.y - 18f, 20f, 20f);
                 PrototypeHud.DrawDisc(target, 9f, MarkerHalo);
                 PrototypeHud.DrawIcon(HudIcon.Flag, flagRect, PrototypeHud.Cream, PrototypeHud.FlagRed);
+            }
+
+            if (SurveyObjectivePosition.HasValue)
+            {
+                var pin = Project(ToGroundPoint(SurveyObjectivePosition.Value), map, mapBounds);
+                PrototypeHud.DrawDisc(pin, 15f, MarkerHalo);
+                PrototypeHud.DrawDiamond(pin, 8f, SurveyPinColor);
             }
 
             Vector2 center = Project(ToGroundPoint(walker.transform.position), map, mapBounds);

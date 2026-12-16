@@ -152,6 +152,10 @@ namespace TrekkingOnline.Prototype
 
             // Overlay both faces of the existing model without changing the source GLB.
             Transform signs = transform.Find("Signposts");
+            PrototypeTrailSurvey survey = gameObject.AddComponent<PrototypeTrailSurvey>();
+            survey.Initialize(player, orbitCamera, fieldMap, survival, worldClock, journal, controls, resolvedTrailhead, signs);
+            survival.SetTrailSurvey(survey);
+            activeTrip.SetTrailSurvey(survey);
             if (trailLabel != null && signs != null)
             {
                 foreach (Transform sign in signs)
