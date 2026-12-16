@@ -309,6 +309,7 @@ namespace TrekkingOnline.Prototype
                 }
                 player.SetFootfalls(ValleyTrailFootfalls.Create(transform, listener, valleyTerrain, walkableTerrain,
                     scenery, creekBridgeBuilt, creekReturnBridgeBuilt, surfaceWeights, IsExposedAuthoredRock, exposedRain));
+                player.SetTarnWading(ValleyTarnWading.FromScene(walkableTerrain, scenery != null ? scenery.Find("Cirque Tarn") : null));
             }
         }
 

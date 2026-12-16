@@ -53,6 +53,7 @@ namespace TrekkingOnline.Prototype
         private WetRockFooting wetRockFooting;
         private ValleyWetRockScrape scrapeVoice;
         private ValleyTrailFootfalls footfalls;
+        private ValleyTarnWading tarnWading;
         private bool scrapePending;
         private SprintRearm sprintRearm;
         private ValleyTrekkingPole trekkingPole;
@@ -68,6 +69,9 @@ namespace TrekkingOnline.Prototype
         public float CurrentSpeed { get; private set; }
         public float CurrentSlopeSpeedFactor { get; private set; } = 1f;
         public float CurrentWetRockSpeedFactor { get; private set; } = 1f;
+        // Last moving input's local terrain-water sample, not a swimming or save state.
+        public float CurrentTarnDepthMeters { get; private set; }
+        public float CurrentTarnSpeedFactor { get; private set; } = 1f;
         public string CurrentSurface { get; private set; } = "Đường mòn";
         public bool IsOffTrail { get; private set; }
         public float CurrentSurfaceExertion { get; private set; } = 1f;
@@ -118,6 +122,18 @@ namespace TrekkingOnline.Prototype
         internal void SetTrekkingPole(ValleyTrekkingPole pole) => trekkingPole = pole;
 
         internal void SetFootfalls(ValleyTrailFootfalls voice) => footfalls = voice;
+
+        internal void SetTarnWading(ValleyTarnWading source)
+        {
+            tarnWading = source;
+            ClearTarnSample();
+        }
+
+        private void ClearTarnSample()
+        {
+            CurrentTarnDepthMeters = 0f;
+            CurrentTarnSpeedFactor = 1f;
+        }
 
         public void SetSurvival(PrototypeSurvival survivalSystem)
         {
@@ -278,6 +294,18 @@ namespace TrekkingOnline.Prototype
             }
 
             verticalVelocity += Physics.gravity.y * deltaTime;
+            ClearTarnSample();
+            if (tarnWading != null && hasMoveInput && controller.isGrounded && skidSeconds <= 0f
+                && !wetRockFooting.IsSkidding && (survival == null || !survival.IsResting))
+            {
+                Vector3 sole = transform.position + Vector3.up * (controller.center.y - controller.height * .5f);
+                if (tarnWading.TrySampleDepth(sole, out float depth))
+                {
+                    CurrentTarnDepthMeters = depth;
+                    CurrentTarnSpeedFactor = ValleyTarnWading.SpeedFactor(depth);
+                    targetSpeed *= CurrentTarnSpeedFactor;
+                }
+            }
             Vector3 velocity = desiredDir * targetSpeed;
             if (skidSeconds > 0f)
             {
@@ -450,10 +478,15 @@ namespace TrekkingOnline.Prototype
         internal float VisualYaw => (visual != null ? visual.transform : transform).eulerAngles.y;
 
         // Only called after the restore coordinator has found a clear standing position. Do not raise Respawned.
-        private void OnDisable() => footfalls?.Stop();
+        private void OnDisable()
+        {
+            footfalls?.Stop();
+            ClearTarnSample();
+        }
 
         internal void ApplyRestoredPose(Vector3 position, float yaw)
         {
+            ClearTarnSample();
             footfalls?.Stop();
             // F9 restores the body after moving the walker; seed from that validated stamina on the next real tick.
             sprintRearm.AfterReposition(controls != null && controls.PhysicalRunHeld);
@@ -483,6 +516,7 @@ namespace TrekkingOnline.Prototype
 
         public void ResetPosition()
         {
+            ClearTarnSample();
             footfalls?.Stop();
             sprintRearm.AfterReposition(controls != null && controls.PhysicalRunHeld);
             trekkingPole?.ClearUse(); // kit preference is session-local, never carry a physical tip across a relocation

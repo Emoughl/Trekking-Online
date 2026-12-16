@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Lội nước nông ở mép hồ ValleyTrail
+
+- Tốc độ ngang giảm dần khi nước sâu hơn và chân vẫn chạm đáy hồ. Ở khoảng 20 cm nước, tốc độ còn 72% so với cùng bề mặt không có lực cản nước. Lên lại bờ khô thì đi bình thường.
+- Cơ chế chỉ áp dụng trong hồ này, không tác động khi ở trên cầu, ở suối hoặc đang rơi. Không đổi địa hình, bản lưu hay công thức sinh tồn; chưa có bơi hoặc dòng chảy.
+- **Kiểm thử:** 60/60 Play Mode trên Mac Intel, gồm đi vào và ra khỏi mép nước bằng phím W, đối chiếu đúng cùng đoạn địa hình ở 30/60/120 khung hình/giây, xác nhận đứng trên cầu, đi ở lòng suối và trên không không bị chậm do hồ.
+
 ### 2026-12-16 — Tiếng bước trên đất, đá và cầu gỗ
 
 - Ở ValleyTrail, tiếng bước bám nhịp chân và đổi theo bề mặt thật dưới chân. Đất, đá và mặt ván của hai cầu có âm riêng; khi mưa xối vào đá, tiếng bước trên đá trầm hơn. Có hiệu lực ở cả góc nhìn thứ nhất và thứ ba.
