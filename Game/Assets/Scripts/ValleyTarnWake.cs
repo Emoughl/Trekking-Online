@@ -14,6 +14,9 @@ namespace TrekkingOnline.Prototype
         private const float MaximumFrameMotion = .45f;
         internal const float FirstSpacing = .15f;
         internal const float WakeSpacing = .46f;
+        // One wash per arm at cruising speed (1.65 m/s, about 1.08 cycles/s).
+        private const float SwimSpacing = .76f;
+        private const float PaddleOffset = .26f;
         internal const double Lifetime = .44d;
         private static readonly int Lake = Shader.PropertyToID("_Lake");
         private static readonly int WakeA = Shader.PropertyToID("_TarnWakeA");
@@ -25,6 +28,7 @@ namespace TrekkingOnline.Prototype
         private MeshFilter filter;
         private Mesh surface;
         private Material material;
+        private Shader lakeShader;
         private MaterialPropertyBlock block;
         private Matrix4x4 waterToWorld;
         private ValleyTarnWading wetShore;
@@ -33,6 +37,7 @@ namespace TrekkingOnline.Prototype
         private CharacterController controller;
         private PrototypeSurvival survival;
         private bool subscribed, primed, publishing;
+        private bool swimPrimed, rightSide;
         private double lastTime;
         private Vector3 lastPosition;
         private float untilWake = FirstSpacing;
@@ -67,6 +72,7 @@ namespace TrekkingOnline.Prototype
             wake.filter = filter;
             wake.surface = filter.sharedMesh;
             wake.material = material;
+            wake.lakeShader = material.shader;
             wake.block = block;
             wake.waterToWorld = tarn.localToWorldMatrix;
             wake.wetShore = wading;
@@ -114,6 +120,9 @@ namespace TrekkingOnline.Prototype
                 return;
             }
 
+            bool afloat = walker.IsSurfaceSwimming;
+            if (swimPrimed && !afloat) Clear(); // Compact creek descent and landing cannot carry a swim wake.
+
             Vector3 position = walker.transform.position;
             Vector3 from = lastPosition;
             double time = Time.timeAsDouble, fromTime = lastTime;
@@ -123,6 +132,12 @@ namespace TrekkingOnline.Prototype
             lastPosition = position;
 
             float frameTime = Time.deltaTime;
+            if (afloat)
+            {
+                Swim(from, position, fromTime, time, frameTime);
+                return;
+            }
+
             Vector2 offset = new(position.x - Shore.x, position.z - Shore.y);
             bool near = offset.sqrMagnitude <= Radius * Radius;
             if ((near || publishing) && !SurfaceIsCurrent())
@@ -177,6 +192,76 @@ namespace TrekkingOnline.Prototype
             Paint(time);
         }
 
+        private bool OnSwimPlane(Vector3 position)
+        {
+            // The compact motor also handles the creek mouth. Verify the original material and
+            // rendered rim without fetching the shader name or allocating a material array.
+            float plane = walker.SurfaceSwimWaterY;
+            if (!float.IsFinite(plane) || !SurfaceIsCurrent() || lakeShader == null
+                || material.shader != lakeShader || !lakeShader.isSupported) return false;
+            float lake = material.GetFloat(Lake);
+            return lake >= .99f && lake <= 1f
+                && wetShore.TryGetRenderedSurface(position.x, position.z, out float rendered) && plane == rendered;
+        }
+
+        private void Swim(Vector3 from, Vector3 position, double fromTime, double time, float dt)
+        {
+            if (!walker.IsSurfaceSwimMotorFrame || !walker.isActiveAndEnabled || !controller.enabled
+                || survival.IsResting || !double.IsFinite(time) || !float.IsFinite(position.y) || !OnSwimPlane(position))
+            {
+                Clear();
+                return;
+            }
+
+            if (!swimPrimed)
+            {
+                swimPrimed = true; // Both ends of a stroke must be consecutive samples on the lake.
+                untilWake = FirstSpacing;
+                Paint(time);
+                return;
+            }
+
+            Vector2 horizontal = new(position.x - from.x, position.z - from.z);
+            float distance = horizontal.magnitude;
+            float stroke = walker.SurfaceSwimStroke01;
+            float speed = walker.CurrentSpeed;
+            double elapsed = time - fromTime;
+            // CurrentSpeed uses the whole frame. Stroke01 uses Step's capped integration time.
+            // Check both against actual world travel, even if a teleport would saturate Stroke01.
+            float limit = ValleyTarnSurfaceSwim.Speed * Mathf.Min(dt, .05f);
+            const float epsilon = .00005f; // position rounding at the far shore
+            if (!(dt > 0f && dt <= .12f && elapsed > 0d && elapsed <= .121d)
+                || !(stroke >= 0f && stroke <= 1f) || !float.IsFinite(speed) || !float.IsFinite(distance)
+                || Mathf.Abs(position.y - from.y) > .12f
+                || Mathf.Abs(distance - speed * dt) > epsilon || Mathf.Abs(distance - stroke * limit) > epsilon)
+            {
+                Clear();
+                return;
+            }
+
+            float input = controls.Movement.sqrMagnitude;
+            if (!(input > .001f) || !float.IsFinite(input) || stroke <= 0f || speed < MinimumSpeed || distance <= 0f)
+                untilWake = FirstSpacing; // Let the existing wash fade when treading water.
+            else if (AdvancePulse(ref untilWake, distance, SwimSpacing, out float crossedAt))
+            {
+                Vector2 direction = horizontal / distance;
+                Vector2 side = new(-direction.y, direction.x);
+                Vector2 center = new Vector2(from.x, from.z) + horizontal * crossedAt
+                    + side * (rightSide ? -PaddleOffset : PaddleOffset);
+                if (wetShore.ContainsAuthoredFootprint(center.x, center.y))
+                {
+                    var pulse = new Pulse(center, direction, BirthTime(fromTime, time, crossedAt),
+                        Mathf.Lerp(.65f, 1f, stroke));
+                    if (Admit(ref first, ref second, pulse))
+                    {
+                        rightSide = !rightSide;
+                        EmittedWakeCount++;
+                    }
+                }
+            }
+            Paint(time);
+        }
+
         internal static bool AcceptDepth(float depth) =>
             depth > ValleyTarnWading.NeutralDepth && depth <= MaximumDepth;
 
@@ -186,7 +271,10 @@ namespace TrekkingOnline.Prototype
             && distance > 0f && distance <= MaximumFrameMotion
             && Mathf.Abs(distance - speed * frameTime) <= .006f + .035f * distance;
 
-        internal static bool AdvanceDistance(ref float until, float distance, out float timeFraction)
+        internal static bool AdvanceDistance(ref float until, float distance, out float timeFraction) =>
+            AdvancePulse(ref until, distance, WakeSpacing, out timeFraction);
+
+        private static bool AdvancePulse(ref float until, float distance, float spacing, out float timeFraction)
         {
             timeFraction = 0f;
             if (distance < until)
@@ -195,7 +283,7 @@ namespace TrekkingOnline.Prototype
                 return false;
             }
             timeFraction = until / distance;
-            until = WakeSpacing - (distance - until);
+            until = spacing - (distance - until);
             return true;
         }
 
@@ -226,7 +314,7 @@ namespace TrekkingOnline.Prototype
 
         private void Clear()
         {
-            primed = false;
+            primed = swimPrimed = rightSide = false;
             untilWake = FirstSpacing;
             first = default;
             second = default;
