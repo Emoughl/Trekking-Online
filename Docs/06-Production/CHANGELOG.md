@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Cụm đá mốc phía tây trên đường lên đài ngắm cảnh
+
+- Thêm hai tảng đá tự nhiên nằm lệch hẳn khỏi hai lối trekking, nhìn được từ lúc lên và xuống. Dùng lại hình và vật liệu đá của ValleyTrail; mỗi tảng có va chạm nằm trong hình đá, không tạo tường vô hình trên đường.
+- Không đổi tuyến, điểm nhiệm vụ, hồ hay địa hình. Góc nhìn ra hồ từ đài giữ nguyên.
+- **Kiểm thử:** 49/49 trong Unity Play Mode trên Mac Intel, gồm đi thật tới từng tảng, đối chiếu hai hướng đi và góc hồ, mở/thoát ảnh xem trước bằng P/Esc trong môi trường kiểm thử riêng.
+
 ### 2026-12-16 — Nhiệt độ ngoài trời trên HUD ValleyTrail
 
 - Hàng đồng hồ góc trên bên phải thêm ước tính nhiệt độ không khí theo giờ trong game và độ cao tương đối so với trạm. Giữ nguyên nhãn thời tiết và vạch độ ướt, kể cả khi tắt bản đồ nhỏ bằng N; bản đồ lớn và đồng hồ đeo tay vẫn dùng cách hiển thị cũ.

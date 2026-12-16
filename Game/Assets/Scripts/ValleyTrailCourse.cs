@@ -309,6 +309,8 @@ namespace TrekkingOnline.Prototype
 
             if (valleyTerrain != null && valleyTerrain.TryGetComponent(out TerrainCollider walkableTerrain))
             {
+                ValleyMoraineErratic.TryBuild(scenery, valleyTerrain, walkableTerrain,
+                    resolvedDirectTrail, resolvedGentleTrail, creekGuide?.Trail, resolvedLookout, trailCorridorHalfWidth);
                 // Both cues use the one listener supplied by PrototypeRig and the existing exposed rain sample.
                 AudioListener listener = orbitCamera.GetComponent<AudioListener>();
                 Func<double> exposedRain = () => weather.IsSheltered ? 0d : weather.Model.Intensity01;
