@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Một khẩu phần cho mỗi chuyến ValleyTrail mới
+
+- Bắt đầu một chuyến mới với một khẩu phần. Đứng yên trên đất khô rồi bấm Y để ăn; sau khoảng 1,2 giây, hồi tối đa 18 điểm thể lực, không vượt mức tối đa hiện tại do mệt mỏi. Đi tiếp hoặc hủy khi đang ăn không mất phần ăn. Nếu thể lực đã hồi gần đầy thì không dùng khẩu phần.
+- Ăn không làm thay đổi nước, mức mệt hoặc quy tắc phải nhả và nhấn lại Shift sau khi hụt sức. Lưu và tải lại giữ đúng số phần còn lại; chuyến cũ không tự được phát khẩu phần. Đây chưa phải cơ chế đói hay dinh dưỡng.
+- **Kiểm thử:** 92/92 Play Mode trên Mac Intel, gồm ăn một lần, chặn ăn khi đã đủ sức, hủy, giới hạn thể lực và lưu/tải trước và sau khi ăn.
+
 ### 2026-12-16 — Mái bạt trú mưa có thể dựng và thu
 
 - Đứng yên trên nền khô, bằng và đủ khoảng trống ngoài lối chính, bấm X để dựng một mái bạt cao, có thể đi qua hai đầu. Muốn thu, bước ra ngoài mái, đứng gần rồi bấm X lần nữa.

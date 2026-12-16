@@ -151,9 +151,12 @@ namespace TrekkingOnline.Prototype
             fieldMap.Initialize(player, orbitCamera, route);
 
             PrototypeSurvival survival = gameObject.AddComponent<PrototypeSurvival>();
-            survival.Initialize(player, orbitCamera, IsAtRestSpot, IsAtWaterSource);
             TerrainCollider refillTerrain = valleyTerrain != null ? valleyTerrain.GetComponent<TerrainCollider>() : null;
             CharacterController refillCapsule = player.GetComponent<CharacterController>();
+            if (refillTerrain != null && refillCapsule != null)
+                survival.SetTrailRationSupport(() => HasDryCreekBankSupport(refillCapsule, refillTerrain)
+                    && !IsInCreekOrTarn(player.transform.position.x, player.transform.position.z));
+            survival.Initialize(player, orbitCamera, IsAtRestSpot, IsAtWaterSource);
             survival.SetCreekFilterSource(IsCreekRefillZone, () => HasDryCreekBankSupport(refillCapsule, refillTerrain));
             player.SetSurvival(survival);
 

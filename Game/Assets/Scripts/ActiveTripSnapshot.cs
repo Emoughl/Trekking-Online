@@ -60,6 +60,8 @@ namespace TrekkingOnline.Prototype
         public float hydration = float.NaN;
         public string waterBottleItemId;
         public int remainingWaterSips = -1;
+        // Optional v3 stock, absent by default. The raw reader, not JsonUtility, grants it after validating the trip.
+        [NonSerialized] public bool hasTrailRation;
 
         // Schema 2, scoped to VT-01 only. Zero and missing evidence are distinguishable from a clean skip.
         public TripSurveyStage surveyStage;

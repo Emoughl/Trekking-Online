@@ -121,7 +121,8 @@ namespace TrekkingOnline.Prototype
                 worldSeconds = clock.Clock.TotalWorldSeconds, worldClockRate = clock.Clock.Rate,
                 activity = survival.IsResting ? TripActivity.Resting : TripActivity.OnFoot,
                 stamina = survival.Stamina, fatigue = survival.Fatigue, hydration = survival.Hydration,
-                waterBottleItemId = WaterBottleState.ItemId, remainingWaterSips = survival.WaterBottle.RemainingSips
+                waterBottleItemId = WaterBottleState.ItemId, remainingWaterSips = survival.WaterBottle.RemainingSips,
+                hasTrailRation = survival.TrailRationsRemaining == 1
             };
             route.CaptureProgress(trip);
             trip.surveyStage = TripSurveyStage.None;

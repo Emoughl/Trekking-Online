@@ -107,6 +107,8 @@ namespace TrekkingOnline.Prototype
                     char value = snapshot.plannedReturnTrail == TripTrail.Direct ? '2' : '3';
                     payload = payload.Substring(0, payload.Length - 1) + ",\"" + ActiveTripWeather.ReturnPlanKey + "\":" + value + "}";
                 }
+                if (snapshot.hasTrailRation)
+                    payload = payload.Substring(0, payload.Length - 1) + ",\"" + ActiveTripWeather.TrailRationKey + "\":1}";
                 var envelope = new Envelope { schemaVersion = SchemaVersion, payload = payload, sha256 = Hash(payload) };
                 byte[] bytes = Utf8.GetBytes(JsonUtility.ToJson(envelope));
                 if (bytes.Length == 0 || bytes.Length > MaxFileBytes) return WriteState.InvalidSnapshot;
@@ -408,7 +410,7 @@ namespace TrekkingOnline.Prototype
                     return new ReadResult(ReadState.Corrupt);
 
                 // Weather keys by schema: none before 3; all four exactly once, well-typed, in 3.
-                ActiveTripWeather.Keys weatherKeys = ActiveTripWeather.ScanKeys(envelope.payload, out int returnPlan);
+                ActiveTripWeather.Keys weatherKeys = ActiveTripWeather.ScanKeys(envelope.payload, out int returnPlan, out bool hasTrailRation);
                 if (weatherKeys == ActiveTripWeather.Keys.Bad
                     || weatherKeys != (header.schemaVersion < SchemaVersion ? ActiveTripWeather.Keys.None : ActiveTripWeather.Keys.AllOnce))
                     return new ReadResult(ReadState.Corrupt);
@@ -437,6 +439,8 @@ namespace TrekkingOnline.Prototype
                 if (header.schemaVersion == SchemaVersion && snapshot.checkpointsCompleted == 2
                     && ActiveTripSnapshot.IsExplicitReturnPlan((TripTrail)returnPlan))
                     snapshot.plannedReturnTrail = (TripTrail)returnPlan;
+                // A legacy or previously spent slot stays empty. We never grant a new-expedition ration on Continue.
+                snapshot.hasTrailRation = header.schemaVersion == SchemaVersion && hasTrailRation;
                 return new ReadResult(ReadState.Loaded, snapshot, header.schemaVersion);
             }
             catch (ArgumentException)

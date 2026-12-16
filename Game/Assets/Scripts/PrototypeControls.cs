@@ -136,6 +136,7 @@ namespace TrekkingOnline.Prototype
         private KeyControl stationWaterKey;
         private KeyControl poleKey;
         private KeyControl shelterKey;
+        private KeyControl rationKey;
         private bool stationWaterOverlayAtFrameStart;
         private float stationWaterConfirmUntil;
 
@@ -343,9 +344,10 @@ namespace TrekkingOnline.Prototype
         private void LateUpdate()
         {
             Keyboard keyboard = Keyboard.current;
-            if (survival != null && survival.IsFilteringCreekWater)
-                survival.AdvanceCreekFilter(StationaryInputAvailable(keyboard), Time.unscaledDeltaTime);
+            bool wasFiltering = survival != null && survival.IsFilteringCreekWater;
+            if (wasFiltering) survival.AdvanceCreekFilter(StationaryInputAvailable(keyboard), Time.unscaledDeltaTime);
             else TryToggleShelter(keyboard);
+            UpdateTrailRation(keyboard, wasFiltering);
             TryTogglePole(keyboard);
             if (stationWaterKey == null || !stationWaterKey.wasPressedThisFrame || !CanChooseStationWater(keyboard)
                 || keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed
@@ -378,17 +380,45 @@ namespace TrekkingOnline.Prototype
                 && !(restKey?.wasPressedThisFrame ?? false));
         }
 
+        private void UpdateTrailRation(Keyboard keyboard, bool wasFiltering)
+        {
+            if (survival == null) return;
+            bool started = rationKey != null && rationKey.wasPressedThisFrame;
+            if (!started && !survival.IsEatingTrailRation) return;
+            bool clear = keyboard != null && keyboard == activeKeyboard && rationKey != null
+                && !wasFiltering && StationaryInputAvailable(keyboard) && !survival.IsFilteringCreekWater
+                && !keyboard.shiftKey.isPressed && !keyboard.ctrlKey.isPressed && !keyboard.altKey.isPressed
+                && !keyboard.leftMetaKey.isPressed && !keyboard.rightMetaKey.isPressed
+                && !(Mouse.current?.leftButton.wasPressedThisFrame ?? false)
+                && !(Mouse.current?.rightButton.isPressed ?? false);
+            if (clear)
+            {
+                foreach (KeyControl other in keyboard.allKeys)
+                    if (other != rationKey && other.wasPressedThisFrame) { clear = false; break; }
+            }
+
+            if (survival.IsEatingTrailRation) survival.AdvanceTrailRation(clear, Time.unscaledDeltaTime);
+            else if (clear && started) survival.TryStartTrailRation();
+        }
+
+        private void CancelStationaryUse()
+        {
+            if (survival == null) return;
+            survival.CancelCreekFilter();
+            survival.CancelTrailRation();
+        }
+
         private void OnApplicationFocus(bool focused)
         {
-            if (!focused) survival?.CancelCreekFilter();
+            if (!focused) CancelStationaryUse();
         }
 
         private void OnApplicationPause(bool paused)
         {
-            if (paused) survival?.CancelCreekFilter();
+            if (paused) CancelStationaryUse();
         }
 
-        private void OnDisable() => survival?.CancelCreekFilter();
+        private void OnDisable() => CancelStationaryUse();
 
         private void TryToggleShelter(Keyboard keyboard)
         {
@@ -784,6 +814,7 @@ namespace TrekkingOnline.Prototype
             activeKeyboard = keyboard;
             keyboardLayout = layout;
             shelterKey = ResolveShelterKey(keyboard);
+            rationKey = ResolveTrailRationKey(keyboard);
             if (keyboard == null)
             {
                 return;
@@ -861,6 +892,21 @@ namespace TrekkingOnline.Prototype
             if (candidate == null || candidate.keyCode < Key.A || candidate.keyCode > Key.Z) return null;
             // Yield to both physical and displayed aliases of existing actions, including optional P and K.
             const string reserved = "wasdmrvefcgjhnoutbpk";
+            foreach (char letter in reserved)
+            {
+                KeyControl physical = keyboard[(Key)((int)Key.A + letter - 'a')];
+                if (candidate == physical || candidate == keyboard.FindKeyOnCurrentKeyboardLayout(letter.ToString())) return null;
+            }
+            return candidate;
+        }
+
+        private static KeyControl ResolveTrailRationKey(Keyboard keyboard)
+        {
+            if (keyboard == null) return null;
+            KeyControl candidate = keyboard.FindKeyOnCurrentKeyboardLayout("y") ?? keyboard.yKey;
+            if (candidate == null || candidate.keyCode < Key.A || candidate.keyCode > Key.Z) return null;
+            // Optional ration never owns a stock layout/fallback or the portable tarp, camera or pole key.
+            const string reserved = "wasdmrvefcgjhnoutbpkx";
             foreach (char letter in reserved)
             {
                 KeyControl physical = keyboard[(Key)((int)Key.A + letter - 'a')];
@@ -984,6 +1030,12 @@ namespace TrekkingOnline.Prototype
                                 selected: survival.IsFilteringCreekWater, out _);
                     }
                     clipped |= DrawAction(5, survival.IsConditionPanelOpen ? "Đóng" : "Chỉ số", "C", HudIcon.Condition, survival.IsConditionPanelOpen);
+                    if (rationKey != null && !OtherOverlayOpen && !IsHudPanelOpen && !survival.IsFilteringCreekWater)
+                    {
+                        string rationCue = survival.TrailRationCueText(rationKey.displayName.ToUpperInvariant());
+                        if (rationCue != null) clipped |= DrawPlaceCue(ButtonRect(5), rationCue, strong: false,
+                            selected: survival.IsEatingTrailRation, out _);
+                    }
                 }
             }
 

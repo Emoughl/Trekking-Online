@@ -37,6 +37,68 @@ namespace TrekkingOnline.Prototype
         // Session scenery listens only when a real reset/accepted restore has committed a new ground pose.
         internal event Action ExpeditionRepositioned;
 
+        public const float TrailRationBoost = 18f;
+        public const float TrailRationMinimumDeficit = 8f;
+        private Func<bool> dryRationSupport;
+        private RationEatingAction rationEating;
+        private string rationCue;
+        private double rationCueUntil;
+
+        public int TrailRationsRemaining => inventory.TrailRationsRemaining;
+        public bool IsEatingTrailRation => rationEating.Active;
+        public float TrailRationProgress01 => (float)rationEating.Progress;
+        public int TrailRationConsumedCount { get; private set; }
+
+        internal void SetTrailRationSupport(Func<bool> drySupport) => dryRationSupport = drySupport;
+        internal void CancelTrailRation() => rationEating = default;
+
+        private void ClearTrailRationAction()
+        {
+            CancelTrailRation();
+            rationCue = null;
+            rationCueUntil = 0d;
+        }
+
+        private bool CanEatOnCurrentGround() =>
+            walker != null && walker.IsGrounded && walker.AirborneSeconds == 0f && !walker.IsWetRockSkidding
+            && walker.CurrentSpeed >= 0f && walker.CurrentSpeed <= .15f && !IsResting && !creekFilter.Active
+            && dryRationSupport != null && dryRationSupport();
+
+        private void ShowRationCue(string cue, double seconds)
+        {
+            rationCue = cue;
+            rationCueUntil = Time.unscaledTimeAsDouble + seconds;
+        }
+
+        internal void TryStartTrailRation()
+        {
+            if (TrailRationsRemaining != 1 || rationEating.Active) return;
+            if (!CanEatOnCurrentGround()) { ShowRationCue("Đứng yên", 1.3d); return; }
+            if (EffectiveMaxStamina - Stamina < TrailRationMinimumDeficit)
+            { ShowRationCue("Chưa cần", 1.3d); return; }
+            rationCue = null;
+            rationEating.Start(Time.frameCount);
+        }
+
+        internal void AdvanceTrailRation(bool inputAvailable, float realDeltaTime)
+        {
+            if (!rationEating.Active) return;
+            if (!rationEating.Advance(Time.frameCount, realDeltaTime,
+                inputAvailable && TrailRationsRemaining == 1 && CanEatOnCurrentGround())) return;
+            // The existing standing recovery kept running. Do not spend the ration if little need remains now.
+            float cap = EffectiveMaxStamina;
+            if (cap - Stamina < TrailRationMinimumDeficit) { ShowRationCue("Chưa cần", 1.3d); return; }
+            if (!inventory.TryConsumeTrailRation()) return;
+            Stamina = Mathf.Min(cap, Stamina + TrailRationBoost);
+            TrailRationConsumedCount++;
+            ShowRationCue("Đã ăn · 0", 2d);
+        }
+
+        internal string TrailRationCueText(string key) => rationEating.Active
+            ? $"Ăn {Mathf.FloorToInt(TrailRationProgress01 * 100f)}%"
+            : rationCue != null && Time.unscaledTimeAsDouble < rationCueUntil ? rationCue
+            : TrailRationsRemaining == 1 ? key + " · Ăn 1" : null;
+
         private Func<Vector3, bool> creekRefillSource;
         private Func<bool> dryCreekBankSupport;
         private CreekFilterAction creekFilter;
@@ -354,6 +416,8 @@ namespace TrekkingOnline.Prototype
             Fatigue = trip.fatigue;
             Hydration = trip.hydration;
             inventory.ApplyValidatedWaterBottle(new WaterBottleState(trip.remainingWaterSips));
+            ClearTrailRationAction();
+            inventory.RestoreTrailRation(dryRationSupport != null && trip.hasTrailRation);
             IsResting = trip.activity == TripActivity.Resting;
             Vector3 pos = walker.transform.position;
             RefreshRestPlace(pos);
@@ -368,7 +432,8 @@ namespace TrekkingOnline.Prototype
             Stamina = 100f;
             Fatigue = 0f;
             Hydration = 100f;
-            inventory.ResetForNewExpedition();
+            ClearTrailRationAction();
+            inventory.ResetForNewExpedition(suppliesTrailRation: dryRationSupport != null);
             IsResting = false;
             statusNotice = null;
             noticeTimer = 0f;
@@ -912,6 +977,40 @@ namespace TrekkingOnline.Prototype
             if (frame == lastFrame) return false; // neither the F frame nor re-entry consumes time
             lastFrame = frame;
             elapsed += Math.Min(realDelta, .1f); // no extra treatment time from an app hitch
+            if (elapsed + .000001d < Duration) return false;
+            this = default;
+            return true;
+        }
+    }
+
+    // A brief session action only; it has no serialized progress or pending inventory writes.
+    internal struct RationEatingAction
+    {
+        internal const double Duration = 1.2d;
+        private int lastFrame;
+        private double elapsed;
+        internal bool Active { get; private set; }
+        internal double Progress => Active ? elapsed / Duration : 0d;
+
+        internal void Start(int frame)
+        {
+            if (Active) return;
+            Active = true;
+            elapsed = 0d;
+            lastFrame = frame;
+        }
+
+        internal bool Advance(int frame, float realDelta, bool eligible)
+        {
+            if (!Active) return false;
+            if (!eligible || !float.IsFinite(realDelta) || realDelta <= 0f)
+            {
+                this = default;
+                return false;
+            }
+            if (frame == lastFrame) return false;
+            lastFrame = frame;
+            elapsed += Math.Min(realDelta, .1f);
             if (elapsed + .000001d < Duration) return false;
             this = default;
             return true;

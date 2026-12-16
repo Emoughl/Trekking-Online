@@ -18,12 +18,16 @@ namespace TrekkingOnline.Prototype
             { "weatherVersion", "weatherPhase", "weatherRainElapsedSeconds", "weatherOuterWetness" };
 
         internal const string ReturnPlanKey = "plannedReturnTrail";
-        public static Keys ScanKeys(string payload) => ScanKeys(payload, out _);
+        internal const string TrailRationKey = "trailRation";
+        public static Keys ScanKeys(string payload) => ScanKeys(payload, out _, out _);
 
-        internal static Keys ScanKeys(string payload, out int returnPlan)
+        internal static Keys ScanKeys(string payload, out int returnPlan) => ScanKeys(payload, out returnPlan, out _);
+
+        internal static Keys ScanKeys(string payload, out int returnPlan, out bool hasTrailRation)
         {
             returnPlan = 0;
-            bool sawReturnPlan = false;
+            hasTrailRation = false;
+            bool sawReturnPlan = false, sawTrailRation = false, rationToken = false;
             if (string.IsNullOrEmpty(payload) || payload[0] != '{') return Keys.Bad;
             var counts = new int[KeyNames.Length];
             int i = 1, n = payload.Length;
@@ -45,6 +49,12 @@ namespace TrekkingOnline.Prototype
                     returnPlan = !sawReturnPlan && i - start == 1 && (symbol == '2' || symbol == '3') ? symbol - '0' : 0;
                     sawReturnPlan = true;
                 }
+                else if (key == TrailRationKey)
+                {
+                    // Only a single exact unquoted integer 1 can grant a ration. All other valid JSON is no stock.
+                    rationToken = !sawTrailRation && i - start == 1 && payload[start] == '1';
+                    sawTrailRation = true;
+                }
                 int k = Array.IndexOf(KeyNames, key);
                 if (k >= 0)
                 {
@@ -64,6 +74,7 @@ namespace TrekkingOnline.Prototype
             if (i != n - 1) return Keys.Bad;
             int present = 0;
             foreach (int c in counts) present += c;
+            hasTrailRation = present == KeyNames.Length && rationToken;
             return present == 0 ? Keys.None : present == KeyNames.Length ? Keys.AllOnce : Keys.Bad;
         }
 

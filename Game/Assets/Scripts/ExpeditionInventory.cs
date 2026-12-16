@@ -25,6 +25,17 @@ namespace TrekkingOnline.Prototype
     public sealed class ExpeditionInventory
     {
         private int remainingWaterSips = WaterBottleState.CapacitySips;
+        private bool hasTrailRation;
+        public int TrailRationsRemaining => hasTrailRation ? 1 : 0;
+
+        internal bool TryConsumeTrailRation()
+        {
+            if (!hasTrailRation) return false;
+            hasTrailRation = false;
+            return true;
+        }
+
+        internal void RestoreTrailRation(bool carried) => hasTrailRation = carried;
 
         public WaterBottleState WaterBottle => new(remainingWaterSips);
 
@@ -56,9 +67,10 @@ namespace TrekkingOnline.Prototype
         // Only called with a validated snapshot's bottle state.
         internal void ApplyValidatedWaterBottle(WaterBottleState bottle) => remainingWaterSips = bottle.RemainingSips;
 
-        public void ResetForNewExpedition()
+        public void ResetForNewExpedition(bool suppliesTrailRation = false)
         {
             remainingWaterSips = WaterBottleState.CapacitySips;
+            hasTrailRation = suppliesTrailRation;
         }
     }
 }
