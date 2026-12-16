@@ -9,6 +9,11 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Ba biển mũi tên cho lối qua cầu
+
+- Thêm mũi tên trên lối rẽ và các đầu cầu để người chơi đi theo lối số 2 mà không cần mở bản đồ hay GPS. Biển đặt lệch khỏi đường đi, không có va chạm và không thêm lời nhắc, điểm đánh dấu hay tương tác.
+- **Kiểm thử:** 51/51 Play Mode: đi bộ trong mưa ở góc nhìn thứ nhất, kiểm hướng, góc nhìn và vật cản; khi thiếu cầu thì cả ba biển đều không hiện. Chưa kiểm bằng ảnh hiển thị.
+
 ### 2026-12-16 — Lối số 2 dẫn qua hai cầu ValleyTrail
 
 - Khi cả hai cầu đã được dựng, lối số 2 dẫn qua hai cầu, nối lại lối tới trại. Bản đồ M, GPS G và biểu đồ cao độ dùng cùng một tuyến; GPS tính theo mặt cầu thay vì lòng suối. Nếu thiếu cầu, lối số 2 giữ tuyến ven bờ cũ.

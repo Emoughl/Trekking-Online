@@ -275,6 +275,7 @@ namespace TrekkingOnline.Prototype
                 {
                     route.CreekGuide = creekGuide;
                     fieldMap.SetTrails(resolvedDirectTrail, creekGuide.Trail);
+                    ValleyCreekBlazes.Build(scenery, signs, creekGuide, resolvedGentleTrail, SampleGroundHeight, timberMaterial, sceneryMeshes);
                 }
             }
 
