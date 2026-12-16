@@ -66,6 +66,10 @@ namespace TrekkingOnline.Prototype
         private float exertionLevel;
         private float restBlend;
         private bool isResting;
+        private bool wantsTentSit;
+        private float tentSitBlend;
+        private Quaternion tentEntryHeading = Quaternion.identity;
+        private Quaternion tentHeading = Quaternion.identity;
 
         public void Initialize(Material sharedMaterial, GameObject customModelPrefab = null)
         {
@@ -166,10 +170,11 @@ namespace TrekkingOnline.Prototype
             return null;
         }
 
-        public void SetExertion(float fatigueRatio, float staminaRatio, bool resting)
+        public void SetExertion(float fatigueRatio, float staminaRatio, bool resting, bool insideTent = false)
         {
             exertionLevel = Mathf.Clamp01(Mathf.Max(fatigueRatio, 1f - staminaRatio));
             isResting = resting;
+            wantsTentSit = resting && insideTent;
         }
 
         public void ApplyMotion(Vector3 displacement, bool grounded, float deltaTime, float signedGrade = 0f)
@@ -185,13 +190,17 @@ namespace TrekkingOnline.Prototype
             if (walking)
             {
                 Quaternion facing = Quaternion.LookRotation(displacement, Vector3.up);
-                transform.rotation = Quaternion.RotateTowards(transform.rotation, facing, 900f * deltaTime);
+                if (tentSitBlend > 0f)
+                    tentEntryHeading = Quaternion.RotateTowards(tentEntryHeading, facing, 900f * deltaTime);
+                else
+                    transform.rotation = Quaternion.RotateTowards(transform.rotation, facing, 900f * deltaTime);
                 stridePhase = Mathf.Repeat(stridePhase + distance / (hasRigBones ? stride : StrideLength), 1f);
             }
 
             idleTime += deltaTime;
             walkBlend = Mathf.MoveTowards(walkBlend, walking ? 1f : 0f, deltaTime * 10f);
             restBlend = Mathf.MoveTowards(restBlend, isResting && !walking ? 1f : 0f, deltaTime * 5f);
+            UpdateTentSit(grounded && !walking, deltaTime);
 
             if (usesCustomModel)
             {
@@ -217,6 +226,9 @@ namespace TrekkingOnline.Prototype
             exertionLevel = 0f;
             restBlend = 0f;
             isResting = false;
+            wantsTentSit = false;
+            tentSitBlend = 0f;
+            tentEntryHeading = tentHeading = Quaternion.identity;
             if (usesCustomModel)
             {
                 if (hasRigBones)
@@ -230,8 +242,28 @@ namespace TrekkingOnline.Prototype
             }
         }
 
+        private void UpdateTentSit(bool settled, float deltaTime)
+        {
+            Quaternion heading = Quaternion.identity;
+            bool fits = wantsTentSit && settled && hasRigBones && rigLeftLowerLeg != null && rigRightLowerLeg != null
+                && leftFoot != null && rightFoot != null && rigSpine != null && rigChest != null
+                && restHipsPos.y >= .83f && restHipsPos.y <= .89f && ankleHeight > .09f && ankleHeight < .14f
+                && ValleyCampsite.TryGetTentSitHeading(transform.position, ground, out heading);
+            if (fits && tentSitBlend == 0f)
+            {
+                tentEntryHeading = transform.rotation;
+                tentHeading = heading;
+            }
+            if (fits || tentSitBlend > 0f)
+            {
+                tentSitBlend = Mathf.MoveTowards(tentSitBlend, fits ? 1f : 0f, deltaTime * 5f);
+                transform.rotation = Quaternion.Slerp(tentEntryHeading, tentHeading, Mathf.SmoothStep(0f, 1f, tentSitBlend));
+            }
+        }
+
         private void ApplyRigPose()
         {
+            float sit = Mathf.SmoothStep(0f, 1f, tentSitBlend);
             float angle = stridePhase * 2f * Mathf.PI;
             float swing = Mathf.Cos(angle) * walkBlend;
             float bob = -Mathf.Cos(2f * angle) * walkBlend;
@@ -240,17 +272,26 @@ namespace TrekkingOnline.Prototype
                 - bob * Mathf.Lerp(0.021f, 0.046f, paceBlend);
             rigHips.localPosition = restHipsPos + new Vector3(
                 -0.028f * Mathf.Sin(angle) * walkBlend, -drop, -restBlend * 0.08f);
+            if (sit > 0f)
+                rigHips.localPosition = Vector3.Lerp(rigHips.localPosition, new Vector3(restHipsPos.x, .22f, .14f), sit);
             rigHips.localRotation = restHipsRot * Quaternion.Euler(0f, swing * 4f, swing * 2f);
 
             float lean = walkBlend * (5f + 8f * paceBlend + 7f * exertionLevel + 22f * grade);
             if (rigSpine != null)
-                rigSpine.localRotation = restSpineRot * Quaternion.Euler(lean + 24f * restBlend, -swing * 6f, -swing * 2f);
+                rigSpine.localRotation = restSpineRot * Quaternion.Euler(Mathf.Lerp(lean + 24f * restBlend, 61f, sit),
+                    -swing * 6f, -swing * 2f);
             if (rigChest != null)
-                rigChest.localRotation = restChestRot * Quaternion.Euler(breath * (1f + 2f * exertionLevel), -swing * 7f, 0f);
+                rigChest.localRotation = restChestRot * Quaternion.Euler(Mathf.Lerp(breath * (1f + 2f * exertionLevel), 5f, sit),
+                    -swing * 7f, 0f);
             if (pack != null)
             {
                 pack.localPosition = Vector3.up * (bob * .009f + breath * .003f);
                 pack.localRotation = Quaternion.Euler(-bob * 1.8f, swing * 2f, -swing * 2.6f);
+                // Set the rigid pack down just behind the seat so it does not stick up through the A-frame.
+                // Visual only: it remains the same equipped object under the same rig parent.
+                if (sit > 0f)
+                    pack.SetPositionAndRotation(Vector3.Lerp(pack.position, transform.TransformPoint(new Vector3(0f, .172f, -.52f)), sit),
+                        Quaternion.Slerp(pack.rotation, transform.rotation * Quaternion.Euler(90f, 0f, 0f), sit));
             }
 
             var leftStep = Step(stridePhase);
@@ -259,8 +300,8 @@ namespace TrekkingOnline.Prototype
             if (ground != null && leftFoot != null && rightFoot != null
                 && rigLeftLowerLeg != null && rigRightLowerLeg != null)
             {
-                var left = FootTarget(leftStep, -1f);
-                var right = FootTarget(rightStep, 1f);
+                var left = FootTarget(leftStep, -1f, sit);
+                var right = FootTarget(rightStep, 1f, sit);
                 // Lower both hips together if the lower boot would exceed the leg's reach.
                 float extra = Mathf.Max(RequiredDrop(rigLeftUpperLeg, rigLeftLowerLeg, leftFoot, left.position),
                     RequiredDrop(rigRightUpperLeg, rigRightLowerLeg, rightFoot, right.position));
@@ -281,13 +322,15 @@ namespace TrekkingOnline.Prototype
             float elbow = -16f - 44f * paceBlend - restBlend * 8f;
             float shoulder = 8f - 32f * restBlend - .65f * lean;
             if (rigLeftUpperArm != null)
-                rigLeftUpperArm.localRotation = restLeftUpperArmRot * Quaternion.Euler(arm + shoulder, 0f, 16f);
+                rigLeftUpperArm.localRotation = restLeftUpperArmRot * Quaternion.Euler(Mathf.Lerp(arm + shoulder, -67f, sit),
+                    0f, Mathf.Lerp(16f, -Mathf.Sign(rigLeftUpperArm.localPosition.x) * 30f, sit));
             if (rigRightUpperArm != null)
-                rigRightUpperArm.localRotation = restRightUpperArmRot * Quaternion.Euler(-arm + shoulder, 0f, -16f);
+                rigRightUpperArm.localRotation = restRightUpperArmRot * Quaternion.Euler(Mathf.Lerp(-arm + shoulder, -67f, sit),
+                    0f, Mathf.Lerp(-16f, -Mathf.Sign(rigRightUpperArm.localPosition.x) * 30f, sit));
             if (rigLeftLowerArm != null)
-                rigLeftLowerArm.localRotation = restLeftLowerArmRot * Quaternion.Euler(elbow + 8f * swing, 0f, 0f);
+                rigLeftLowerArm.localRotation = restLeftLowerArmRot * Quaternion.Euler(Mathf.Lerp(elbow + 8f * swing, -65f, sit), 0f, 0f);
             if (rigRightLowerArm != null)
-                rigRightLowerArm.localRotation = restRightLowerArmRot * Quaternion.Euler(elbow - 8f * swing, 0f, 0f);
+                rigRightLowerArm.localRotation = restRightLowerArmRot * Quaternion.Euler(Mathf.Lerp(elbow - 8f * swing, -65f, sit), 0f, 0f);
         }
 
         private (float forward, float lift, float toe) Step(float phase)
@@ -301,18 +344,18 @@ namespace TrekkingOnline.Prototype
                 lift * (25f - 34f * swing));
         }
 
-        private Pose FootTarget((float forward, float lift, float toe) step, float side)
+        private Pose FootTarget((float forward, float lift, float toe) step, float side, float sit)
         {
             // Reference the walker, independent of the pelvis sway. Bias the step uphill.
-            float forward = step.forward - restBlend * .08f + .28f * grade * walkBlend;
+            float forward = Mathf.Lerp(step.forward - restBlend * .08f + .28f * grade * walkBlend, .34f, sit);
             Vector3 point = transform.position + transform.forward * forward
-                + transform.right * (side * Mathf.Lerp(.15f, .095f, walkBlend));
+                + transform.right * (side * Mathf.Lerp(Mathf.Lerp(.15f, .095f, walkBlend), .125f, sit));
             SampleWalkableSurface(point, out float surfaceY, out Vector3 normal);
             point.y = surfaceY
                 + ankleHeight / Mathf.Max(.7f, normal.y)
-                + step.lift;
+                + Mathf.Lerp(step.lift, .020f, sit); // the thin groundsheet is visual, not a collider
             Quaternion rotation = Quaternion.FromToRotation(Vector3.up, normal) * transform.rotation
-                * Quaternion.Euler(step.toe, 0f, 0f);
+                * Quaternion.Euler(step.toe * (1f - sit), 0f, 0f);
             return new Pose(point, rotation);
         }
 

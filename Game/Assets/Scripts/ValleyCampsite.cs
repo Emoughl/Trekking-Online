@@ -76,6 +76,31 @@ namespace TrekkingOnline.Prototype
             return Mathf.Abs(u) > TentHalfWidth + .2f || Mathf.Abs(v) > TentHalfLength + .2f;
         }
 
+        // A visual pose has a narrower fit than the gameplay trigger. Keep the authored roof, rest and
+        // weather unchanged for every legal position, including the low edges where a rig cannot fit.
+        internal static bool TryGetTentSitHeading(Vector3 p, Terrain floor, out Quaternion heading)
+        {
+            heading = Quaternion.identity;
+            if (floor == null || floor.terrainData == null) return false;
+            Vector2 f = Forward2(DoorYaw), right = new(f.y, -f.x);
+            Vector2 pos = new(p.x, p.z);
+            Vector2 local = pos - Site;
+            float along = Vector2.Dot(local, f);
+            if (Mathf.Abs(Vector2.Dot(local, right)) > .12f || along < .04f || along > .17f)
+                return false;
+            float floorY = floor.SampleHeight(p);
+            if (!float.IsFinite(floorY)) return false;
+            for (int u = -1; u <= 1; u += 2)
+            for (int v = -1; v <= 1; v += 2)
+            {
+                Vector2 edge = Site + right * (u * TentHalfWidth) + f * (v * TentHalfLength);
+                float y = floor.SampleHeight(new Vector3(edge.x, 0f, edge.y));
+                if (!(Mathf.Abs(y - floorY) <= .035f)) return false;
+            }
+            heading = Quaternion.Euler(0f, DoorYaw + 180f, 0f); // face away from the interior flap, along the ridge
+            return true;
+        }
+
         // Inside the tent's fabric footprint, kept 0.15 m in from the walls (the hiker's centre, not the capsule edge).
         // Used as rain cover only together with sitting down: the ridge is 1.16 m, so a standing hiker is not covered.
         public static bool IsInsideTent(Vector3 p)

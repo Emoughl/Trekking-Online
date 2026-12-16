@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Tư thế ngồi trú mưa 3D
+
+- Ở khoảng giữa lều ValleyTrail đủ chỗ, bấm E để nhân vật hạ người, gập chân và đặt ba lô xuống cạnh mình về mặt hình ảnh. Bấm E hoặc di chuyển để đứng lên. Các vị trí sát mép giữ hình ảnh nghỉ cũ vì mái thấp.
+- Không đổi điều khiển, góc nhìn, ghế ngoài trời, hành lý, tốc độ hồi thể lực, thời lượng nghỉ hay bản lưu.
+- **Kiểm thử:** 44/44 Play Mode, dùng bản lưu thử từ lần đi thật. Đo mô hình người và ba lô lúc đã ngồi: không cắt mái, sàn hay vách trong tại vị trí đã thử. Không đánh giá va chạm vải khi đứng hoặc từng khung chuyển động; chưa có ảnh Game View.
+
 ### 2026-12-16 — Chọn lượng nước trước khi xuất phát
 
 - Bấm B khi đứng yên ở trạm trước khi xuất phát để chọn mang 1 hoặc 3 ngụm. Bình nhẹ giảm 2% chi phí thể lực khi di chuyển so với bình đầy; thao tác không làm đổi lượng nước trong cơ thể hoặc tốc độ di chuyển.

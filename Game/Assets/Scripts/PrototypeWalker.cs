@@ -293,7 +293,8 @@ namespace TrekkingOnline.Prototype
             {
                 if (survival != null)
                 {
-                    visual.SetExertion(survival.Fatigue / 100f, survival.Stamina / 100f, survival.IsResting);
+                    visual.SetExertion(survival.Fatigue / 100f, survival.Stamina / 100f, survival.IsResting,
+                        survival.CurrentPlaceCue == PrototypeSurvival.PlaceCue.Tent);
                 }
                 visual.ApplyMotion(actualDisplacement, grounded, deltaTime, SignedTravelGrade);
             }
