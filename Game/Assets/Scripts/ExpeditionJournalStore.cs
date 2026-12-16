@@ -10,6 +10,7 @@ namespace TrekkingOnline.Prototype
     public sealed class ExpeditionJournalEntry
     {
         public int schemaVersion;
+        public string tripId; // Optional completion receipt; existing v1 files do not have one.
         public string route;
         public string outboundTrail;
         public string returnTrail;
@@ -159,6 +160,7 @@ namespace TrekkingOnline.Prototype
         {
             return entry != null
                 && entry.schemaVersion == SchemaVersion
+                && (string.IsNullOrEmpty(entry.tripId) || ActiveTripSnapshot.IsTripId(entry.tripId))
                 && entry.route == RouteId
                 && IsKnownTrail(entry.outboundTrail)
                 && IsKnownTrail(entry.returnTrail)

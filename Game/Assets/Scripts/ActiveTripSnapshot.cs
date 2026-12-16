@@ -20,6 +20,8 @@ namespace TrekkingOnline.Prototype
         public const float MaxDistanceMeters = 10_000_000f;
         private const float TerrainVerticalMargin = 4f;
 
+        // Optional for v1 foundation/probe data; playable saves must assign and verify this durable identity.
+        public string tripId;
         public string sceneId;
         public string routeId;
         public float playerX = float.NaN;
@@ -53,9 +55,13 @@ namespace TrekkingOnline.Prototype
 
         public Vector3 WorldPosition => new(playerX, playerY, playerZ);
 
+        internal static bool IsTripId(string id) => Guid.TryParseExact(id, "N", out Guid parsed)
+            && parsed != Guid.Empty && parsed.ToString("N") == id;
+
         public static bool IsValid(ActiveTripSnapshot value)
         {
-            if (value == null || value.sceneId != ValleySceneId || value.routeId != ValleyLoopId)
+            if (value == null || value.sceneId != ValleySceneId || value.routeId != ValleyLoopId
+                || (!string.IsNullOrEmpty(value.tripId) && !IsTripId(value.tripId)))
                 return false;
 
             Vector3 origin = ValleyTrailLayout.TerrainOrigin;

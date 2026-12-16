@@ -295,6 +295,33 @@ namespace TrekkingOnline.Prototype
             }
         }
 
+        internal float VisualYaw => (visual != null ? visual.transform : transform).eulerAngles.y;
+
+        // Only called after the restore coordinator has found a clear standing position. Do not raise Respawned.
+        internal void ApplyRestoredPose(Vector3 position, float yaw)
+        {
+            resetFrame = Time.frameCount;
+            controller.enabled = false;
+            transform.position = position;
+            verticalVelocity = 0f;
+            CurrentSpeed = 0f;
+            CurrentSlopeDegrees = 0f;
+            SignedTravelGrade = 0f;
+            CurrentPace = MovementPace.Idle;
+            IsGrounded = true;
+            AirborneSeconds = 0f;
+            controller.enabled = true;
+            if (visual != null)
+            {
+                visual.ResetPose();
+                visual.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            }
+            else
+            {
+                transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            }
+        }
+
         public void ResetPosition()
         {
             resetFrame = Time.frameCount;

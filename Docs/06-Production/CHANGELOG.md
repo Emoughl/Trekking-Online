@@ -9,6 +9,15 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — ValleyTrail, lưu và tiếp tục một chuyến đang đi (GDD v0.3 ch14)
+
+- **F5 · Lưu chuyến:** trong chuyến đang đi, đứng yên trên nền an toàn và hạ GPS trước khi lưu. **F9 · Tiếp tục:** khi vào ValleyTrail, đứng yên ở trạm trước lúc khởi hành. Xem phím trong bảng **C**. Không tự tải, không cần menu mới. R đặt lại chuyến hiện tại nhưng không xóa bản lưu.
+- Khôi phục trong một bước sau khi scene đã sẵn sàng: tọa độ/hướng nhân vật, camera 1P/3P, giờ/tốc độ đồng hồ, lựa chọn đường, mốc, thời gian và quãng đường, tình trạng cơ thể và bình nước. Nếu điểm thay đổi, thử vị trí đứng hợp lệ trong khoảng 4 m ngang và 3 m dọc; từ chối nơi dốc, vướng hoặc nằm trong vùng mốc kế tiếp. Không phát tín hiệu hồi sinh/hoàn tất, không cộng quãng đường dịch chuyển, không lưu hoặc phục hồi tùy chọn N. Vệt minimap bắt đầu lại tại điểm đứng, chưa lưu lịch sử vệt.
+- Bản chính hỏng được đọc qua bản sao hợp lệ nếu có; hiển thị thông báo, không tự ghi lại. Tệp sai phiên bản, chuyến đã hoàn tất và dữ liệu không thể xác minh không được dùng. Không ghi đè tệp hỏng hoặc sai phiên bản.
+- Chuyến có bản lưu có mã riêng. Khi về trạm, nhật ký ghi kết quả và mã chuyến trong cùng lần ghi, rồi mới tạo một dấu biên nhận nhỏ. Nếu ứng dụng dừng trước khi tạo dấu, mã trong nhật ký vẫn chặn mở lại chuyến đó; trước khi thay bản ghi gần nhất, phải giữ được dấu cho mã cũ. Giữ các dấu cục bộ, chưa tự dọn. Bản ghi cũ không có mã vẫn đọc được. Đây là cơ chế tránh ghi nhật ký hai lần, chưa phải giao dịch trả thưởng nhiệm vụ.
+- **Kiểm thử:** ba tiến trình Unity 6000.6.10f1 độc lập, không mở cửa sổ. Smoke **53/53**, phiên đi thật đến mốc 1/3 rồi uống F và lưu F5 **18/18**, phiên khởi động lại/tiếp tục F9 và đi trọn hai lượt **21/21**, phiên khởi động lại kiểm tra biên nhận, bản sao và điều chỉnh nền **12/12**. Không lỗi hay cảnh báo game. Vị trí mở lại trùng điểm lưu, giữ 2 ngụm, chỉ số, thời gian và camera ngay khung F9; không đổi nhật ký hay thiết lập khi lưu/tải. Thử chặn ghi dấu sau khi nhật ký thành công, thay bản ghi bằng chuyến mới, rồi mở lại: dấu được bảo toàn, không ghi trùng. Chưa kiểm ảnh Game View.
+- **Chưa có:** tự lưu, menu/hồ sơ mới, lưu thời tiết/mưa hoặc nhiệm vụ VT-01, kiểm thử Windows/mất điện. Không build lại `.app`.
+
 ### 2026-12-16 — Nền dữ liệu lưu chuyến ValleyTrail đang đi (GDD v0.3 ch14, 28)
 
 - `ActiveTripSnapshot` lưu mã cảnh/tuyến cố định, tọa độ và hướng người chơi, góc nhìn 1P/3P, đồng hồ, mốc và quãng đường/thời gian lượt đi–về, nghỉ/mệt/thể lực/khát và số ngụm của đúng bình `water_bottle`. Chỉ nhận chuyến đã bắt đầu, mốc 0–2/3. Chặn giá trị thiếu, NaN/vô cực, mã sai, tọa độ vượt biên bản đồ (trục Y có lề 4 m), góc nhìn ngoài khoảng hợp lệ, thời gian chuyến quá 365 ngày thực, tổng quãng đường quá 10 triệu m, dữ liệu lượt về xuất hiện trước mốc đài và số ngụm vượt dung tích. Đây là chốt an toàn dữ liệu, không phải cân bằng gameplay; chưa kiểm va chạm/vị trí đặt chân khi phục hồi.

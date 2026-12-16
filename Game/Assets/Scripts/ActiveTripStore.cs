@@ -45,6 +45,7 @@ namespace TrekkingOnline.Prototype
         public const string FolderName = "ActiveTrip";
         public const string FileName = "active-trip.json";
         public const int MaxFileBytes = 16 * 1024;
+        private const byte ReceiptVersion = 1;
         private static readonly UTF8Encoding Utf8 = new(false, true);
         private readonly string directory;
 
@@ -128,6 +129,66 @@ namespace TrekkingOnline.Prototype
                 {
                     try { File.Delete(temp); }
                     catch (Exception ex) when (IsFileError(ex)) { /* unpublished staging is never a readable slot */ }
+                }
+            }
+        }
+
+        // The completed journal is authoritative first. These one-byte receipts preserve its GUIDs when
+        // the single latest-journal entry is replaced. Default to refusing restore on any ambiguous I/O.
+        private string ReceiptPath(string tripId) => Path.Combine(directory, $"completed-{tripId}.receipt");
+
+        internal bool TryReadRetirement(string tripId, out bool retired)
+        {
+            retired = false;
+            if (!ActiveTripSnapshot.IsTripId(tripId)) return false;
+            try
+            {
+                using var input = new FileStream(ReceiptPath(tripId), FileMode.Open, FileAccess.Read, FileShare.Read);
+                // The publishing step writes a flushed, complete token and renames it. Short/unknown data is not absence.
+                retired = input.Length == 1 && input.ReadByte() == ReceiptVersion;
+                return retired;
+            }
+            catch (Exception ex) when (ex is FileNotFoundException || ex is DirectoryNotFoundException)
+            {
+                return true;
+            }
+            catch (Exception ex) when (IsFileError(ex))
+            {
+                return false;
+            }
+        }
+
+        internal bool TryRetireCompletedTrip(string tripId)
+        {
+            if (!TryReadRetirement(tripId, out bool retired)) return false;
+            if (retired) return true;
+
+            string temp = null;
+            try
+            {
+                Directory.CreateDirectory(directory);
+                string candidate = Path.Combine(directory, $".completed-{Guid.NewGuid():N}.tmp");
+                using (var output = new FileStream(candidate, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    temp = candidate;
+                    output.WriteByte(ReceiptVersion);
+                    output.Flush(flushToDisk: true);
+                }
+                File.Move(temp, ReceiptPath(tripId));
+                temp = null;
+                return true;
+            }
+            catch (Exception ex) when (IsFileError(ex))
+            {
+                // Another cooperating publisher may already have installed the same receipt.
+                return TryReadRetirement(tripId, out retired) && retired;
+            }
+            finally
+            {
+                if (temp != null)
+                {
+                    try { File.Delete(temp); }
+                    catch (Exception ex) when (IsFileError(ex)) { /* unpublished staging is not a receipt */ }
                 }
             }
         }

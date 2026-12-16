@@ -45,6 +45,9 @@ namespace TrekkingOnline.Prototype
             return true;
         }
 
+        // Only called with a validated snapshot's bottle state.
+        internal void ApplyValidatedWaterBottle(WaterBottleState bottle) => remainingWaterSips = bottle.RemainingSips;
+
         public void ResetForNewExpedition()
         {
             remainingWaterSips = WaterBottleState.CapacitySips;

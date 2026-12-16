@@ -16,6 +16,7 @@ namespace TrekkingOnline.Prototype
         private PrototypeSurvival survival;
         private ExpeditionJournalStore store;
         private int recordedCompletion;
+        private int committedBeforeEvent = -1;
 
         private Keyboard activeKeyboard;
         private string keyboardLayout;
@@ -54,6 +55,7 @@ namespace TrekkingOnline.Prototype
             survival = survivalSystem;
             IsOpen = false;
             recordedCompletion = route != null ? route.CompletionCount : 0;
+            committedBeforeEvent = -1;
 
             string root = string.IsNullOrEmpty(StorageRootOverride) ? Application.persistentDataPath : StorageRootOverride;
             store = new ExpeditionJournalStore(root);
@@ -69,8 +71,39 @@ namespace TrekkingOnline.Prototype
             }
         }
 
+        // Before an unrelated trip overwrites the last receipt, preserve it independently. This is also
+        // how a later run repairs a crash between publishing a journal entry and publishing its marker.
+        internal bool ProtectLatestTripReceipt(Func<string, bool> protect)
+        {
+            string prior = Entry?.tripId;
+            return string.IsNullOrEmpty(prior) || protect(prior);
+        }
+
+        internal bool TryCommitSavedTrip(string tripId, double elapsedSeconds, Func<string, bool> protect)
+        {
+            if (store == null || store.State == ExpeditionJournalStore.LoadState.Unreadable
+                || route == null || !route.ReachedJunction || !route.ReachedDestination || route.ReturnedToTrailhead
+                || route.CompletedCheckpoints != 2 || route.TotalCheckpoints != 3 || !ActiveTripSnapshot.IsTripId(tripId))
+                return false;
+            if (Entry?.tripId != tripId)
+            {
+                if (!ProtectLatestTripReceipt(protect)) return false;
+                if (!WriteCompletedEntry(CreateEntry(tripId, elapsedSeconds))) return false;
+            }
+
+            // The journal now carries durable proof even if this marker operation fails or Unity exits here.
+            protect(tripId);
+            committedBeforeEvent = route.CompletionCount + 1;
+            return true;
+        }
+
         private void HandleJourneyCompleted()
         {
+            if (route != null && route.CompletionCount == committedBeforeEvent)
+            {
+                recordedCompletion = route.CompletionCount;
+                return;
+            }
             // Reuse the route's single ordered 3/3 return signal, and record each completion at most once.
             if (route == null || !route.HasJunctionCheckpoint || !route.ReturnedToTrailhead || !route.ReachedJunction
                 || !route.ReachedDestination || route.TotalCheckpoints != 3 || route.CompletedCheckpoints != route.TotalCheckpoints
@@ -81,29 +114,35 @@ namespace TrekkingOnline.Prototype
             }
             recordedCompletion = route.CompletionCount;
 
-            // Snapshot the trails actually walked, never the planned or currently displayed selection.
-            var entry = new ExpeditionJournalEntry
-            {
-                schemaVersion = ExpeditionJournalStore.SchemaVersion,
-                route = ExpeditionJournalStore.RouteId,
-                outboundTrail = route.OutboundTrail.ToString(),
-                returnTrail = route.ReturnTrail.ToString(),
-                distanceMeters = route.RoundTripDistance,
-                durationSeconds = route.RoundTripElapsedSeconds,
-                checkpointsCompleted = route.CompletedCheckpoints,
-                checkpointsTotal = route.TotalCheckpoints
-            };
+            WriteCompletedEntry(CreateEntry(null, route.RoundTripElapsedSeconds));
+        }
 
+        // Use actual traversed paths rather than the planning choice. This same entry records the optional
+        // completed-trip ID atomically with the journal, before a saved run's one 3/3 event.
+        private ExpeditionJournalEntry CreateEntry(string tripId, double elapsedSeconds) => new()
+        {
+            schemaVersion = ExpeditionJournalStore.SchemaVersion,
+            tripId = tripId,
+            route = ExpeditionJournalStore.RouteId,
+            outboundTrail = route.OutboundTrail.ToString(),
+            returnTrail = route.ReturnTrail.ToString(),
+            distanceMeters = route.RoundTripDistance,
+            durationSeconds = elapsedSeconds,
+            checkpointsCompleted = route.TotalCheckpoints,
+            checkpointsTotal = route.TotalCheckpoints
+        };
+
+        private bool WriteCompletedEntry(ExpeditionJournalEntry entry)
+        {
             if (store.TrySave(entry, out string error))
             {
                 SaveCount++;
                 LastSaveError = null;
+                return true;
             }
-            else
-            {
-                LastSaveError = error;
-                Debug.LogWarning($"Expedition journal: could not save the completed round trip ({error}).");
-            }
+            LastSaveError = error;
+            Debug.LogWarning($"Expedition journal: could not save the completed round trip ({error}).");
+            return false;
         }
 
         private void Update()

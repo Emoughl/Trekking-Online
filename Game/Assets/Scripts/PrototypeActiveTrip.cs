@@ -1,0 +1,286 @@
+using System;
+using System.IO;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace TrekkingOnline.Prototype
+{
+    // Manual ValleyTrail prototype. Runs after the route, clock and survival step, so F5 captures and F9 applies a
+    // coherent frame. Continue never emits a respawn/completion signal and never changes the physical HUD preferences.
+    [DefaultExecutionOrder(100)]
+    public sealed class PrototypeActiveTrip : MonoBehaviour
+    {
+        public const string ShortcutHint = "F5 Lưu chuyến · F9 Tiếp tục";
+        public static string StorageRootOverride;
+
+        private const float SearchRadius = 4f;
+        private const float VerticalSearch = 3f;
+        private const float MaxExactHeightDifference = .16f;
+        private const float SpawnClearance = .10f;
+
+        private PrototypeWalker walker;
+        private CharacterController controller;
+        private PrototypeRoute route;
+        private PrototypeSurvival survival;
+        private PrototypeWorldClock clock;
+        private PrototypeOrbitCamera cameraRig;
+        private PrototypeFieldMap map;
+        private PrototypeJournal journal;
+        private Terrain terrain;
+        private ActiveTripStore store;
+        private string savedTripId;
+        private double nextCompletionAttempt;
+        private static readonly Vector2[] SearchDirs =
+        {
+            Vector2.right, Vector2.up, Vector2.left, Vector2.down,
+            new(.7071068f,.7071068f), new(-.7071068f,.7071068f),
+            new(-.7071068f,-.7071068f), new(.7071068f,-.7071068f)
+        };
+
+        public int SaveCount { get; private set; }
+        public int ContinueCount { get; private set; }
+        public string LastNotice { get; private set; }
+        public string StorageFilePath => store?.FilePath;
+
+        internal void Initialize(PrototypeWalker player, PrototypeRoute journey, PrototypeSurvival body,
+            PrototypeWorldClock worldClock, PrototypeOrbitCamera camera, PrototypeFieldMap fieldMap,
+            PrototypeJournal expeditionJournal, Terrain ground)
+        {
+            walker = player;
+            controller = player.GetComponent<CharacterController>();
+            route = journey;
+            survival = body;
+            clock = worldClock;
+            cameraRig = camera;
+            map = fieldMap;
+            journal = expeditionJournal;
+            terrain = ground;
+            string root = string.IsNullOrEmpty(StorageRootOverride) ? Application.persistentDataPath : StorageRootOverride;
+            store = new ActiveTripStore(root);
+            walker.Respawned += ClearSavedTripBinding;
+            route.ConfigureCompletionGate(TryPublishCompletion);
+        }
+
+        private void LateUpdate()
+        {
+            if (store == null || PrototypeHud.NormalHudSuppressed) return;
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard == null) return;
+            bool save = keyboard.f5Key.wasPressedThisFrame;
+            bool load = keyboard.f9Key.wasPressedThisFrame;
+            if (save && load) return;
+            if (save) SaveTrip();
+            else if (load) ContinueTrip();
+        }
+
+        private void Notice(string text)
+        {
+            LastNotice = text;
+            survival.ShowHudNotice(text);
+        }
+
+        private void SaveTrip()
+        {
+            if (!route.HasActiveTrip)
+            {
+                Notice("Chưa có chuyến đang đi để lưu.");
+                return;
+            }
+            if (!walker.IsGrounded || walker.CurrentSpeed > .15f)
+            {
+                Notice("Hãy đứng yên trên mặt đất để lưu.");
+                return;
+            }
+            if (journal.StoreState == ExpeditionJournalStore.LoadState.Unreadable)
+            {
+                Notice("Không đọc được nhật ký, chưa lưu chuyến.");
+                return;
+            }
+
+            Vector3 position = walker.transform.position;
+            var trip = new ActiveTripSnapshot
+            {
+                tripId = savedTripId ?? Guid.NewGuid().ToString("N"),
+                sceneId = ActiveTripSnapshot.ValleySceneId,
+                routeId = ActiveTripSnapshot.ValleyLoopId,
+                playerX = position.x, playerY = position.y, playerZ = position.z,
+                playerYaw = FullCircle(walker.VisualYaw),
+                cameraView = cameraRig.IsFirstPerson ? TripCameraView.FirstPerson : TripCameraView.ThirdPerson,
+                cameraYaw = FullCircle(cameraRig.Yaw), cameraPitch = cameraRig.Pitch,
+                worldSeconds = clock.Clock.TotalWorldSeconds, worldClockRate = clock.Clock.Rate,
+                activity = survival.IsResting ? TripActivity.Resting : TripActivity.OnFoot,
+                stamina = survival.Stamina, fatigue = survival.Fatigue, hydration = survival.Hydration,
+                waterBottleItemId = WaterBottleState.ItemId, remainingWaterSips = survival.WaterBottle.RemainingSips
+            };
+            route.CaptureProgress(trip);
+            if (!ActiveTripSnapshot.IsValid(trip) || !TryResolveStandingPoint(trip, out _, out _))
+            {
+                Notice("Vị trí này chưa an toàn để lưu chuyến.");
+                return;
+            }
+            ActiveTripStore.WriteState result = store.Save(trip);
+            if (result == ActiveTripStore.WriteState.Saved)
+            {
+                savedTripId = trip.tripId;
+                SaveCount++;
+                Notice("Đã lưu chuyến. F9 để tiếp tục từ trạm.");
+            }
+            else
+            {
+                Notice(result == ActiveTripStore.WriteState.ExistingDataNeedsReview
+                    ? "Bản lưu cũ cần kiểm tra; không ghi đè."
+                    : "Chưa lưu được chuyến; hãy thử lại.");
+            }
+        }
+
+        private void ContinueTrip()
+        {
+            if (!route.CanContinueFromStation || !walker.IsGrounded || walker.CurrentSpeed > .15f)
+            {
+                Notice("Chỉ tiếp tục chuyến đã lưu khi còn ở trạm.");
+                return;
+            }
+            var read = store.Load();
+            if (read.State != ActiveTripStore.ReadState.Loaded && read.State != ActiveTripStore.ReadState.RecoveredFromBackup)
+            {
+                Notice(read.State switch
+                {
+                    ActiveTripStore.ReadState.Missing => "Chưa có chuyến đã lưu.",
+                    ActiveTripStore.ReadState.UnsupportedVersion => $"Bản lưu v{read.DetectedVersion} không tương thích.",
+                    ActiveTripStore.ReadState.Corrupt => "Bản lưu hỏng; đã giữ nguyên tệp.",
+                    _ => "Không đọc được bản lưu."
+                });
+                return;
+            }
+
+            ActiveTripSnapshot trip = read.Snapshot;
+            if (!ActiveTripSnapshot.IsTripId(trip.tripId) || journal.StoreState == ExpeditionJournalStore.LoadState.Unreadable
+                || !store.TryReadRetirement(trip.tripId, out bool retired))
+            {
+                Notice("Không xác minh được chuyến đã lưu.");
+                return;
+            }
+            if (retired || journal.Entry?.tripId == trip.tripId)
+            {
+                Notice("Chuyến này đã hoàn tất; không tiếp tục lại.");
+                return;
+            }
+            if (!TryResolveStandingPoint(trip, out Vector3 stand, out bool relocated))
+            {
+                Notice("Không tìm được chỗ đứng an toàn gần điểm lưu.");
+                return;
+            }
+
+            // Preflight above is read-only. All setters below apply an already-validated plan synchronously. Do not call
+            // R, emit Journal events, restore an overlay, or run the normal checkpoint/teleport accounting.
+            walker.ApplyRestoredPose(stand, trip.playerYaw);
+            route.ApplyRestoredProgress(trip, stand);
+            survival.ApplyRestoredCondition(trip);
+            clock.Clock.ApplyValidatedRestore(trip.worldSeconds, trip.worldClockRate);
+            map.ResetTrace(); // no drawn line from the station to the saved point; trail history itself isn't serialized.
+            cameraRig.RestoreView(trip.cameraView == TripCameraView.FirstPerson, trip.cameraYaw, trip.cameraPitch);
+            savedTripId = trip.tripId;
+            ContinueCount++;
+            string text = read.State == ActiveTripStore.ReadState.RecoveredFromBackup ? "Đã mở bản sao lưu." : "Đã tiếp tục chuyến.";
+            if (relocated) text = "Đã chuyển tới chỗ đứng an toàn gần điểm lưu.";
+            Notice(text);
+        }
+
+        private bool TryResolveStandingPoint(ActiveTripSnapshot trip, out Vector3 resolved, out bool relocated)
+        {
+            resolved = default;
+            relocated = false;
+            if (terrain == null || terrain.terrainData == null || controller == null) return false;
+            Physics.SyncTransforms();
+            Vector3 origin = trip.WorldPosition;
+            if (TryStandingAt(origin, origin, trip, out resolved))
+            {
+                relocated = (resolved - origin).sqrMagnitude > MaxExactHeightDifference * MaxExactHeightDifference;
+                return true;
+            }
+            // At most 4 m laterally and 3 m vertically; prefer the original point, then nearby rings. Never turn a
+            // load into progress by placing the hiker in the next checkpoint/return trigger.
+            for (float r = .5f; r <= SearchRadius; r += .5f)
+            {
+                foreach (Vector2 d in SearchDirs)
+                {
+                    if (TryStandingAt(origin + new Vector3(d.x * r, 0f, d.y * r), origin, trip, out resolved))
+                    {
+                        relocated = true;
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private bool TryStandingAt(Vector3 sampled, Vector3 saved, ActiveTripSnapshot trip, out Vector3 stand)
+        {
+            stand = default;
+            Vector3 origin = terrain.transform.position;
+            Vector3 size = terrain.terrainData.size;
+            if (sampled.x < origin.x || sampled.x > origin.x + size.x
+                || sampled.z < origin.z || sampled.z > origin.z + size.z) return false;
+
+            float feetOffset = controller.center.y - controller.height * .5f;
+            Vector3 ray = sampled + Vector3.up * (VerticalSearch + feetOffset);
+            const int mask = Physics.DefaultRaycastLayers;
+            if (!Physics.Raycast(ray, Vector3.down, out RaycastHit hit, VerticalSearch * 2f, mask, QueryTriggerInteraction.Ignore)
+                || Vector3.Dot(Vector3.up, hit.normal) < Mathf.Cos(controller.slopeLimit * Mathf.Deg2Rad)) return false;
+
+            Vector3 floorPose = hit.point + Vector3.up * (SpawnClearance - feetOffset);
+            bool originalXZ = sampled.x == saved.x && sampled.z == saved.z;
+            if (originalXZ && Mathf.Abs(floorPose.y - saved.y) <= MaxExactHeightDifference && Fits(saved))
+            {
+                stand = saved;
+                return true;
+            }
+            if (Mathf.Abs(floorPose.y - saved.y) > VerticalSearch || !Fits(floorPose)) return false;
+            stand = floorPose;
+            return true;
+
+            bool Fits(Vector3 p)
+            {
+                if (route.WouldRestoreIntoNextCheckpoint(trip.checkpointsCompleted, p)) return false;
+                Vector3 center = p + controller.center;
+                float segment = Mathf.Max(0f, controller.height * .5f - controller.radius);
+                float r = Mathf.Max(.05f, controller.radius - controller.skinWidth - .02f);
+                return !Physics.CheckCapsule(center - Vector3.up * segment, center + Vector3.up * segment,
+                    r, mask, QueryTriggerInteraction.Ignore);
+            }
+        }
+
+        private bool TryPublishCompletion(double elapsedSeconds)
+        {
+            if (Time.unscaledTimeAsDouble < nextCompletionAttempt) return false;
+            // For a saved trip, the journal publishes the ID and the result in the same atomic write, before the
+            // route event. The marker is only a durable retention fallback when the journal moves on to another hike.
+            bool ok = savedTripId == null
+                ? journal.ProtectLatestTripReceipt(store.TryRetireCompletedTrip)
+                : journal.TryCommitSavedTrip(savedTripId, elapsedSeconds, store.TryRetireCompletedTrip);
+            if (!ok)
+            {
+                nextCompletionAttempt = Time.unscaledTimeAsDouble + 1d;
+                Notice("Chưa ghi được nhật ký; sẽ thử lại khi ở trạm.");
+            }
+            return ok;
+        }
+
+        private void ClearSavedTripBinding()
+        {
+            savedTripId = null;
+            nextCompletionAttempt = 0d;
+        }
+
+        private static float FullCircle(float yaw)
+        {
+            float wrapped = Mathf.Repeat(yaw, 360f);
+            return wrapped >= 360f ? 0f : wrapped;
+        }
+
+        private void OnDestroy()
+        {
+            if (walker != null) walker.Respawned -= ClearSavedTripBinding;
+        }
+    }
+}

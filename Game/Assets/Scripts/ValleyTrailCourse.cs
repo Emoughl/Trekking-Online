@@ -146,6 +146,10 @@ namespace TrekkingOnline.Prototype
             wristGps.Initialize(player, orbitCamera, gpsWatch, fieldMap, survival);
             gameObject.AddComponent<PrototypeWristGpsView>();
 
+            PrototypeActiveTrip activeTrip = gameObject.AddComponent<PrototypeActiveTrip>();
+            activeTrip.Initialize(player, route, survival, worldClock, orbitCamera, fieldMap, journal, valleyTerrain);
+            survival.SetActiveTripHelp(activeTrip);
+
             // Overlay both faces of the existing model without changing the source GLB.
             Transform signs = transform.Find("Signposts");
             if (trailLabel != null && signs != null)

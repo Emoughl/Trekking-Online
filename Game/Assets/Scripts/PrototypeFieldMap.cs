@@ -1337,7 +1337,7 @@ namespace TrekkingOnline.Prototype
             return texture;
         }
 
-        private void ResetTrace()
+        internal void ResetTrace()
         {
             trace.Clear();
             lastTracePoint = ToGroundPoint(walker.transform.position);

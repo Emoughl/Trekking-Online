@@ -95,6 +95,67 @@ namespace TrekkingOnline.Prototype
         private string lastDirectOutbound;
         private string lastGentleOutbound;
         private float returnDistance;
+        private Func<double, bool> completionGate;
+
+        internal bool HasActiveTrip => startedAt.HasValue && !ReturnedToTrailhead;
+        internal bool CanContinueFromStation => walker != null && !startedAt.HasValue && !ReturnedToTrailhead
+            && trailhead.Contains(walker.transform.position);
+
+        internal void ConfigureCompletionGate(Func<double, bool> gate) => completionGate = gate;
+
+        internal void CaptureProgress(ActiveTripSnapshot trip)
+        {
+            double elapsed = Time.timeAsDouble - startedAt.GetValueOrDefault(Time.timeAsDouble);
+            trip.elapsedSeconds = elapsed;
+            trip.outboundElapsedSeconds = ReachedDestination ? ElapsedSeconds : elapsed;
+            trip.plannedTrail = ToSavedTrail(PlannedTrail);
+            trip.outboundTrail = ToSavedTrail(OutboundTrail);
+            trip.returnTrail = ToSavedTrail(ReturnTrail);
+            trip.checkpointsCompleted = CompletedCheckpoints;
+            trip.missedJunctionAtLookout = MissedJunctionAtLookout ? 1 : 0;
+            trip.outboundMeters = HorizontalDistance;
+            trip.returnMeters = returnDistance;
+        }
+
+        internal bool WouldRestoreIntoNextCheckpoint(int progress, Vector3 p) => progress switch
+        {
+            0 => junction.Contains(p),
+            1 => destination.Contains(p),
+            2 => trailhead.Contains(p),
+            _ => true
+        };
+
+        // Applies a validated active route without invoking completion or counting the station-to-save teleport.
+        internal void ApplyRestoredProgress(ActiveTripSnapshot trip, Vector3 position)
+        {
+            startedAt = Time.timeAsDouble - trip.elapsedSeconds;
+            ElapsedSeconds = trip.outboundElapsedSeconds;
+            PlannedTrail = FromSavedTrail(trip.plannedTrail);
+            OutboundTrail = FromSavedTrail(trip.outboundTrail);
+            ReturnTrail = FromSavedTrail(trip.returnTrail);
+            CompletedCheckpoints = trip.checkpointsCompleted;
+            ReachedJunction = CompletedCheckpoints >= 1;
+            ReachedDestination = CompletedCheckpoints == 2;
+            MissedJunctionAtLookout = trip.missedJunctionAtLookout == 1;
+            ReturnedToTrailhead = false;
+            HorizontalDistance = trip.outboundMeters;
+            returnDistance = trip.returnMeters;
+            previousPosition = position;
+            RoundTripElapsedSeconds = 0d;
+            UpdateElevationTelemetry();
+        }
+
+        private static TripTrail ToSavedTrail(Trail trail) => trail switch
+        {
+            Trail.Direct => TripTrail.Direct, Trail.Gentle => TripTrail.Gentle, Trail.Mixed => TripTrail.Mixed,
+            _ => TripTrail.Unassigned
+        };
+
+        private static Trail FromSavedTrail(TripTrail trail) => trail switch
+        {
+            TripTrail.Direct => Trail.Direct, TripTrail.Gentle => Trail.Gentle, TripTrail.Mixed => Trail.Mixed,
+            _ => Trail.None
+        };
 
         public event Action JourneyCompleted;
 
@@ -213,7 +274,13 @@ namespace TrekkingOnline.Prototype
                 returnDistance += distance;
                 if (trailhead.Contains(position))
                 {
-                    RoundTripElapsedSeconds = Time.timeAsDouble - startedAt.GetValueOrDefault(Time.timeAsDouble);
+                    double elapsed = Time.timeAsDouble - startedAt.GetValueOrDefault(Time.timeAsDouble);
+                    if (completionGate != null && !completionGate(elapsed))
+                    {
+                        UpdateElevationTelemetry();
+                        return;
+                    }
+                    RoundTripElapsedSeconds = elapsed;
                     ReturnedToTrailhead = true;
                     CompletedCheckpoints = TotalCheckpoints;
                     CompletionCount++;

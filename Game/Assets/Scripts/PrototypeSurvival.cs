@@ -23,6 +23,9 @@ namespace TrekkingOnline.Prototype
         private string statusNotice;
         private float noticeTimer;
         private PrototypeFieldMap fieldMap;
+        private PrototypeActiveTrip activeTrip;
+
+        internal void SetActiveTripHelp(PrototypeActiveTrip trip) => activeTrip = trip;
         private GUIStyle tileValueStyle;
         private GUIStyle tileCaptionStyle;
         private GUIStyle valueLabel;
@@ -142,6 +145,19 @@ namespace TrekkingOnline.Prototype
             Hydration = Mathf.Min(100f, Hydration + 32f);
             ShowNotice($"Đã uống nước. Còn {WaterBottle.RemainingSips}/{WaterBottleState.CapacitySips} ngụm.");
             return true;
+        }
+
+        internal void ApplyRestoredCondition(ActiveTripSnapshot trip)
+        {
+            Stamina = trip.stamina;
+            Fatigue = trip.fatigue;
+            Hydration = trip.hydration;
+            inventory.ApplyValidatedWaterBottle(new WaterBottleState(trip.remainingWaterSips));
+            IsResting = trip.activity == TripActivity.Resting;
+            Vector3 pos = walker.transform.position;
+            IsAtRestSpot = restSpotCheck != null && restSpotCheck(pos);
+            CanRefillWater = waterRefillCheck != null && waterRefillCheck(pos);
+            CurrentPlaceCue = placeCue != null ? placeCue(pos) : PlaceCue.None;
         }
 
         public void ResetCondition()
@@ -515,7 +531,7 @@ namespace TrekkingOnline.Prototype
             clipped |= Detail("Hồi thể lực", $"{HydrationRecoveryMultiplier * 100f:F0}%");
             clipped |= Detail("Nơi nghỉ", IsAtRestSpot ? "Hồi sức nhanh" : "Ven đường");
             clipped |= Detail("Nguồn nước", CanRefillWater ? "Nhấn F lấy nước" : "Trạm hoặc suối");
-            const string keys = "Shift Chạy · Ctrl Chậm · E Nghỉ · F Uống";
+            string keys = activeTrip != null ? PrototypeActiveTrip.ShortcutHint : "Shift Chạy · Ctrl Chậm · E Nghỉ · F Uống";
             Rect keysRect = new(x, y, innerW, detailH);
             GUI.Label(keysRect, keys, telemetryStyle);
             clipped |= PrototypeHud.IsTextClipped(keys, telemetryStyle, keysRect.width);

@@ -97,6 +97,15 @@ namespace TrekkingOnline.Prototype
             return true;
         }
 
+        // Both values already passed ActiveTripSnapshot.IsValid. Clear old accumulated rounding.
+        internal void ApplyValidatedRestore(double totalSeconds, float rate)
+        {
+            worldSeconds = totalSeconds;
+            compensation = 0d;
+            Rate = rate;
+            UsedFallbackRate = false;
+        }
+
         // Moves the clock by realSeconds * Rate. Refused (returns false, state untouched) for NaN, infinite or
         // negative input, and for any step that would overflow or carry the total past MaxTotalWorldSeconds.
         // The clock never runs backwards. Everything is checked before any field changes.
