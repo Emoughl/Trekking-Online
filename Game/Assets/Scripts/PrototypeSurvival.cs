@@ -377,7 +377,7 @@ namespace TrekkingOnline.Prototype
         private Func<Vector3, bool, bool> rainCover;
         private Func<bool> coldExposureWarning;
 
-        // Wired by the course with the weather's latched cold-and-wet warning (ValleyColdExposure). Hint only.
+        // The course already owns the latched exposure warning and its clearing thresholds.
         internal void SetColdExposureWarning(Func<bool> latched) => coldExposureWarning = latched;
 
         // Wired by the course that also wires the weather. Not called: this scene has no coat weather (always x1).
@@ -402,7 +402,17 @@ namespace TrekkingOnline.Prototype
         // Read live (no cache): right after an F9 restore or a shelter step, the very next recovery tick and the C panel
         // see the restored coat and the current cover.
         public float WetCoatRecoveryMultiplier =>
-            coatWetness == null ? 1f : WetCoatRecoveryFactor(coatWetness(), IsUnderRainCover);
+            coatWetness == null ? 1f : SampleWetCoatRecovery(IsUnderRainCover);
+
+        private float SampleWetCoatRecovery(bool covered) =>
+            coatWetness == null ? 1f : WetCoatRecoveryFactor(coatWetness(), covered);
+
+        // This prototype affects only how quickly accumulated fatigue eases during deliberate E rest.
+        // No new body state: the existing warning's wet/cold exposure timing and hysteresis remain authoritative.
+        internal const float ColdExposedRestFatigueFactor = .70f;
+
+        internal static float RestFatigueRecoveryRate(bool namedRestSpot, bool coldWetWarning, bool covered) =>
+            (namedRestSpot ? 11f : 5.5f) * (coldWetWarning && !covered ? ColdExposedRestFatigueFactor : 1f);
 
         public bool WetCoatSlowsRecovery => WetCoatRecoveryMultiplier < .9995f;
         public float StaminaRecoveryMultiplier => HydrationRecoveryMultiplier * WetCoatRecoveryMultiplier;
@@ -502,6 +512,8 @@ namespace TrekkingOnline.Prototype
             if (LastTentRest is TentRestResult last && (CurrentPlaceCue == PlaceCue.Tent || !IsResting))
                 return (last.Completed ? "Nghỉ lều · đủ 1 phút" : "Nghỉ lều · dừng sớm",
                     $"+{last.StaminaGained} lực · {(last.CoatWet ? "Áo ướt" : "Áo khô")}");
+            if (IsResting && coldExposureWarning?.Invoke() == true && !IsUnderRainCover)
+                return ("Nghỉ · lạnh ướt", "Hồi mệt chậm");
             return ("Nơi nghỉ", CurrentPlaceCue == PlaceCue.Tent && IsResting ? "Trú trong lều"
                 : IsAtRestSpot ? "Hồi sức nhanh" : "Ven đường");
         }
@@ -634,8 +646,11 @@ namespace TrekkingOnline.Prototype
             // The recovery multiplier (and its shelter check) is read only on the gain branches below, never on drain frames.
             if (IsResting)
             {
-                float staminaRecover = (IsAtRestSpot ? 26f : 19f) * StaminaRecoveryMultiplier;
-                float fatigueRecover = IsAtRestSpot ? 11f : 5.5f;
+                // Both recovery formulas see exactly the same present roof/ground support, not last-frame weather.
+                bool covered = IsUnderRainCover;
+                float staminaRecover = (IsAtRestSpot ? 26f : 19f)
+                    * (HydrationRecoveryMultiplier * SampleWetCoatRecovery(covered));
+                float fatigueRecover = RestFatigueRecoveryRate(IsAtRestSpot, coldExposureWarning?.Invoke() == true, covered);
                 Fatigue = Mathf.Max(0f, Fatigue - fatigueRecover * dt);
                 Stamina = Mathf.Min(EffectiveMaxStamina, Stamina + staminaRecover * dt);
                 Hydration = Mathf.Max(0f, Hydration - 0.02f * dt);
