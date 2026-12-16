@@ -176,9 +176,15 @@ namespace TrekkingOnline.Prototype
         private int cachedScaleKey;
 
         public bool IsToggledOn { get; private set; }
-        public bool IsSuppressed => (fieldMap != null && fieldMap.IsOpen)
+        // The raised wrist GPS view also hides this HUD watch; G keeps its own on/off choice and shows it again after.
+        public bool IsSuppressed => PrototypeHud.NormalHudSuppressed
+            || (fieldMap != null && fieldMap.IsOpen)
             || (survival != null && survival.IsConditionPanelOpen)
             || (journal != null && journal.IsOpen);
+
+        // Set by PrototypeWristGps while the raised wrist shows these same readings, so the along-route distance is
+        // computed for it exactly as for the HUD face (one calculation, no copy).
+        public bool ExternalReadoutActive { get; internal set; }
         public bool IsVisible => IsToggledOn && !IsSuppressed;
         public bool IsHintVisible => !IsToggledOn && !IsSuppressed;
         public Rect WatchPanelRect { get; private set; }
@@ -207,6 +213,7 @@ namespace TrekkingOnline.Prototype
         // 24-hour in-game time shown in the watch header, or null when the scene has no World Clock.
         public string WorldTimeText => RefreshClockText();
         public bool HasWorldClock => worldClock != null;
+        public bool RouteFinished => route != null && route.ReturnedToTrailhead;
 
         public void Initialize(
             PrototypeWalker player,
@@ -273,7 +280,7 @@ namespace TrekkingOnline.Prototype
 
             Keyboard keyboard = Keyboard.current;
             RefreshBinding(keyboard);
-            if (toggleKey != null && toggleKey.wasPressedThisFrame)
+            if (toggleKey != null && toggleKey.wasPressedThisFrame && !PrototypeHud.NormalHudSuppressed)
             {
                 IsToggledOn = !IsToggledOn;
             }
@@ -369,7 +376,7 @@ namespace TrekkingOnline.Prototype
         // the estimate is the distance between them along it, never less than the straight-line distance.
         private void RefreshRouteDistance(Vector3 target, Vector3 position, float straightLine)
         {
-            if (!IsVisible || fieldMap == null)
+            if (!(IsVisible || ExternalReadoutActive) || fieldMap == null)
             {
                 ClearRouteDistance(RouteDistanceStatus.NotComputed);
                 return;

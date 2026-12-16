@@ -51,6 +51,12 @@ namespace TrekkingOnline.Prototype
         public float EffectiveMaxStamina => Mathf.Clamp(100f - Fatigue * 0.65f, 25f, 100f);
         public bool IsExhausted => Stamina < 18f;
         public bool IsDehydrated => Hydration < 35f;
+
+        // Body-condition warnings that must stay on screen even when the normal HUD is hidden (raised wrist GPS view).
+        // Same text and order as the HUD warning banner; null when neither applies. Off-trail and water hints are not urgent.
+        public const string ExhaustedAlertText = "Sắp kiệt sức. Đi chậm hoặc nghỉ (E).";
+        public const string DehydratedAlertText = "Đang khát. Uống nước (F).";
+        public string UrgentAlert => IsExhausted ? ExhaustedAlertText : IsDehydrated ? DehydratedAlertText : null;
         public bool CanRun => Stamina > 12f && !IsResting;
         public float MovementSpeedMultiplier => IsExhausted ? 0.65f : (Stamina < 32f ? 0.85f : 1f);
         public float HydrationRecoveryMultiplier => IsDehydrated ? 0.55f : 1f;
@@ -226,7 +232,8 @@ namespace TrekkingOnline.Prototype
 
         private void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint || walker == null)
+            // The raised wrist GPS view draws UrgentAlert itself; the strip, banner and C panel stay hidden meanwhile.
+            if (Event.current.type != EventType.Repaint || walker == null || PrototypeHud.NormalHudSuppressed)
             {
                 return;
             }
@@ -587,13 +594,10 @@ namespace TrekkingOnline.Prototype
             {
                 return statusNotice;
             }
-            if (IsExhausted)
+            string urgent = UrgentAlert;
+            if (urgent != null)
             {
-                return "Sắp kiệt sức. Đi chậm hoặc nghỉ (E).";
-            }
-            if (IsDehydrated)
-            {
-                return "Đang khát. Uống nước (F).";
+                return urgent;
             }
             if (walker.IsOffTrail)
             {

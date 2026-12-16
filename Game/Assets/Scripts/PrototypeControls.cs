@@ -19,6 +19,7 @@ namespace TrekkingOnline.Prototype
         private PrototypeGpsWatch watch;
         private PrototypeRoute route;
         private PrototypeJournal journal;
+        private PrototypeWristGps wrist;
         private Rect guideHeader;
         // The player's own fold choice (H or a header click), remembered on disk. The forced collapse of a short window
         // (GuideGeometry) and the hiding behind M/C/J/G never change it.
@@ -86,6 +87,7 @@ namespace TrekkingOnline.Prototype
             journal = GetComponent<PrototypeJournal>();
             compass = GetComponent<PrototypeCompass>();
             compass?.SetStripEnabled(compassPreference);
+            wrist = GetComponent<PrototypeWristGps>();
         }
 
         private void Flash(int index)
@@ -157,6 +159,27 @@ namespace TrekkingOnline.Prototype
             bool clicked = mouse != null && mouse.leftButton.wasPressedThisFrame;
             Vector2 pointer = clicked ? mouse.position.ReadValue() : Vector2.zero;
             pointer.y = PrototypeHud.ScreenHeight - pointer.y;
+
+            // Raised wrist GPS (T): the normal HUD is hidden, so its keys and clicks wait until the wrist is lowered.
+            // Walking (WASD/arrows, Shift, Ctrl) and R/Backspace keep working; R also lowers the wrist (Respawned).
+            if (PrototypeHud.NormalHudSuppressed)
+            {
+                IsHudPanelOpen = false;
+                if (keyboard == null)
+                {
+                    ClearMotionInputs();
+                    return;
+                }
+                if (resetKey.wasPressedThisFrame || keyboard.backspaceKey.wasPressedThisFrame)
+                {
+                    Flash(1);
+                    walker.ResetPosition();
+                    ClearMotionInputs();
+                    return;
+                }
+                ReadMotionInputs(keyboard);
+                return;
+            }
 
             if (keyboard != null)
             {
@@ -249,6 +272,11 @@ namespace TrekkingOnline.Prototype
                 return;
             }
 
+            ReadMotionInputs(keyboard);
+        }
+
+        private void ReadMotionInputs(Keyboard keyboard)
+        {
             Movement = ReadMovement(keyboard);
             RunHeld = extendedControls && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed);
             SlowWalkHeld = extendedControls && (keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed);
@@ -362,7 +390,7 @@ namespace TrekkingOnline.Prototype
             lastHudPanelRect = now;
         }
 
-        private bool OtherOverlayOpen => fieldMap.IsOpen || (survival != null && survival.IsConditionPanelOpen)
+        private bool OtherOverlayOpen => PrototypeHud.NormalHudSuppressed || fieldMap.IsOpen || (survival != null && survival.IsConditionPanelOpen)
             || (watch != null && watch.IsVisible) || (journal != null && journal.IsOpen);
 
         // Returns true when the click was used by the panel or its entry.
@@ -376,7 +404,8 @@ namespace TrekkingOnline.Prototype
             // Only the outer rect (no allocation) is needed every frame; the full layout is built for a click inside the panel.
             TrackHudPanelRect(IsHudPanelOpen ? HudPanelOuterRect() : Rect.zero);
             bool key = keyboard != null && hudPanelKey != null && hudPanelKey.wasPressedThisFrame;
-            bool escape = keyboard != null && keyboard.escapeKey.wasPressedThisFrame;
+            // An Esc that just lowered the wrist GPS is used up there and closes nothing else.
+            bool escape = keyboard != null && keyboard.escapeKey.wasPressedThisFrame && (wrist == null || !wrist.ConsumedEscapeThisFrame);
             bool entry = clicked && HudPanelEntryRect.Contains(pointer);
             if (IsHudPanelOpen && (key || escape || entry))
             {
@@ -681,6 +710,11 @@ namespace TrekkingOnline.Prototype
         {
             if (Event.current.type != EventType.Repaint || fieldMap == null)
             {
+                return;
+            }
+            if (PrototypeHud.NormalHudSuppressed)
+            {
+                DockRect = GuideRect = guideHeader = RestCueRect = Rect.zero;
                 return;
             }
 

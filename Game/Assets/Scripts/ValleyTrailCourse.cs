@@ -141,6 +141,11 @@ namespace TrekkingOnline.Prototype
             PrototypeCompass compass = gameObject.AddComponent<PrototypeCompass>();
             compass.Initialize(player, route, fieldMap);
 
+            // T: raised-wrist GPS over the same watch readings. The view is the temporary IMGUI stand-in for the 3D wrist.
+            PrototypeWristGps wristGps = gameObject.AddComponent<PrototypeWristGps>();
+            wristGps.Initialize(player, orbitCamera, gpsWatch, fieldMap, survival);
+            gameObject.AddComponent<PrototypeWristGpsView>();
+
             // Overlay both faces of the existing model without changing the source GLB.
             Transform signs = transform.Find("Signposts");
             if (trailLabel != null && signs != null)

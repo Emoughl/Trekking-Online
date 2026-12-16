@@ -9,6 +9,32 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — ValleyTrail, giơ cổ tay xem đồng hồ GPS (T)
+
+Không tìm thấy GDD v0.3 chương 11 trong repo (`GAME_DESIGN.md` vẫn là Draft v0.1), nên tiêu chí lấy theo yêu cầu giao việc của Huy. Không build lại `.app`, không commit.
+
+- **Hành vi:** **T** giơ cổ tay trái: ép góc nhìn thứ nhất, giữ nguyên hướng nhìn (yaw), khóa xoay chuột phải. HUD thường (dock, hướng dẫn H, la bàn, bản đồ nhỏ, thẻ lộ trình/độ cao, đồng hồ G, dải sinh tồn) tạm ẩn. Chỉ còn mặt đồng hồ cổ tay, gợi ý đóng "T / Esc · Hạ tay" và cảnh báo khẩn (sắp kiệt sức, đang khát). Đồng hồ thế giới và đồng hồ lộ trình vẫn chạy. Mặt đồng hồ đọc đúng dữ liệu của `PrototypeGpsWatch`: giờ, hướng, chênh cao, mốc kế tiếp và quãng đường theo lối/chim bay, không tính riêng.
+- **Đóng:** **T** hoặc **Esc** hạ tay và trả lại đúng 1P/3P, yaw, pitch. Không đổi hay lưu lựa chọn N (kể cả N đang tắt), la bàn, H hay G. Esc dùng để hạ tay thì bị "tiêu thụ" ngay trong khung đó (`ConsumedEscapeThisFrame`), không đóng bảng U hay kích hoạt thứ khác. Prototype hiện chưa có Pause. T cùng Esc trong một khung: đang mở thì đóng một lần; đang đóng thì không mở.
+- **Rơi:** không giơ tay được khi nhân vật mất chạm đất từ 0,25 s trở lên (`PrototypeWalker.AirborneSeconds`). Đang giơ tay mà bắt đầu rơi thì tự hạ tay, có thông báo. Prototype chưa có trạng thái leo trèo nên không xử lý leo trèo.
+- **Trong lúc giơ tay:** vẫn đi được (WASD/mũi tên, Shift, Ctrl). R/Backspace vẫn đặt lại vị trí và hạ tay; góc nhìn giữ hướng đã căn lại sau khi đặt lại. Các phím HUD (M/Tab, N, G, V, C, J, U, H, O, − + 0, E, F) và cú bấm chuột vào HUD tạm không có tác dụng. Mở T khi M, C, J hoặc bảng U đang mở thì các bảng này đóng lại (khi hạ tay không mở lại).
+- **Code:** thêm `PrototypeWristGps` (trạng thái, phím, camera) và `PrototypeWristGpsView` (mặt đồng hồ IMGUI tạm thời, thay được). `PrototypeHud.NormalHudSuppressed` là cờ chung để các module HUD bỏ qua phần vẽ. Phần thêm vào code cũ: `PrototypeOrbitCamera` (`Yaw`, `Pitch`, `LookLocked`, `RestoreView`), `PrototypeWalker.AirborneSeconds`, `PrototypeSurvival.UrgentAlert`, `PrototypeGpsWatch` (`ExternalReadoutActive`, `RouteFinished`), cùng các chốt chặn vẽ và nhập trong Controls, Compass, FieldMap, Route, Journal, Survival. `MovementPrototype` không có cổ tay.
+
+Unity 6000.6.10f1 batch (`-nographics`) trên bản sao cô lập, có `productName` riêng và thư mục lưu tạm. Bàn phím/chuột ảo qua Input System. Harness chỉ nằm trong bản sao, không đưa vào repo.
+- Bắt đầu ở 3P: 95/95. Bắt đầu ở 1P: 95/95. Đã kiểm: mở/đóng bằng T và Esc, giữ phím không lặp, hướng/pitch/1P–3P trở về chính xác, hiker ẩn/hiện; N tắt vẫn tắt và tệp cài đặt không bị ghi lại; giờ thế giới +18 s sau 1,5 s thực ở 12x; đồng hồ lộ trình chạy khi đi bộ lúc giơ tay (đi 7,9 m, không bị nhận nhầm là rơi); quãng đường trên cổ tay trùng với mặt G tại cùng vị trí; cảnh báo khẩn hiện, thông báo thường thì không; thứ tự ưu tiên Esc/T/U; M/C/J/G; từ chối khi rơi và tự hạ tay sau 0,25 s rơi; R; không tạo tệp nhật ký; bố cục mặt đồng hồ tạm ở 1280×720, 1366×768, 1600×900, 1920×1080 × 3 cỡ HUD; MovementPrototype không bị ảnh hưởng.
+- Smoke check có sẵn: 36/36.
+
+**Chưa kiểm:** batch không chạy OnGUI nên chưa thấy tận mắt mặt đồng hồ, gợi ý đóng và cảnh báo khẩn (bố cục mới chỉ kiểm bằng phép tính). Chưa mở Game View thật vì không muốn chiếm màn hình khi Huy đang dùng máy. Chưa thử bàn phím không phải US. Hướng dẫn H chưa có dòng cho T (để tránh đổi bố cục bảng H).
+
+#### Tích hợp đồng hồ 3D `ValleyWrist`
+
+Model do worker art giao (`Resources/ValleyWrist.glb`, `ArtSource/generate_wrist.py`), không sửa hai tệp này. `PrototypeWristGpsView` gọi `Resources.Load<GameObject>("ValleyWrist")` và gắn model vào camera: vị trí `(-0,0023; -0,014; 0,125)`, xoay identity, scale 1, tắt đổ bóng và nhận bóng. Model không gắn vào hiker (hiker bị ẩn ở 1P). Khi mở, model nâng lên trong 0,35 s (smoothstep, theo thời gian thực). Khi đóng, model ẩn ngay vì camera được trả về góc cũ trong cùng khung, nếu hạ dần thì phần hạ tay sẽ hiện trong góc nhìn 3P. Dữ liệu GPS trực tiếp (giờ, hướng, chênh cao, mốc, quãng đường) được vẽ bằng IMGUI chồng lên mặt `ScreenAnchor` trống. Bán kính lấy từ phép chiếu anchor ± right × 22 mm, cỡ chữ từng dòng tự thu nhỏ cho vừa dây cung. Nếu không tải được model hoặc thiếu `ScreenAnchor`, quay về mặt đồng hồ 2D cũ và ghi một cảnh báo.
+
+Unity 6000.6.10f1 batch (`-nographics`), import riêng trong bản sao (glTFast 6.22.0, không lỗi import):
+- Bắt đầu ở 3P: 125/125. Bắt đầu ở 1P: 125/125. Ép fallback (tên resource không tồn tại): 102/102. Smoke check: 36/36.
+- Đã kiểm: 6 renderer, tất cả tắt bóng; cha là camera, không thuộc hiker; `ScreenAnchor` là con trực tiếp ở gốc toạ độ, mặt 44 × 44 mm; camera FOV 54/near 0,07. Đang nâng thì thấy giá trị giữa chừng, cuối cùng đúng tư thế nâng. Vành mặt nằm trong khung nhìn ở tỉ lệ 16:9, 16:10, 4:3, 21:9; tâm ở viewport (0,49; 0,39), bán kính 186,5 px ở 1080p. Khoảng z theo AABB của model là 0,109–0,250 m, đều sau near 0,07. Model ẩn khi đóng bằng T/Esc/rơi/R. Chỉ có một instance sau 13 lần mở; bị hủy khi đổi scene. Toàn bộ kiểm thử nền ở trên vẫn đạt với cả hai góc nhìn ban đầu.
+
+**Chưa kiểm (tích hợp):** chưa xem pixel nào. Chưa kiểm hướng mặt trước/sau thật của mesh (mới chỉ kiểm transform đúng spec), ánh sáng/vật liệu của tay trong 1P, chữ có vừa mặt tròn trên màn hình thật không, độ mờ dần của chữ khi nâng, và tay có xuyên địa hình/cây khi đứng sát vật cản không. QA hình ảnh thật giao cho Antigravity.
+
 ### 2026-12-16 — Smoke check WorldClock và gán lối ValleyTrail trong Editor
 
 Thêm `Game/Assets/Editor/PrototypeSmokeChecks.cs` (chỉ Editor, không đổi code game, không thêm package hay CI): 36 kiểm tra trong bộ nhớ cho `WorldClock` (12x, qua nửa đêm, từ chối tràn số mà không đổi trạng thái) và cách `PrototypeRoute` gán Lối dốc/Lối thoải (hành lang chồng nhau, cách đều thì không tính, ngã rẽ/đài ngắm cảnh, cổng chênh cao 3,5 m, hình hộp cũ). Chạy qua menu **Tools › Trekking › Run Smoke Checks** hoặc `-executeMethod TrekkingOnline.Prototype.PrototypeSmokeChecks.RunBatch`; mã thoát và giới hạn ghi trong [Chiến lược kiểm thử](../08-QA/TESTING_STRATEGY.md#smoke-check-trong-editor).

@@ -114,7 +114,7 @@ namespace TrekkingOnline.Prototype
 
             float scale = PrototypeHud.Scale;
             float width = PrototypeHud.CompassWidth;
-            if (width < 220f || !StripEnabled)
+            if (width < 220f || !StripEnabled || PrototypeHud.NormalHudSuppressed)
             {
                 ClearRects();
                 return;

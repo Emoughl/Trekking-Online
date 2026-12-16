@@ -59,6 +59,9 @@ namespace TrekkingOnline.Prototype
         public float CurrentSurfaceExertion { get; private set; } = 1f;
         public MovementPace CurrentPace { get; private set; } = MovementPace.Idle;
         public bool IsGrounded { get; private set; }
+        // Seconds since the controller last reported ground contact (0 while grounded). There is no jump or climb state:
+        // a sustained value means the hiker is falling (stepped off a ledge, dropped from a height).
+        public float AirborneSeconds { get; private set; }
         public Vector3 FacingForward
         {
             get
@@ -201,6 +204,7 @@ namespace TrekkingOnline.Prototype
             CollisionFlags collisions = controller.Move(velocity * deltaTime);
             bool grounded = (collisions & CollisionFlags.Below) != 0;
             IsGrounded = grounded;
+            AirborneSeconds = grounded ? 0f : AirborneSeconds + deltaTime;
             if (grounded && verticalVelocity < 0f)
             {
                 verticalVelocity = -effectiveGroundStick;
@@ -301,6 +305,7 @@ namespace TrekkingOnline.Prototype
             CurrentSlopeDegrees = 0f;
             SignedTravelGrade = 0f;
             CurrentPace = MovementPace.Idle;
+            AirborneSeconds = 0f;
             controller.enabled = true;
             if (visual != null)
             {

@@ -117,6 +117,14 @@ namespace TrekkingOnline.Prototype
         public static int ScreenWidth => ScreenSizeOverride?.x ?? Screen.width;
         public static int ScreenHeight => ScreenSizeOverride?.y ?? Screen.height;
 
+        // True while the raised-wrist GPS view owns the screen (PrototypeWristGps). Every normal HUD module skips drawing and
+        // its own keys; only the wrist view (with its close hint) and urgent condition warnings are drawn. Drawing only:
+        // no module state, saved choice (N, compass, H fold, G) or timer changes because of it.
+        public static bool NormalHudSuppressed { get; internal set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetSessionState() => NormalHudSuppressed = false;
+
         // Constrain both axes so a laptop Game View can fit the cards and the six actions.
         // Two-argument Mathf.Min on purpose: the three-argument form is the params float[] overload and allocated on every read.
         public static float BaseScale => Mathf.Clamp(Mathf.Min(Mathf.Min(ScreenWidth / 1660f,

@@ -452,7 +452,7 @@ namespace TrekkingOnline.Prototype
 
         private void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint) return;
+            if (Event.current.type != EventType.Repaint || PrototypeHud.NormalHudSuppressed) return;
             float scale = PrototypeHud.Scale;
             float margin = PrototypeHud.Margin;
             float width = PrototypeHud.RightRailWidth;

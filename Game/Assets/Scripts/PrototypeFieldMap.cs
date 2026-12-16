@@ -393,7 +393,7 @@ namespace TrekkingOnline.Prototype
 
         private void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint || walker == null || route == null)
+            if (Event.current.type != EventType.Repaint || walker == null || route == null || PrototypeHud.NormalHudSuppressed)
             {
                 return;
             }

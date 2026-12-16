@@ -26,6 +26,22 @@ namespace TrekkingOnline.Prototype
 
         public Quaternion Heading => Quaternion.Euler(0f, yaw, 0f);
         public bool IsFirstPerson { get; private set; }
+        public float Yaw => yaw;
+        public float Pitch => pitch;
+
+        // While true, right-mouse look is ignored (e.g. the raised wrist GPS holds the view still). Movement is unaffected.
+        public bool LookLocked { get; set; }
+
+        // Puts back a view captured earlier (perspective, yaw, pitch) in one snap, as V does for perspective alone.
+        public void RestoreView(bool firstPerson, float restoredYaw, float restoredPitch)
+        {
+            IsFirstPerson = firstPerson;
+            yaw = Mathf.Repeat(restoredYaw, 360f);
+            pitch = restoredPitch;
+            ApplyVisualVisibility();
+            SnapFollowState();
+            FollowTarget(snap: true);
+        }
 
         public void Initialize(Transform followTarget)
         {
@@ -89,7 +105,7 @@ namespace TrekkingOnline.Prototype
         private void Update()
         {
             Mouse mouse = Mouse.current;
-            if (mouse == null || !mouse.rightButton.isPressed)
+            if (LookLocked || mouse == null || !mouse.rightButton.isPressed)
             {
                 return;
             }

@@ -118,6 +118,12 @@ namespace TrekkingOnline.Prototype
             {
                 IsOpen = false;
             }
+            // The raised wrist GPS view closes the journal and J does nothing until the wrist is lowered.
+            if (PrototypeHud.NormalHudSuppressed)
+            {
+                IsOpen = false;
+                return;
+            }
 
             Keyboard keyboard = Keyboard.current;
             RefreshBinding(keyboard);
@@ -166,7 +172,7 @@ namespace TrekkingOnline.Prototype
 
         private void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint || route == null)
+            if (Event.current.type != EventType.Repaint || route == null || PrototypeHud.NormalHudSuppressed)
             {
                 return;
             }
