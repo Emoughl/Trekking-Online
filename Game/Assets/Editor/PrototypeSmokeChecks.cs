@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace TrekkingOnline.Prototype
 {
-    // Editor-only smoke checks for WorldClock, trail-label attribution and expedition inventory.
+    // Editor-only smoke checks for WorldClock, trail-label attribution, expedition inventory and active-trip snapshot validation.
     // Pure in-memory: synthetic WorldClock/inventory instances and one hidden,
     // never-saved GameObject per route scenario. No scene is opened or saved, no PlayerPrefs, no journal or save files.
     //
@@ -19,7 +19,7 @@ namespace TrekkingOnline.Prototype
     {
         private const string Tag = "[TrekkingSmoke]";
         // Update when adding or removing a check: a run that executes a different number of checks is not a pass.
-        private const int ExpectedCheckCount = 43;
+        private const int ExpectedCheckCount = 53;
 
         public const int ExitPass = 0;
         public const int ExitCheckFailed = 1;
@@ -50,13 +50,14 @@ namespace TrekkingOnline.Prototype
         {
             passed = 0;
             failures.Clear();
-            Debug.Log($"{Tag} START WorldClock + PrototypeRoute trail attribution + ExpeditionInventory (expected {ExpectedCheckCount} checks)");
+            Debug.Log($"{Tag} START WorldClock + PrototypeRoute trail attribution + ExpeditionInventory + ActiveTripSnapshot (expected {ExpectedCheckCount} checks)");
             int code;
             try
             {
                 WorldClockChecks();
                 RouteChecks();
                 InventoryChecks();
+                ActiveTripChecks();
                 int ran = passed + failures.Count;
                 if (failures.Count > 0)
                 {
@@ -131,6 +132,61 @@ namespace TrekkingOnline.Prototype
             inventory.ResetForNewExpedition();
             Check("INV-07", inventory.WaterBottle.IsFull,
                 "new expedition resets bottle independently of body condition", $"sips={inventory.WaterBottle.RemainingSips}", hint);
+        }
+
+        private static void ActiveTripChecks()
+        {
+            const string hint = "see ActiveTripSnapshot.cs (required fields and ValleyTrail limits)";
+            ActiveTripSnapshot Sample() => new()
+            {
+                sceneId = ActiveTripSnapshot.ValleySceneId, routeId = ActiveTripSnapshot.ValleyLoopId,
+                playerX = 24f, playerY = 20f, playerZ = -34f, playerYaw = 10f,
+                cameraView = TripCameraView.ThirdPerson, cameraYaw = 20f, cameraPitch = 4f,
+                worldSeconds = 25_200d, worldClockRate = 12f,
+                plannedTrail = TripTrail.Gentle, outboundTrail = TripTrail.Gentle, returnTrail = TripTrail.Unassigned,
+                checkpointsCompleted = 1, missedJunctionAtLookout = 0, elapsedSeconds = 125d,
+                outboundElapsedSeconds = 125d, outboundMeters = 80f, returnMeters = 0f,
+                activity = TripActivity.Resting, stamina = 74f, fatigue = 9f, hydration = 64f,
+                waterBottleItemId = WaterBottleState.ItemId, remainingWaterSips = 1
+            };
+
+            void Expect(string code, string title, bool expected, ActiveTripSnapshot snapshot)
+            {
+                bool actual = ActiveTripSnapshot.IsValid(snapshot);
+                Check(code, actual == expected, title, $"valid={actual}, expected={expected}", hint);
+            }
+
+            Expect("SAVE-01", "complete active outbound ValleyTrail snapshot", true, Sample());
+            var x = Sample();
+            x.checkpointsCompleted = 2;
+            x.returnTrail = TripTrail.Direct;
+            x.returnMeters = 11f;
+            x.elapsedSeconds += 40d;
+            x.remainingWaterSips = 0;
+            Expect("SAVE-02", "active return-leg snapshot permits empty bottle", true, x);
+            x.checkpointsCompleted = 3;
+            Expect("SAVE-03", "completed trip cannot enter the active trip slot", false, x);
+            x = Sample();
+            x.playerX = ValleyTrailLayout.TerrainOrigin.x - 1f;
+            Expect("SAVE-04", "position beyond terrain bounds rejected", false, x);
+            x = Sample();
+            x.cameraYaw = float.NaN;
+            Expect("SAVE-05", "non-finite heading (or missing yaw) rejected", false, x);
+            x = Sample();
+            x.worldSeconds = WorldClock.MaxTotalWorldSeconds + 1d;
+            Expect("SAVE-06", "world clock outside supported horizon rejected", false, x);
+            x = Sample();
+            x.returnMeters = 1f;
+            Expect("SAVE-07", "return movement cannot exist before lookout checkpoint", false, x);
+            x = Sample();
+            x.remainingWaterSips = WaterBottleState.CapacitySips + 1;
+            Expect("SAVE-08", "bottle cannot contain more sips than capacity", false, x);
+            x = Sample();
+            x.routeId = "unknown-region";
+            Expect("SAVE-09", "unknown route id rejected", false, x);
+            x = Sample();
+            x.hydration = float.PositiveInfinity;
+            Expect("SAVE-10", "non-finite body condition rejected", false, x);
         }
 
         // ---- WorldClock -------------------------------------------------------------------------------------------

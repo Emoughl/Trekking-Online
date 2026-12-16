@@ -1,0 +1,106 @@
+using System;
+using UnityEngine;
+
+namespace TrekkingOnline.Prototype
+{
+    // Explicit values are part of schema 1. Zero means absent/invalid, not a gameplay default.
+    public enum TripCameraView { FirstPerson = 1, ThirdPerson = 2 }
+    public enum TripTrail { Unassigned = 1, Direct = 2, Gentle = 3, Mixed = 4 }
+    public enum TripActivity { OnFoot = 1, Resting = 2 }
+
+    // Transfer value for an active, unfinished ValleyTrail loop. Missing mandatory scalar fields retain their
+    // invalid initializers when the store reads into a fresh instance. Never fill them in from gameplay defaults.
+    [Serializable]
+    public sealed class ActiveTripSnapshot
+    {
+        public const string ValleySceneId = "valley-trail";
+        public const string ValleyLoopId = "valley-trail-loop";
+        // Sanity ceilings for this prototype save slot, not shipping gameplay limits.
+        public const double MaxElapsedSeconds = 365d * 86400d;
+        public const float MaxDistanceMeters = 10_000_000f;
+        private const float TerrainVerticalMargin = 4f;
+
+        public string sceneId;
+        public string routeId;
+        public float playerX = float.NaN;
+        public float playerY = float.NaN;
+        public float playerZ = float.NaN;
+        public float playerYaw = float.NaN;
+        public TripCameraView cameraView;
+        public float cameraYaw = float.NaN;
+        public float cameraPitch = float.NaN;
+
+        public double worldSeconds = double.NaN;
+        public float worldClockRate = float.NaN;
+
+        public TripTrail plannedTrail;
+        public TripTrail outboundTrail;
+        public TripTrail returnTrail;
+        public int checkpointsCompleted = -1;
+        // Int flag so a missing field is distinguishable from false, using JsonUtility.
+        public int missedJunctionAtLookout = -1;
+        public double elapsedSeconds = double.NaN;
+        public double outboundElapsedSeconds = double.NaN;
+        public float outboundMeters = float.NaN;
+        public float returnMeters = float.NaN;
+
+        public TripActivity activity;
+        public float stamina = float.NaN;
+        public float fatigue = float.NaN;
+        public float hydration = float.NaN;
+        public string waterBottleItemId;
+        public int remainingWaterSips = -1;
+
+        public Vector3 WorldPosition => new(playerX, playerY, playerZ);
+
+        public static bool IsValid(ActiveTripSnapshot value)
+        {
+            if (value == null || value.sceneId != ValleySceneId || value.routeId != ValleyLoopId)
+                return false;
+
+            Vector3 origin = ValleyTrailLayout.TerrainOrigin;
+            Vector3 size = ValleyTrailLayout.TerrainSize;
+            // These coarse bounds do not imply a safe surface. Gameplay restore must resolve walkable ground.
+            if (!InRange(value.playerX, origin.x, origin.x + size.x)
+                || !InRange(value.playerY, origin.y - TerrainVerticalMargin, origin.y + size.y + TerrainVerticalMargin)
+                || !InRange(value.playerZ, origin.z, origin.z + size.z)
+                || !ValidYaw(value.playerYaw) || !ValidYaw(value.cameraYaw)
+                || !InRange(value.cameraPitch, -60f, 65f)
+                || (value.cameraView != TripCameraView.FirstPerson && value.cameraView != TripCameraView.ThirdPerson))
+                return false;
+
+            if (!InRange(value.worldSeconds, 0d, WorldClock.MaxTotalWorldSeconds)
+                || !WorldClock.IsValidRate(value.worldClockRate)
+                || !InRange(value.elapsedSeconds, double.Epsilon, MaxElapsedSeconds)
+                || !InRange(value.outboundElapsedSeconds, double.Epsilon, value.elapsedSeconds)
+                || !InRange(value.outboundMeters, 0f, MaxDistanceMeters)
+                || !InRange(value.returnMeters, 0f, MaxDistanceMeters - value.outboundMeters))
+                return false;
+
+            if (!IsNamedTrail(value.plannedTrail, mixedAllowed: false)
+                || !IsNamedTrail(value.outboundTrail, mixedAllowed: true)
+                || !IsNamedTrail(value.returnTrail, mixedAllowed: true)
+                || value.checkpointsCompleted < 0 || value.checkpointsCompleted > 2
+                || (value.missedJunctionAtLookout != 0 && value.missedJunctionAtLookout != 1)
+                || (value.checkpointsCompleted > 0 && value.missedJunctionAtLookout != 0))
+                return false;
+
+            if (value.checkpointsCompleted < 2 && (value.returnTrail != TripTrail.Unassigned
+                || value.returnMeters != 0f || value.outboundElapsedSeconds != value.elapsedSeconds))
+                return false;
+
+            return (value.activity == TripActivity.OnFoot || value.activity == TripActivity.Resting)
+                && InRange(value.stamina, 0f, 100f) && InRange(value.fatigue, 0f, 100f)
+                && InRange(value.hydration, 0f, 100f)
+                && value.waterBottleItemId == WaterBottleState.ItemId
+                && value.remainingWaterSips >= 0 && value.remainingWaterSips <= WaterBottleState.CapacitySips;
+        }
+
+        private static bool ValidYaw(float value) => float.IsFinite(value) && value >= 0f && value < 360f;
+        private static bool InRange(double value, double min, double max) =>
+            double.IsFinite(value) && value >= min && value <= max;
+        private static bool IsNamedTrail(TripTrail value, bool mixedAllowed) =>
+            value == TripTrail.Unassigned || value == TripTrail.Direct || value == TripTrail.Gentle
+            || (mixedAllowed && value == TripTrail.Mixed);
+    }
+}

@@ -9,6 +9,13 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Nền dữ liệu lưu chuyến ValleyTrail đang đi (GDD v0.3 ch14, 28)
+
+- `ActiveTripSnapshot` lưu mã cảnh/tuyến cố định, tọa độ và hướng người chơi, góc nhìn 1P/3P, đồng hồ, mốc và quãng đường/thời gian lượt đi–về, nghỉ/mệt/thể lực/khát và số ngụm của đúng bình `water_bottle`. Chỉ nhận chuyến đã bắt đầu, mốc 0–2/3. Chặn giá trị thiếu, NaN/vô cực, mã sai, tọa độ vượt biên bản đồ (trục Y có lề 4 m), góc nhìn ngoài khoảng hợp lệ, thời gian chuyến quá 365 ngày thực, tổng quãng đường quá 10 triệu m, dữ liệu lượt về xuất hiện trước mốc đài và số ngụm vượt dung tích. Đây là chốt an toàn dữ liệu, không phải cân bằng gameplay; chưa kiểm va chạm/vị trí đặt chân khi phục hồi.
+- `ActiveTrip/active-trip.json` là một ô lưu riêng, JSON v1 tối đa 16 KiB, có dấu kiểm SHA-256. File tạm cùng thư mục được flush, đọc lại và kiểm tra trước khi đổi tên/thay bản chính. Khi thay, giữ bản chính hợp lệ trước đó thành `.bak`. Nếu bản chính mất hoặc hỏng, bản sao hợp lệ được trả về với trạng thái phục hồi riêng. Nếu bản chính có phiên bản không hỗ trợ hoặc không đọc được vì lỗi I/O, báo lỗi thay vì dùng bản cũ. Không tự ghi đè dữ liệu hỏng/mới hơn, không sửa tệp khi tải. Nhật ký chuyến đã xong và tùy chỉnh HUD tiếp tục dùng tệp riêng như trước.
+- **Kiểm thử:** Unity 6000.6.10f1 chạy nền trên bản sao và thư mục lưu tạm. Smoke **53/53**; phiên ghi/luân phiên bản sao **13/13**; phiên mở lại với tiến trình Unity khác **31/31**. Bản chính và bản sao giữ nguyên byte khi gặp phiên bản mới hơn, dữ liệu hỏng hoặc lỗi truy cập. Kiểm tra tệp cắt dở, thiếu trường, sai dấu kiểm, vượt giới hạn kích thước, mất bản chính, tệp bị khóa và thư mục chặn bản sao. Hai tệp thiết lập và nhật ký mẫu cũng giữ nguyên byte.
+- **Chưa nối vào game:** chưa có nút lưu/tiếp tục, tự lưu, tải cảnh/đặt lại người chơi hoặc phục hồi dữ liệu gameplay; chưa lưu nhiệm vụ, nhận thưởng, thời tiết, dựng trại hay trang bị khác. Chưa thử mất điện giữa lúc ghi hoặc Windows. Không build lại `.app`.
+
 ### 2026-12-16 — ValleyTrail, bình nước là vật phẩm đầu tiên (GDD v0.3 ch07, 10, 12, 14)
 
 - `ExpeditionInventory` sở hữu bình `water_bottle` trong bộ đồ khởi hành, dung tích thử nghiệm hiện tại 3 ngụm. Hệ sinh tồn giữ mức mất nước của cơ thể riêng; nút F và bảng C đọc cùng số ngụm, không có bản sao thứ hai. Không thay đổi sáu nút thao tác hiện có thành ô đồ; phím 1/2 vẫn chọn lối.
