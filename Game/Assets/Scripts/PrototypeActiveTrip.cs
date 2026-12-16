@@ -29,7 +29,11 @@ namespace TrekkingOnline.Prototype
         private Terrain terrain;
         private ActiveTripStore store;
         private PrototypeTrailSurvey survey;
-        internal void SetTrailSurvey(PrototypeTrailSurvey quest) => survey = quest;
+        internal void SetTrailSurvey(PrototypeTrailSurvey quest)
+        {
+            survey = quest;
+            survey.SetStore(store);
+        }
         private string savedTripId;
         private double nextCompletionAttempt;
         private static readonly Vector2[] SearchDirs =
@@ -41,6 +45,7 @@ namespace TrekkingOnline.Prototype
 
         public int SaveCount { get; private set; }
         public int ContinueCount { get; private set; }
+        public int SurveyRecoveryCount { get; private set; }
         public string LastNotice { get; private set; }
         public string StorageFilePath => store?.FilePath;
 
@@ -83,12 +88,6 @@ namespace TrekkingOnline.Prototype
 
         private void SaveTrip()
         {
-            // Schema 1 stores the hike, not VT-01. Never publish an incomplete snapshot for an active survey.
-            if (survey != null && survey.IsActive)
-            {
-                Notice(PrototypeTrailSurvey.SaveBlockedMessage);
-                return;
-            }
             if (!route.HasActiveTrip)
             {
                 Notice("Chưa có chuyến đang đi để lưu.");
@@ -121,7 +120,9 @@ namespace TrekkingOnline.Prototype
                 waterBottleItemId = WaterBottleState.ItemId, remainingWaterSips = survival.WaterBottle.RemainingSips
             };
             route.CaptureProgress(trip);
-            if (!ActiveTripSnapshot.IsValid(trip) || !TryResolveStandingPoint(trip, out _, out _))
+            trip.surveyStage = TripSurveyStage.None;
+            survey?.CaptureInto(trip);
+            if (!ActiveTripSnapshot.IsValid(trip) || !trip.HasValidSurvey() || !TryResolveStandingPoint(trip, out _, out _))
             {
                 Notice("Vị trí này chưa an toàn để lưu chuyến.");
                 return;
@@ -131,7 +132,9 @@ namespace TrekkingOnline.Prototype
             {
                 savedTripId = trip.tripId;
                 SaveCount++;
-                Notice("Đã lưu chuyến. F9 để tiếp tục từ trạm.");
+                Notice(survey?.Stage == PrototypeTrailSurvey.SurveyStage.Surveying
+                    ? "Đã lưu. Khi mở lại, đọc lại biển từ đầu."
+                    : "Đã lưu chuyến. F9 để tiếp tục từ trạm.");
             }
             else
             {
@@ -173,9 +176,27 @@ namespace TrekkingOnline.Prototype
                 Notice("Không xác minh được chuyến đã lưu.");
                 return;
             }
+            var mission = default(PrototypeTrailSurvey.RestorePlan);
+            if ((survey == null && trip.surveyStage != TripSurveyStage.None)
+                || (survey != null && !survey.TryPrepareRestore(trip, out mission)))
+            {
+                Notice("Không xác minh được tiến độ VT-01.");
+                return;
+            }
             if (retired || journal.Entry?.tripId == trip.tripId)
             {
-                Notice("Chuyến này đã hoàn tất; không tiếp tục lại.");
+                // A hike can finish at the station before F6 reports VT-01. Recover just that still-pending
+                // mission at the station; never resurrect the retired route, body, clock or position.
+                if (survey != null && mission.IsPending)
+                {
+                    survey.ApplyRestore(mission);
+                    SurveyRecoveryCount++;
+                    Notice("Chuyến đã xong. Chỉ tiếp tục VT-01 ở trạm.");
+                }
+                else
+                {
+                    Notice("Chuyến này đã hoàn tất; không tiếp tục lại.");
+                }
                 return;
             }
             if (!TryResolveStandingPoint(trip, out Vector3 stand, out bool relocated))
@@ -192,6 +213,7 @@ namespace TrekkingOnline.Prototype
             clock.Clock.ApplyValidatedRestore(trip.worldSeconds, trip.worldClockRate);
             map.ResetTrace(); // no drawn line from the station to the saved point; trail history itself isn't serialized.
             cameraRig.RestoreView(trip.cameraView == TripCameraView.FirstPerson, trip.cameraYaw, trip.cameraPitch);
+            survey?.ApplyRestore(mission);
             savedTripId = trip.tripId;
             ContinueCount++;
             string text = read.State == ActiveTripStore.ReadState.RecoveredFromBackup ? "Đã mở bản sao lưu." : "Đã tiếp tục chuyến.";

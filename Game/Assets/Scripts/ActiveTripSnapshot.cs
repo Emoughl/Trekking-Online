@@ -7,6 +7,7 @@ namespace TrekkingOnline.Prototype
     public enum TripCameraView { FirstPerson = 1, ThirdPerson = 2 }
     public enum TripTrail { Unassigned = 1, Direct = 2, Gentle = 3, Mixed = 4 }
     public enum TripActivity { OnFoot = 1, Resting = 2 }
+    public enum TripSurveyStage { None = 1, Accepted = 2, Recorded = 3, Reported = 4 }
 
     // Transfer value for an active, unfinished ValleyTrail loop. Missing mandatory scalar fields retain their
     // invalid initializers when the store reads into a fresh instance. Never fill them in from gameplay defaults.
@@ -52,6 +53,36 @@ namespace TrekkingOnline.Prototype
         public float hydration = float.NaN;
         public string waterBottleItemId;
         public int remainingWaterSips = -1;
+
+        // Schema 2, scoped to VT-01 only. Zero and missing evidence are distinguishable from a clean skip.
+        public TripSurveyStage surveyStage;
+        public string surveyMissionId;
+        public string surveyInstanceId;
+        public string surveySignId;
+        public string surveyCondition;
+        public string surveyObserverId;
+        public double surveyObservedSeconds = -1d;
+
+        internal bool HasNoSurveyData => string.IsNullOrEmpty(surveyMissionId) && string.IsNullOrEmpty(surveyInstanceId)
+            && HasNoSurveyEvidence;
+
+        private bool HasNoSurveyEvidence => string.IsNullOrEmpty(surveySignId) && string.IsNullOrEmpty(surveyCondition)
+            && string.IsNullOrEmpty(surveyObserverId) && surveyObservedSeconds == -1d;
+
+        internal bool HasValidSurvey()
+        {
+            if (surveyStage == TripSurveyStage.None) return HasNoSurveyData;
+            if (surveyMissionId != PrototypeTrailSurvey.MissionId || !IsTripId(surveyInstanceId)) return false;
+            if (surveyStage == TripSurveyStage.Accepted) return HasNoSurveyEvidence;
+            // Reported evidence is historical, and can postdate the clock when restoring an older hike.
+            return (surveyStage == TripSurveyStage.Recorded || surveyStage == TripSurveyStage.Reported)
+                && HasValidSurveyEvidence(surveySignId, surveyCondition, surveyObserverId, surveyObservedSeconds)
+                && (surveyStage != TripSurveyStage.Recorded || surveyObservedSeconds <= worldSeconds);
+        }
+
+        internal static bool HasValidSurveyEvidence(string sign, string condition, string observer, double observed)
+            => sign == PrototypeTrailSurvey.JunctionSignId && condition == "readable" && observer == "local-trekker"
+                && InRange(observed, 0d, WorldClock.MaxTotalWorldSeconds);
 
         public Vector3 WorldPosition => new(playerX, playerY, playerZ);
 

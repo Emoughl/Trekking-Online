@@ -9,6 +9,14 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Lưu và mở lại tiến độ VT-01 trong chuyến đi
+
+- **F5** lưu VT-01 trong cùng ảnh chụp chuyến đi. Đã nhận thì giữ đúng lượt nhận. Đang khảo sát thì lưu là Đã nhận, khi mở lại đọc biển từ đầu. Đã ghi nhận thì giữ mã biển, người đọc, giờ và tình trạng. **F9** đồng bộ mốc VT-01 mà không phát sự kiện hoàn thành, thay đổi tùy chọn HUD hoặc tự báo việc. F9 vẫn từ chối thay thế nhiệm vụ đang làm trong phiên hiện tại.
+- ActiveTrip **schema 2** yêu cầu trạng thái và dữ liệu VT-01 hợp lệ; v1 vẫn đọc như chuyến không nhận nhiệm vụ, không tự ghi lại. F5 mới ghi v2 và giữ bản hợp lệ trước trong `.bak`. Dữ liệu hỏng hoặc phiên bản mới hơn bị từ chối, không ghi đè.
+- Báo việc bằng F6 tạo một **biên nhận báo cáo cục bộ** bất biến theo mã lượt nhận, không có tiền công hay vật phẩm. Một bản lưu cũ (kể cả `.bak`) có biên nhận sẽ hiện kết quả đã báo, không thể báo thêm. Nếu chuyến đi đã hoàn tất trước khi báo, F9 ở trạm chỉ có thể khôi phục VT-01 còn dở; không phục hồi vị trí, thể lực, giờ, mốc tuyến hay ghi lại nhật ký.
+- **Kiểm thử:** Unity 6000.6.10f1 trên bản sao tạm, 5 tiến trình chạy nền nối tiếp, hai hồ sơ riêng: **46/46** Play Mode (7 giữa khảo sát, 11 tại trại, 7 mở lại/báo, 9 bản sao/chuyến đã xong, 12 v1/v2 và bỏ qua), **53/53** smoke, không lỗi hoặc cảnh báo game. Đi thật tới biển và trại, uống F, nghỉ E, lưu F5 rồi F9 qua các lần khởi động độc lập giữ đúng vị trí, hai ngụm và dữ liệu khảo sát. Báo trước đỉnh vẫn được; biên nhận chặn báo lại từ bản sao cũ. Hồ sơ bỏ qua mở bản v1 thật không sửa tệp, F5 chuyển v2 và giữ nguyên v1 trong bản sao, rồi hoàn thành 3/3. Thử trạng thái/mã/giờ sai, phiên bản mới hơn, và dữ liệu chuyến đã xong chỉ khôi phục nhiệm vụ ở trạm.
+- Chưa có cơ chế trả thưởng/giao dịch, thời tiết, tự lưu hay kết luận nghiệm thu toàn bộ §28. Không build lại `.app`.
+
 ### 2026-12-16 — ValleyTrail, khảo sát biển chỉ đường VT-01 (GDD v0.3 ch23, 28)
 
 - **Tùy chọn:** tại trạm, nhấn **F6** xem việc, rồi nhấn lần nữa để nhận; **Esc** bỏ qua. Đến gần và nhìn đúng biển ở ngã rẽ, nhấn **F6** rồi giữ trong tầm khoảng 1,15 giây để khảo sát. Quay lưng, rời xa hoặc mở bảng khác thì lần khảo sát đang dở dừng; biển khác chỉ cho đọc chỉ đường, không tính tiến độ.

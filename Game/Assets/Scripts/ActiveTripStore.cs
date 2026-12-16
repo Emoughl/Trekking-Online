@@ -41,7 +41,8 @@ namespace TrekkingOnline.Prototype
             public string sha256;
         }
 
-        public const int SchemaVersion = 1;
+        internal const int LegacySchemaVersion = 1;
+        public const int SchemaVersion = 2;
         public const string FolderName = "ActiveTrip";
         public const string FileName = "active-trip.json";
         public const int MaxFileBytes = 16 * 1024;
@@ -75,7 +76,7 @@ namespace TrekkingOnline.Prototype
 
         public WriteState Save(ActiveTripSnapshot snapshot)
         {
-            if (!ActiveTripSnapshot.IsValid(snapshot)) return WriteState.InvalidSnapshot;
+            if (!ActiveTripSnapshot.IsValid(snapshot) || !snapshot.HasValidSurvey()) return WriteState.InvalidSnapshot;
 
             string temp = null;
             try
@@ -193,6 +194,96 @@ namespace TrekkingOnline.Prototype
             }
         }
 
+        // Separate authoritative report, never a payout. Old primary/backup saves consult this immutable fact.
+        [Serializable]
+        private sealed class SurveyReport
+        {
+            public int version;
+            public string instanceId;
+            public string mission;
+            public string sign;
+            public string condition;
+            public string observer;
+            public double seconds = double.NaN;
+        }
+
+        private string SurveyReportPath(string id) => Path.Combine(directory, $"vt01-reported-{id}.json");
+
+        internal bool TryReadSurveyReport(string id, out double? observedSeconds)
+        {
+            observedSeconds = null;
+            if (!ActiveTripSnapshot.IsTripId(id)) return false;
+            try
+            {
+                using var input = new FileStream(SurveyReportPath(id), FileMode.Open, FileAccess.Read, FileShare.Read);
+                long count = input.Length;
+                if (count <= 0 || count > 2048) return false;
+                using var reader = new StreamReader(input, Utf8, detectEncodingFromByteOrderMarks: false);
+                string json = reader.ReadToEnd();
+                if (!IsJsonObject(json)) return false;
+                var report = new SurveyReport();
+                JsonUtility.FromJsonOverwrite(json, report);
+                if (report.version != ReceiptVersion || report.instanceId != id
+                    || report.mission != PrototypeTrailSurvey.MissionId || json != JsonUtility.ToJson(report)
+                    || !ActiveTripSnapshot.HasValidSurveyEvidence(report.sign, report.condition, report.observer, report.seconds))
+                    return false;
+                observedSeconds = report.seconds;
+                return true;
+            }
+            catch (Exception ex) when (ex is FileNotFoundException || ex is DirectoryNotFoundException)
+            {
+                return true;
+            }
+            catch (Exception ex) when (IsFileError(ex))
+            {
+                return false;
+            }
+        }
+
+        internal bool TryPublishSurveyReport(string id, PrototypeTrailSurvey.SurveyRecord record, out bool published)
+        {
+            published = false;
+            if (!ActiveTripSnapshot.HasValidSurveyEvidence(record.SignId, record.Condition, record.ObserverId, record.WorldSeconds)
+                || !TryReadSurveyReport(id, out double? existing)) return false;
+            if (existing.HasValue) return existing.Value == record.WorldSeconds;
+
+            string temp = null;
+            try
+            {
+                Directory.CreateDirectory(directory);
+                var report = new SurveyReport
+                {
+                    version = ReceiptVersion, instanceId = id, mission = PrototypeTrailSurvey.MissionId,
+                    sign = record.SignId, condition = record.Condition, observer = record.ObserverId, seconds = record.WorldSeconds
+                };
+                string candidate = Path.Combine(directory, $".vt01-report-{Guid.NewGuid():N}.tmp");
+                using (var output = new FileStream(candidate, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    temp = candidate;
+                    byte[] bytes = Utf8.GetBytes(JsonUtility.ToJson(report));
+                    output.Write(bytes, 0, bytes.Length);
+                    output.Flush(flushToDisk: true);
+                }
+                // Do not replace a different receipt. One report can survive both a restart and stale active backups.
+                File.Move(temp, SurveyReportPath(id));
+                temp = null;
+                published = true;
+                return true;
+            }
+            catch (Exception ex) when (IsFileError(ex))
+            {
+                return TryReadSurveyReport(id, out existing) && existing == record.WorldSeconds;
+            }
+            finally
+            {
+                if (temp != null)
+                {
+                    try { File.Delete(temp); }
+                    catch (Exception ex) when (IsFileError(ex)) { /* not a published receipt */ }
+                }
+            }
+        }
+
         private static ReadResult ReadAt(string path)
         {
             byte[] bytes;
@@ -226,11 +317,11 @@ namespace TrekkingOnline.Prototype
                 if (!IsJsonObject(json)) return new ReadResult(ReadState.Corrupt);
                 Header header = JsonUtility.FromJson<Header>(json);
                 if (header == null || header.schemaVersion <= 0) return new ReadResult(ReadState.Corrupt);
-                if (header.schemaVersion != SchemaVersion)
+                if (header.schemaVersion != LegacySchemaVersion && header.schemaVersion != SchemaVersion)
                     return new ReadResult(ReadState.UnsupportedVersion, detectedVersion: header.schemaVersion);
 
                 Envelope envelope = JsonUtility.FromJson<Envelope>(json);
-                // Schema 1 has a canonical compact outer object, written by this store. Reject duplicate/unknown
+                // Both formats use a canonical compact outer object, written by this store. Reject duplicate/unknown
                 // wrapper fields or trailing objects rather than accepting a forgiving partial JSON parse.
                 if (envelope == null || !IsJsonObject(envelope.payload) || envelope.sha256 != Hash(envelope.payload)
                     || json != JsonUtility.ToJson(envelope))
@@ -241,7 +332,13 @@ namespace TrekkingOnline.Prototype
                 var snapshot = new ActiveTripSnapshot();
                 JsonUtility.FromJsonOverwrite(envelope.payload, snapshot);
                 if (!ActiveTripSnapshot.IsValid(snapshot)) return new ReadResult(ReadState.Corrupt);
-                return new ReadResult(ReadState.Loaded, snapshot, SchemaVersion);
+                if (header.schemaVersion == LegacySchemaVersion)
+                {
+                    if (snapshot.surveyStage != 0 || !snapshot.HasNoSurveyData) return new ReadResult(ReadState.Corrupt);
+                    snapshot.surveyStage = TripSurveyStage.None; // legacy files remain byte-identical until explicit F5
+                }
+                if (!snapshot.HasValidSurvey()) return new ReadResult(ReadState.Corrupt);
+                return new ReadResult(ReadState.Loaded, snapshot, header.schemaVersion);
             }
             catch (ArgumentException)
             {

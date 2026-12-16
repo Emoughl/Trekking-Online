@@ -1,9 +1,10 @@
+using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace TrekkingOnline.Prototype
 {
-    // First optional local mission. This slice intentionally has no disk progress, inventory grant, currency or payout.
+    // First optional local mission. Shares the hike save; a local report receipt is never a payment or item grant.
     [DefaultExecutionOrder(80)]
     public sealed class PrototypeTrailSurvey : MonoBehaviour
     {
@@ -26,7 +27,6 @@ namespace TrekkingOnline.Prototype
 
         public const string MissionId = "VT-01";
         public const string JunctionSignId = "valley-junction-sign";
-        public const string SaveBlockedMessage = "VT-01 chưa hỗ trợ lưu. Hãy báo việc hoặc hủy.";
         public const string ContinueBlockedMessage = "Đang làm VT-01. Hãy báo việc hoặc hủy trước.";
 
         private const float StationRadius = 5f;
@@ -52,6 +52,8 @@ namespace TrekkingOnline.Prototype
         private Vector3 station;
         private Sign[] signposts;
         private Transform junctionSign;
+        private ActiveTripStore store;
+        private string instanceId;
         private bool briefOpen;
         private float surveyTime;
 
@@ -63,6 +65,81 @@ namespace TrekkingOnline.Prototype
         public string ContextHint { get; private set; }
         public string ProgressHint { get; private set; }
         public bool IsActive => Stage == SurveyStage.Accepted || Stage == SurveyStage.Surveying || Stage == SurveyStage.Recorded;
+
+        internal readonly struct RestorePlan
+        {
+            public readonly SurveyStage Stage;
+            public readonly string InstanceId;
+            public readonly SurveyRecord? Evidence;
+            public bool IsPending => Stage == SurveyStage.Accepted || Stage == SurveyStage.Recorded;
+            public RestorePlan(SurveyStage stage, string id = null, SurveyRecord? evidence = null)
+            {
+                Stage = stage;
+                InstanceId = id;
+                Evidence = evidence;
+            }
+        }
+
+        internal void SetStore(ActiveTripStore tripStore) => store = tripStore;
+
+        internal void CaptureInto(ActiveTripSnapshot trip)
+        {
+            trip.surveyStage = Stage switch
+            {
+                SurveyStage.Accepted or SurveyStage.Surveying => TripSurveyStage.Accepted,
+                SurveyStage.Recorded => TripSurveyStage.Recorded,
+                SurveyStage.Reported => TripSurveyStage.Reported,
+                _ => TripSurveyStage.None
+            };
+            if (trip.surveyStage == TripSurveyStage.None) return;
+            trip.surveyMissionId = MissionId;
+            trip.surveyInstanceId = instanceId;
+            if (Record is SurveyRecord record)
+            {
+                trip.surveySignId = record.SignId;
+                trip.surveyCondition = record.Condition;
+                trip.surveyObserverId = record.ObserverId;
+                trip.surveyObservedSeconds = record.WorldSeconds;
+            }
+        }
+
+        internal bool TryPrepareRestore(ActiveTripSnapshot trip, out RestorePlan plan)
+        {
+            plan = default;
+            if (trip.surveyStage == TripSurveyStage.None)
+            {
+                plan = new RestorePlan(SurveyStage.Available);
+                return true;
+            }
+            if (store == null || !store.TryReadSurveyReport(trip.surveyInstanceId, out double? receiptTime))
+                return false;
+            if (receiptTime.HasValue)
+            {
+                // An older Accepted/Recorded snapshot must not re-enable F6 reporting.
+                if (trip.surveyStage != TripSurveyStage.Accepted && trip.surveyObservedSeconds != receiptTime.Value)
+                    return false;
+                plan = new RestorePlan(SurveyStage.Reported, trip.surveyInstanceId, new SurveyRecord(receiptTime.Value));
+                return true;
+            }
+            if (trip.surveyStage == TripSurveyStage.Reported || junctionSign == null) return false;
+            plan = trip.surveyStage == TripSurveyStage.Recorded
+                ? new RestorePlan(SurveyStage.Recorded, trip.surveyInstanceId, new SurveyRecord(trip.surveyObservedSeconds))
+                : new RestorePlan(SurveyStage.Accepted, trip.surveyInstanceId);
+            return true;
+        }
+
+        // Only called after all route/scene/quest checks. No reporting, notice, storage write or progression event.
+        internal void ApplyRestore(RestorePlan plan)
+        {
+            Stage = plan.Stage;
+            instanceId = plan.InstanceId;
+            Record = plan.Evidence;
+            briefOpen = false;
+            surveyTime = 0f;
+            ContextHint = null;
+            ProgressHint = null;
+            RefreshMapTarget();
+        }
 
         internal void Initialize(PrototypeWalker player, PrototypeOrbitCamera camera, PrototypeFieldMap fieldMap,
             PrototypeSurvival body, PrototypeWorldClock worldClock, PrototypeJournal log, PrototypeControls input,
@@ -193,6 +270,7 @@ namespace TrekkingOnline.Prototype
                         break;
                     }
                     briefOpen = false;
+                    instanceId = Guid.NewGuid().ToString("N");
                     Stage = SurveyStage.Accepted;
                     RefreshMapTarget();
                     Notice("Đã nhận VT-01. Tìm biển ngã rẽ (M).");
@@ -201,10 +279,16 @@ namespace TrekkingOnline.Prototype
                     Notice("VT-01 chưa xong: còn thiếu biển ngã rẽ.");
                     break;
                 case SurveyStage.Recorded:
+                    if (store == null || !Record.HasValue
+                        || !store.TryPublishSurveyReport(instanceId, Record.Value, out bool published))
+                    {
+                        Notice("Chưa ghi được kết quả VT-01; hãy thử lại.");
+                        break;
+                    }
                     Stage = SurveyStage.Reported;
-                    ReportCount++;
+                    if (published) ReportCount++;
                     RefreshMapTarget();
-                    Notice("Đã báo VT-01: biển vẫn đọc được.");
+                    Notice(published ? "Đã báo VT-01: biển vẫn đọc được." : "VT-01 đã báo: biển vẫn đọc được.");
                     break;
                 case SurveyStage.Reported:
                     Notice("VT-01 đã báo: biển vẫn đọc được.");
@@ -262,6 +346,7 @@ namespace TrekkingOnline.Prototype
             Stage = SurveyStage.Available;
             surveyTime = 0f;
             Record = null;
+            instanceId = null;
             RefreshMapTarget();
             Notice("Đã đặt lại việc VT-01.");
         }
