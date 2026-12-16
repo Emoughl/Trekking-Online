@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Cầu gỗ qua suối trên nhánh phụ ValleyTrail
+
+- Thêm một cầu gỗ đi được hai chiều, trên nhánh phụ từ lối thoải. Không đổi đường chính, địa hình, mốc hành trình hay điểm lấy nước ở bờ. F không lấy nước khi đang đứng trên mặt cầu; uống từ bình vẫn theo điều kiện cũ.
+- **Kiểm thử:** 83/83 Play Mode kiểm nền và va chạm, đi cả hai chiều (khô và mưa), các mốc không đổi, F trên cầu và ở bờ. Thêm 25/25 kiểm tra lưu F5 giữa cầu và 30/30 kiểm tra F9 qua một tiến trình Unity mới: đúng vị trí, có mặt cầu thật dưới chân và còn lấy nước được khi quay lại bờ.
+- Cầu là điểm khám phá tùy chọn, chưa phải tuyến vòng qua suối bắt buộc hay nghiệm thu toàn bộ GDD. Chưa kiểm hình ảnh trong bản build.
+
 ### 2026-12-16 — Đoạn đá ngắn trên lối dốc ValleyTrail
 
 - Thêm một dải đá khoảng 4,5 m vào lối dốc hiện hữu. Chỉ đổi lớp phủ bề mặt tại vị trí đó; không đổi địa hình cao thấp, va chạm, các mốc đường, thứ tự chặng hay đường ven suối. Khi mưa mạnh, đoạn đá này làm giảm tốc; đất hai bên và sỏi giữ nguyên.

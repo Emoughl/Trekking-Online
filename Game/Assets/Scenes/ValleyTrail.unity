@@ -21656,6 +21656,7 @@ MonoBehaviour:
   meadowMaterial: {fileID: 2100000, guid: e81aaa4b2916c46d0948580f9bcb5859, type: 2}
   creekBankMaterial: {fileID: 2100000, guid: 43ab153aa11b4ff09e39322996be3fcb, type: 2}
   campMaterial: {fileID: 2100000, guid: 2ed07cc0336147d0b50b78993c554e5b, type: 2}
+  timberMaterial: {fileID: 2100000, guid: a16e044c6b4b74c24902d4ce2f64778d, type: 2}
   trailCorridorHalfWidth: 4.6
   onTrailSurfaceHalfWidth: 3.6
   arrivalHalfExtent: 1.6
