@@ -9,6 +9,11 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Đoạn đá ngắn trên lối dốc ValleyTrail
+
+- Thêm một dải đá khoảng 4,5 m vào lối dốc hiện hữu. Chỉ đổi lớp phủ bề mặt tại vị trí đó; không đổi địa hình cao thấp, va chạm, các mốc đường, thứ tự chặng hay đường ven suối. Khi mưa mạnh, đoạn đá này làm giảm tốc; đất hai bên và sỏi giữ nguyên.
+- Kiểm 20 texel được sơn trong Unity Editor, toàn bộ bề mặt ngoài vùng đó và độ cao giữ nguyên. **35/35** Play Mode tại đoạn thử: đi thật lên/xuống, tốc độ 80% khi mưa mạnh, vẫn được phân loại lối dốc. Chưa thêm trượt ngã hay đường qua suối. Giữ quy tắc sơn khi tạo lại địa hình; đã biên dịch phần Editor, chưa chạy lại toàn bộ trình tạo cảnh.
+
 ### 2026-12-16 — Giữ thời tiết ValleyTrail khi tắt và mở lại
 
 - **F5** ghi trạng thái mưa và độ ướt cùng chuyến đi. **F9** ở trạm khôi phục đúng đồng hồ và cơn đang dở, không tính thời gian đã đóng game hay phát lại thông báo mưa bắt đầu. Chuyến đã báo hoặc kết thúc không lấy lại thời tiết khi chỉ khôi phục VT-01 còn dở.

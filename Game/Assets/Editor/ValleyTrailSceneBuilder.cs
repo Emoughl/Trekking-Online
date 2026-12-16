@@ -692,6 +692,7 @@ namespace TrekkingOnline.Prototype
                     alphas[az, ax, 5] = snowWeight / sum;
                 }
             }
+            ValleyTrailRockStripAuthoring.ApplyGenerated(data, alphas);
             data.SetAlphamaps(0, 0, alphas);
             EditorUtility.SetDirty(data);
             return data;
