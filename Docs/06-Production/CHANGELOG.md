@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Trượt nhẹ khi chạy xuống dốc đá ướt
+
+- Đoạn đá ướt ở lối dốc ValleyTrail cảnh báo khi chạy xuống dốc trong mưa đủ mạnh. Nếu tiếp tục giữ Shift, người chơi có thể trượt nhẹ thoáng qua; nhả phím hoặc hướng lên dốc để lấy lại kiểm soát. Đi bộ, đường khô và cầu gỗ không có hiệu ứng trượt.
+- F5 từ chối trong lúc đang trượt. Không thêm trường lưu, chấn thương hay thay đổi địa hình và mốc hành trình.
+- **Kiểm thử:** 97/97 Play Mode, dùng phím thật trên đoạn dốc và cầu, so sánh khô/mưa, kiểm hủy trượt và F5/R/F9 với ô lưu trống. Chưa kiểm tải nguội từ một bản lưu sau khi trượt.
+
 ### 2026-12-16 — Cảnh báo đá ướt tại ngã rẽ ValleyTrail
 
 - Khi dừng ở ngã rẽ lượt đi và đang mưa, thẻ chọn lối nhắc đi chậm trên đá ướt ở lối dốc. Vẫn chọn được cả hai lối bằng 1/2; cảnh báo biến mất khi hết mưa, đang di chuyển hoặc mở bảng khác.

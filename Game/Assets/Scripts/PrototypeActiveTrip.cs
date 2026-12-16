@@ -96,7 +96,8 @@ namespace TrekkingOnline.Prototype
                 Notice("Chưa có chuyến đang đi để lưu.");
                 return;
             }
-            if (!walker.IsGrounded || walker.CurrentSpeed > .15f)
+            // A wall or step can stop displacement before the short skid state has actually settled.
+            if (!walker.IsGrounded || walker.CurrentSpeed > .15f || walker.IsWetRockSkidding)
             {
                 Notice("Hãy đứng yên trên mặt đất để lưu.");
                 return;

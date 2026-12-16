@@ -50,6 +50,7 @@ namespace TrekkingOnline.Prototype
         private Func<double> exposedRainIntensity;
         private bool terrainContactThisMove;
         private bool supportedByWetRockTerrain;
+        private WetRockFooting wetRockFooting;
 
         private Vector3 spawnPosition;
         private float verticalVelocity;
@@ -67,6 +68,9 @@ namespace TrekkingOnline.Prototype
         public float CurrentSurfaceExertion { get; private set; } = 1f;
         public MovementPace CurrentPace { get; private set; } = MovementPace.Idle;
         public bool IsGrounded { get; private set; }
+        internal bool IsWetRockSkidding => wetRockFooting.IsSkidding;
+        internal bool WetRockWarning => wetRockFooting.ShowWarning;
+        internal bool RecentWetRockSkid => wetRockFooting.ShowFeedback;
         // Seconds since the controller last reported ground contact (0 while grounded). There is no jump or climb state:
         // a sustained value means the hiker is falling (stepped off a ledge, dropped from a height).
         public float AirborneSeconds { get; private set; }
@@ -127,6 +131,7 @@ namespace TrekkingOnline.Prototype
         {
             terrainContactThisMove = false;
             supportedByWetRockTerrain = false;
+            wetRockFooting.Reset();
             CurrentWetRockSpeedFactor = 1f;
             if (CurrentSurface == RainRockLabel) CurrentSurface = "Đường mòn";
         }
@@ -180,10 +185,13 @@ namespace TrekkingOnline.Prototype
             float survivalSpeedFactor = survival != null ? survival.MovementSpeedMultiplier : 1f;
             float effectiveGroundStick = groundStickSpeed;
             CurrentWetRockSpeedFactor = 1f;
+            float skidSeconds = 0f;
+            Vector3 groundNormal = Vector3.up;
 
             if (trekkingPhysicsEnabled)
             {
-                UpdateTerrainAndSurface(desiredDir, hasMoveInput, out slopeSpeedFactor, out surfaceSpeedFactor);
+                UpdateTerrainAndSurface(desiredDir, hasMoveInput, out slopeSpeedFactor, out surfaceSpeedFactor,
+                    out groundNormal, out double rockExposure);
                 CurrentSlopeSpeedFactor = slopeSpeedFactor;
 
                 if (survival != null && survival.IsResting)
@@ -220,9 +228,19 @@ namespace TrekkingOnline.Prototype
                 }
                 // Reduce only the horizontal input; keep the existing dry estimate for ground snapping.
                 targetSpeed = finalHorizontalSpeed * CurrentWetRockSpeedFactor;
+
+                // No stumble on an unseen cue, or as an extra punishment for the safe response (slow/stop/turn).
+                bool footingHazard = WetRockFooting.HasHazard(rockExposure, CurrentSlopeDegrees)
+                    && !PrototypeHud.NormalHudSuppressed
+                    && (survival == null || (!survival.IsResting && survival.CanShowWetRockCue));
+                bool runningDownhill = CurrentPace == MovementPace.Run
+                    && WetRockFooting.IsDownhill(SignedTravelGrade);
+                skidSeconds = wetRockFooting.Advance(deltaTime, footingHazard, runningDownhill,
+                    controls != null && controls.RunHeld);
             }
             else
             {
+                wetRockFooting.DropContact();
                 CurrentSlopeDegrees = 0f;
                 SignedTravelGrade = 0f;
                 CurrentSlopeSpeedFactor = 1f;
@@ -239,6 +257,14 @@ namespace TrekkingOnline.Prototype
 
             verticalVelocity += Physics.gravity.y * deltaTime;
             Vector3 velocity = desiredDir * targetSpeed;
+            if (skidSeconds > 0f)
+            {
+                // The normal's XZ points downhill. Blend only the fraction of this Move spent skidding.
+                Vector3 downhill = new Vector3(groundNormal.x, 0f, groundNormal.z).normalized;
+                WetRockFooting.HorizontalBlend(velocity.magnitude, skidSeconds / deltaTime,
+                    out float inputWeight, out float downhillSpeed);
+                velocity = inputWeight * velocity + downhillSpeed * downhill;
+            }
             velocity.y = verticalVelocity;
 
             Vector3 previousPosition = transform.position;
@@ -246,7 +272,11 @@ namespace TrekkingOnline.Prototype
             CollisionFlags collisions = controller.Move(velocity * deltaTime);
             bool grounded = (collisions & CollisionFlags.Below) != 0;
             supportedByWetRockTerrain = grounded && terrainContactThisMove;
-            if (!supportedByWetRockTerrain) CurrentWetRockSpeedFactor = 1f;
+            if (!supportedByWetRockTerrain)
+            {
+                wetRockFooting.DropContact();
+                CurrentWetRockSpeedFactor = 1f;
+            }
             if (CurrentWetRockSpeedFactor < 1f) CurrentSurface = RainRockLabel; // The existing C terrain readout.
             IsGrounded = grounded;
             AirborneSeconds = grounded ? 0f : AirborneSeconds + deltaTime;
@@ -273,9 +303,12 @@ namespace TrekkingOnline.Prototype
             Vector3 desiredDir,
             bool hasMoveInput,
             out float slopeSpeedFactor,
-            out float surfaceSpeedFactor)
+            out float surfaceSpeedFactor,
+            out Vector3 groundNormal,
+            out double rockExposure)
         {
-            Vector3 groundNormal = Vector3.up;
+            groundNormal = Vector3.up;
+            rockExposure = 0d;
             Vector3 origin = transform.position + Vector3.up * 0.65f;
             if (Physics.SphereCast(origin, 0.32f, Vector3.down, out RaycastHit hit, 1.35f,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
@@ -286,7 +319,10 @@ namespace TrekkingOnline.Prototype
                 {
                     double rain = exposedRainIntensity();
                     if (rain > 0d && rain <= 1d && authoredRockAtContact(hit.point))
+                    {
+                        rockExposure = rain;
                         CurrentWetRockSpeedFactor = RainRockSpeedFactor(rain);
+                    }
                 }
             }
 
@@ -403,6 +439,101 @@ namespace TrekkingOnline.Prototype
                 orbitCamera.Recenter();
             }
             Respawned?.Invoke();
+        }
+    }
+
+    // Frame-local movement assist only; never part of inventory, body condition or the trip snapshot.
+    // Kept free of Unity state so the timing and bounds can be qualified without injecting physics contacts.
+    internal struct WetRockFooting
+    {
+        private const float WarningSeconds = .10f;
+        private const float TriggerSeconds = .25f;
+        private const float SkidSeconds = .26f;
+        private const float RearmSeconds = .60f;
+        private const float FeedbackSeconds = .65f;
+
+        private float exposedSeconds, qualifyingSeconds, skidRemaining, safeSeconds, feedbackRemaining;
+        private bool latched, needsRunRelease;
+
+        internal bool IsSkidding { get; private set; }
+        internal bool ShowWarning => exposedSeconds >= WarningSeconds;
+        internal bool ShowFeedback => ShowWarning && feedbackRemaining > 0f;
+
+        internal static bool HasHazard(double exposedRain, float slopeDegrees) =>
+            exposedRain >= .65d && exposedRain <= 1d && slopeDegrees >= 12f && slopeDegrees < 90f;
+        internal static bool IsDownhill(float signedGrade) => signedGrade >= -1f && signedGrade <= -.10f;
+
+        internal void Reset()
+        {
+            this = default;
+            // On R/F9, do not turn a still-held sprint into a pending skid. Ordinary movement is unchanged.
+            needsRunRelease = true;
+        }
+
+        internal void DropContact()
+        {
+            exposedSeconds = qualifyingSeconds = skidRemaining = feedbackRemaining = 0f;
+            IsSkidding = false;
+        }
+
+        internal float Advance(float dt, bool exposed, bool runningDownhill, bool runHeld)
+        {
+            IsSkidding = false;
+            if (!exposed) DropContact();
+            if (needsRunRelease && !runHeld) needsRunRelease = false;
+
+            bool qualifies = exposed && runningDownhill && runHeld;
+            if (!qualifies)
+            {
+                // The player can cancel on the same update, including the first stopped/slow/uphill frame.
+                qualifyingSeconds = skidRemaining = 0f;
+            }
+            if (dt <= 0f || !float.IsFinite(dt)) return 0f;
+            if (exposed)
+            {
+                exposedSeconds = Math.Min(WarningSeconds, exposedSeconds + dt);
+                feedbackRemaining = Math.Max(0f, feedbackRemaining - dt);
+            }
+            if (!qualifies || needsRunRelease)
+            {
+                // Long enough to distinguish a real recovery from a one-frame contact/angle jitter.
+                if (!qualifies && latched)
+                {
+                    safeSeconds += dt;
+                    if (safeSeconds >= RearmSeconds) { latched = false; safeSeconds = 0f; }
+                }
+                return 0f;
+            }
+
+            safeSeconds = 0f;
+            if (!latched)
+            {
+                float waiting = Math.Max(0f, TriggerSeconds - qualifyingSeconds);
+                if (dt < waiting)
+                {
+                    qualifyingSeconds += dt;
+                    return 0f;
+                }
+                dt -= waiting;
+                qualifyingSeconds = 0f;
+                latched = true;
+                skidRemaining = SkidSeconds;
+                feedbackRemaining = FeedbackSeconds;
+            }
+
+            float duringSkid = Math.Min(dt, skidRemaining);
+            skidRemaining -= duringSkid;
+            IsSkidding = duringSkid > 0f || skidRemaining > 0f;
+            return duringSkid;
+        }
+
+        internal static void HorizontalBlend(float intendedSpeed, float fraction,
+            out float inputWeight, out float downhillSpeed)
+        {
+            // At most .90 m/s * .26 s = .234 m requested downhill component; actual collision still wins.
+            // The triangle bound (1-.32f*f+.26f*f) never boosts total speed even if input is exactly downhill.
+            inputWeight = 1f - .32f * fraction;
+            downhillSpeed = Math.Min(.90f, .26f * intendedSpeed) * fraction;
         }
     }
 }

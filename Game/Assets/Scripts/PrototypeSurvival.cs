@@ -613,20 +613,26 @@ namespace TrekkingOnline.Prototype
                 || PrototypeHud.IsTextClipped(readout, valueLabel, readRect.width);
         }
 
+        // While a higher-priority cue or the full map occupies the HUD, the hiker won't start a hidden skid.
+        internal bool CanShowWetRockCue => (fieldMap == null || !fieldMap.IsOpen) && ActionOrBodyAlert() == null;
+
+        private string ActionOrBodyAlert()
+        {
+            if (!string.IsNullOrEmpty(statusNotice)) return statusNotice;
+            string urgent = UrgentAlert;
+            if (urgent != null) return urgent;
+            return survey != null && !string.IsNullOrEmpty(survey.ContextHint) ? survey.ContextHint : null;
+        }
+
         private string GetPriorityAlert()
         {
-            if (!string.IsNullOrEmpty(statusNotice))
+            string priority = ActionOrBodyAlert();
+            if (priority != null) return priority;
+            if (walker.WetRockWarning && (fieldMap == null || !fieldMap.IsOpen))
             {
-                return statusNotice;
-            }
-            string urgent = UrgentAlert;
-            if (urgent != null)
-            {
-                return urgent;
-            }
-            if (survey != null && !string.IsNullOrEmpty(survey.ContextHint))
-            {
-                return survey.ContextHint;
+                if (walker.IsWetRockSkidding) return "Trượt nhẹ · Nhả Shift";
+                if (walker.RecentWetRockSkid) return "Vừa trượt · Đi chậm (Ctrl)";
+                return "Đá trơn · Đi chậm (Ctrl)";
             }
             if (walker.IsOffTrail)
             {
