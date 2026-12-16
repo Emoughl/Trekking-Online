@@ -315,6 +315,10 @@ namespace TrekkingOnline.Prototype
             {
                 ValleyMoraineErratic.TryBuild(scenery, valleyTerrain, walkableTerrain,
                     resolvedDirectTrail, resolvedGentleTrail, creekGuide?.Trail, resolvedLookout, trailCorridorHalfWidth);
+                // Optional crouch passage: checks its own site and art, and removes itself whole on any failure.
+                if (scenery != null && campMaterial != null && player.TryGetComponent(out CharacterController deadfallHiker))
+                    ValleyDeadfallSite.TryBuild(scenery, valleyTerrain, walkableTerrain, deadfallHiker, campMaterial,
+                        IsShelterSiteProtected, IsInCreekOrTarn);
                 // Both cues use the one listener supplied by PrototypeRig and the existing exposed rain sample.
                 AudioListener listener = orbitCamera.GetComponent<AudioListener>();
                 Func<double> exposedRain = () => weather.IsSheltered ? 0d : weather.Model.Intensity01;

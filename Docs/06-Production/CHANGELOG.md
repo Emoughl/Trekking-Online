@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Lối phụ dưới thân thông đổ bên đường dốc ValleyTrail
+
+- Thêm một thân thông vắt qua hai tảng đá lệch bên đường dốc. Dừng lại rồi bấm Z để cúi đi qua từ cả hai đầu. Có thể đi thẳng theo đường chính hoặc vòng phía tây mà không cần cúi. Không thêm mốc, nhiệm vụ, chỉ dẫn hay thay đổi địa hình.
+- Bản lưu cũ có vị trí trùng vật cản sẽ dùng cơ chế tìm chỗ đứng an toàn gần đó khi tải, giữ nguyên tiến độ. Bản lưu bình thường vẫn tải đúng vị trí.
+- **Kiểm thử:** 57/57 di chuyển và 28/28 lưu/tải trong Unity Play Mode trên Mac Intel, gồm hình và va chạm khớp nhau, cúi qua hai chiều, đường vòng, góc nhìn qua vai, đoạn đường dốc gần đó và hai bản lưu cũ giả lập.
+
 ### 2026-12-16 — Tư thế cúi đi trên ValleyTrail
 
 - Đứng yên rồi bấm Z để cúi; bấm lại để đứng. Nhân vật đi chậm hơn ở tư thế thấp, hạ góc nhìn thứ nhất và gập gối ở góc nhìn thứ ba. Không chạy nhanh hoặc chống gậy trong lúc cúi.

@@ -308,7 +308,9 @@ namespace TrekkingOnline.Prototype
             Vector3 ray = sampled + Vector3.up * (VerticalSearch + feetOffset);
             const int mask = Physics.DefaultRaycastLayers;
             if (!Physics.Raycast(ray, Vector3.down, out RaycastHit hit, VerticalSearch * 2f, mask, QueryTriggerInteraction.Ignore)
-                || Vector3.Dot(Vector3.up, hit.normal) < Mathf.Cos(controller.slopeLimit * Mathf.Deg2Rad)) return false;
+                || Vector3.Dot(Vector3.up, hit.normal) < Mathf.Cos(controller.slopeLimit * Mathf.Deg2Rad)
+                // Never restore onto the ValleyTrail deadfall (trunk, stones): the existing ring search relocates instead.
+                || hit.collider.GetComponentInParent<ValleyDeadfallArt>() != null) return false;
 
             // A solid creek-bed ray is not necessarily a safe footing. Check the actual support before either
             // exact-pose acceptance or nearby relocation; a built bridge still supplies an above-water hit.
