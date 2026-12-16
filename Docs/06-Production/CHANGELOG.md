@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Mái bạt trú mưa có thể dựng và thu
+
+- Đứng yên trên nền khô, bằng và đủ khoảng trống ngoài lối chính, bấm X để dựng một mái bạt cao, có thể đi qua hai đầu. Muốn thu, bước ra ngoài mái, đứng gần rồi bấm X lần nữa.
+- Mái bạt che mưa khi đứng hoặc nghỉ bên dưới. Khi áo đang sũng, nghỉ dưới mái bỏ phần giảm hồi sức do đứng ngoài trời, không làm áo khô ngay. Giữ nguyên trại cố định; mái bạt không được lưu vào chuyến đi.
+- **Kiểm thử:** 93/93 Play Mode trên Mac Intel, gồm dựng, đi qua, thu, đặt lại chuyến, từ chối nền dốc/cầu, che mưa và hồi sức khi nghỉ E (19 so với 15,2 điểm/giây khi áo sũng). Đã rà hai khung hình Unity offscreen để kiểm chân cột và lối đi.
+
 ### 2026-12-16 — Lọc nước suối trước khi thêm vào bình
 
 - Đứng yên ở bờ suối ValleyTrail và bấm F hoặc nhấp ô nước để bắt đầu lọc. Sau khoảng 1,4 giây, bình được thêm nước đến đầy một lần. Nếu hủy hoặc rời bờ trước khi lọc xong, lượng nước cũ giữ nguyên.

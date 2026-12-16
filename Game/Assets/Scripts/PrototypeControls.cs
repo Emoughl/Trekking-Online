@@ -24,6 +24,7 @@ namespace TrekkingOnline.Prototype
         private PrototypeTrailSurvey trailSurvey;
         private PrototypeLookoutPhoto lookoutPhoto;
         private ValleyTrekkingPole trekkingPole;
+        private ValleyPortableShelter portableShelter;
         private Rect guideHeader;
         // The player's own fold choice (H or a header click), remembered on disk. The forced collapse of a short window
         // (GuideGeometry) and the hiding behind M/C/J/G never change it.
@@ -134,6 +135,7 @@ namespace TrekkingOnline.Prototype
         private KeyControl hudPanelKey;
         private KeyControl stationWaterKey;
         private KeyControl poleKey;
+        private KeyControl shelterKey;
         private bool stationWaterOverlayAtFrameStart;
         private float stationWaterConfirmUntil;
 
@@ -151,6 +153,8 @@ namespace TrekkingOnline.Prototype
         internal bool PoleInputAvailable => extendedControls && fieldMap != null && !stationWaterOverlayAtFrameStart
             && !OtherOverlayOpen && !IsHudPanelOpen;
         internal void SetTrekkingPole(ValleyTrekkingPole pole) => trekkingPole = pole;
+
+        internal void SetPortableShelter(ValleyPortableShelter shelter) => portableShelter = shelter;
 
         // Normal held sprint is unchanged. Only a rearm needs this raw Shift-group edge in an unclaimed input frame.
         // Some overlays clear motion, or handle G/J later in Update; neither can turn a held key into a new sprint.
@@ -193,7 +197,7 @@ namespace TrekkingOnline.Prototype
             PhysicalRunHeld = shiftDown;
             stationWaterOverlayAtFrameStart = fieldMap == null || OtherOverlayOpen || IsHudPanelOpen;
             bool alreadyFiltering = survival != null && survival.IsFilteringCreekWater;
-            if (alreadyFiltering && !CanUseCreekFilterInput(keyboard)) survival.CancelCreekFilter();
+            if (alreadyFiltering && !StationaryInputAvailable(keyboard)) survival.CancelCreekFilter();
 
             Mouse mouse = Mouse.current;
             bool clicked = mouse != null && mouse.leftButton.wasPressedThisFrame;
@@ -305,7 +309,7 @@ namespace TrekkingOnline.Prototype
                 {
                     Flash(4);
                     // Repeat F/click is inert even on a frame that also cancels an existing treatment.
-                    if (!alreadyFiltering) survival.DrinkOrRefill(CanUseCreekFilterInput(keyboard));
+                    if (!alreadyFiltering) survival.DrinkOrRefill(StationaryInputAvailable(keyboard));
                 }
 
                 bool conditionShortcut = keyboard != null && conditionKey != null && conditionKey.wasPressedThisFrame;
@@ -340,7 +344,8 @@ namespace TrekkingOnline.Prototype
         {
             Keyboard keyboard = Keyboard.current;
             if (survival != null && survival.IsFilteringCreekWater)
-                survival.AdvanceCreekFilter(CanUseCreekFilterInput(keyboard), Time.unscaledDeltaTime);
+                survival.AdvanceCreekFilter(StationaryInputAvailable(keyboard), Time.unscaledDeltaTime);
+            else TryToggleShelter(keyboard);
             TryTogglePole(keyboard);
             if (stationWaterKey == null || !stationWaterKey.wasPressedThisFrame || !CanChooseStationWater(keyboard)
                 || keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed
@@ -360,7 +365,7 @@ namespace TrekkingOnline.Prototype
             stationWaterConfirmUntil = Time.unscaledTime + 2.5f;
         }
 
-        private bool CanUseCreekFilterInput(Keyboard keyboard)
+        private bool StationaryInputAvailable(Keyboard keyboard)
         {
             if (fieldMap == null || stationWaterOverlayAtFrameStart || OtherOverlayOpen || IsHudPanelOpen
                 || !(Time.timeScale > 0f) || !(Time.deltaTime > 0f)) return false;
@@ -384,6 +389,18 @@ namespace TrekkingOnline.Prototype
         }
 
         private void OnDisable() => survival?.CancelCreekFilter();
+
+        private void TryToggleShelter(Keyboard keyboard)
+        {
+            if (portableShelter == null || orbitCamera == null || keyboard == null || keyboard != activeKeyboard
+                || shelterKey == null || !shelterKey.wasPressedThisFrame || !StationaryInputAvailable(keyboard)
+                || keyboard.shiftKey.isPressed || keyboard.ctrlKey.isPressed || keyboard.altKey.isPressed
+                || keyboard.leftMetaKey.isPressed || keyboard.rightMetaKey.isPressed
+                || (Mouse.current?.leftButton.wasPressedThisFrame ?? false)) return;
+            foreach (KeyControl other in keyboard.allKeys)
+                if (other != shelterKey && other.wasPressedThisFrame) return;
+            portableShelter.TryToggle(orbitCamera.Heading * Vector3.forward);
+        }
 
         private void TryTogglePole(Keyboard keyboard)
         {
@@ -766,6 +783,7 @@ namespace TrekkingOnline.Prototype
             }
             activeKeyboard = keyboard;
             keyboardLayout = layout;
+            shelterKey = ResolveShelterKey(keyboard);
             if (keyboard == null)
             {
                 return;
@@ -834,6 +852,21 @@ namespace TrekkingOnline.Prototype
                     return;
                 }
             }
+        }
+
+        private static KeyControl ResolveShelterKey(Keyboard keyboard)
+        {
+            if (keyboard == null) return null;
+            KeyControl candidate = keyboard.FindKeyOnCurrentKeyboardLayout("x") ?? keyboard.xKey;
+            if (candidate == null || candidate.keyCode < Key.A || candidate.keyCode > Key.Z) return null;
+            // Yield to both physical and displayed aliases of existing actions, including optional P and K.
+            const string reserved = "wasdmrvefcgjhnoutbpk";
+            foreach (char letter in reserved)
+            {
+                KeyControl physical = keyboard[(Key)((int)Key.A + letter - 'a')];
+                if (candidate == physical || candidate == keyboard.FindKeyOnCurrentKeyboardLayout(letter.ToString())) return null;
+            }
+            return candidate;
         }
 
         private Vector2 ReadMovement(Keyboard keyboard)
@@ -925,6 +958,13 @@ namespace TrekkingOnline.Prototype
                 {
                     clipped |= DrawAction(3, survival.IsResting ? "Đứng" : "Nghỉ", "E", HudIcon.Rest, survival.IsResting);
                     clipped |= DrawRestCue(ButtonRect(3));
+                    if (RestCueText == null && portableShelter != null && orbitCamera != null && shelterKey != null
+                        && !OtherOverlayOpen && !IsHudPanelOpen && !survival.IsFilteringCreekWater)
+                    {
+                        string tarpCue = portableShelter.CueText(shelterKey.displayName.ToUpperInvariant(),
+                            orbitCamera.Heading * Vector3.forward);
+                        if (tarpCue != null) clipped |= DrawPlaceCue(ButtonRect(3), tarpCue, strong: false, selected: false, out _);
+                    }
                     WaterBottleState bottle = survival.WaterBottle;
                     bool refillReady = survival.WaterRefillAvailable;
                     bool creekAction = refillReady && survival.CreekWaterNearby;

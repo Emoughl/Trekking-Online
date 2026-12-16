@@ -66,6 +66,7 @@ namespace TrekkingOnline.Prototype
         private Vector3[] resolvedGentleTrail;
         private bool campRestEnabled;
         private Transform trailheadShelter;
+        private ValleyPortableShelter portableShelter;
 
         // Covered part of the trailhead lean-to (ValleyTrailheadShelter.prefab / trailhead_shelter.glb, local metres):
         // deck 3.4 x 2.5 m, back wall inner face at z -1.05, corner posts at x +-1.46, roof ~2.6 m up reaching z +1.37
@@ -260,7 +261,8 @@ namespace TrekkingOnline.Prototype
             string shelterHint = trailheadShelter != null ? "Có thể đứng trú dưới mái lán ở trạm."
                 : camp ? "Lều ở khu trại che được nếu ngồi nghỉ (E) bên trong." : null;
             PrototypeValleyWeather weather = gameObject.AddComponent<PrototypeValleyWeather>();
-            Func<Vector3, bool, bool> rainCover = trailheadShelter != null || camp ? IsCoveredFromRain : null;
+            bool canCarryShelter = valleyTerrain != null && scenery != null && campMaterial != null;
+            Func<Vector3, bool, bool> rainCover = trailheadShelter != null || camp || canCarryShelter ? IsCoveredFromRain : null;
             weather.Initialize(player, route, survival, worldClock, junction,
                 rainCover, shelterHint, orbitCamera.transform, rainParticlesEnabled);
             activeTrip.SetWeather(weather);
@@ -313,6 +315,13 @@ namespace TrekkingOnline.Prototype
                 player.SetFootfalls(ValleyTrailFootfalls.Create(transform, listener, valleyTerrain, walkableTerrain,
                     scenery, creekBridgeBuilt, creekReturnBridgeBuilt, surfaceWeights, IsExposedAuthoredRock, exposedRain));
                 player.SetTarnWading(ValleyTarnWading.FromScene(walkableTerrain, scenery != null ? scenery.Find("Cirque Tarn") : null));
+                if (canCarryShelter)
+                {
+                    portableShelter = gameObject.AddComponent<ValleyPortableShelter>();
+                    portableShelter.Initialize(player, survival, walkableTerrain, scenery, campMaterial,
+                        IsInCreekOrTarn, IsShelterSiteProtected);
+                    controls.SetPortableShelter(portableShelter);
+                }
             }
         }
 
@@ -477,7 +486,19 @@ namespace TrekkingOnline.Prototype
                     return true;
                 }
             }
-            return seated && campRestEnabled && ValleyCampsite.IsInsideTent(worldPosition);
+            if (seated && campRestEnabled && ValleyCampsite.IsInsideTent(worldPosition)) return true;
+            return portableShelter != null && portableShelter.IsCovered(worldPosition);
+        }
+
+        private bool IsShelterSiteProtected(Vector3 center, float footprintMargin)
+        {
+            float corridor = trailCorridorHalfWidth + footprintMargin;
+            return DistanceToPolylineXZ(center, resolvedDirectTrail) <= corridor
+                || DistanceToPolylineXZ(center, resolvedGentleTrail) <= corridor
+                || (creekGuide != null && DistanceToPolylineXZ(center, creekGuide.Trail) <= corridor)
+                || HorizontalDistance(center, resolvedTrailhead) <= 8.5f + footprintMargin
+                || HorizontalDistance(center, resolvedLookout) <= 8f + footprintMargin
+                || (campRestEnabled && Vector2.Distance(new Vector2(center.x, center.z), ValleyCampsite.Site) <= 4f + footprintMargin);
         }
 
         private bool IsAtWaterSource(Vector3 worldPosition)

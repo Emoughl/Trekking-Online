@@ -34,6 +34,9 @@ namespace TrekkingOnline.Prototype
             tentFloor = isTentFloor;
         }
 
+        // Session scenery listens only when a real reset/accepted restore has committed a new ground pose.
+        internal event Action ExpeditionRepositioned;
+
         private Func<Vector3, bool> creekRefillSource;
         private Func<bool> dryCreekBankSupport;
         private CreekFilterAction creekFilter;
@@ -343,7 +346,8 @@ namespace TrekkingOnline.Prototype
 
         internal void ApplyRestoredCondition(ActiveTripSnapshot trip)
         {
-            // A save carries actual body/inventory and the physical seated posture, not local reports or treatment.
+            // A save carries actual body/inventory and the physical seated posture, not local scenery or treatment.
+            ExpeditionRepositioned?.Invoke();
             ClearTentRest();
             ClearCreekFilter();
             Stamina = trip.stamina;
@@ -358,6 +362,7 @@ namespace TrekkingOnline.Prototype
 
         public void ResetCondition()
         {
+            ExpeditionRepositioned?.Invoke();
             ClearTentRest();
             ClearCreekFilter();
             Stamina = 100f;
