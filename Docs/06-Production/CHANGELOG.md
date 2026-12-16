@@ -9,6 +9,11 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Đánh dấu cầu qua suối trên bản đồ lớn
+
+- Bản đồ **M** hiện “Cầu qua suối” nếu cầu gỗ thực sự được dựng. Không thêm điểm chỉ đường, không đổi GPS/minimap/đồng hồ cổ tay hoặc mốc hành trình.
+- **Kiểm thử:** 39/39 Play Mode với cầu bật và tắt, thao tác M/G/T thật. Đã tính vị trí nhãn trên khung bản đồ ở 720p, 1080p và 1440p; chưa kiểm hình ảnh hiển thị.
+
 ### 2026-12-16 — Cầu gỗ qua suối trên nhánh phụ ValleyTrail
 
 - Thêm một cầu gỗ đi được hai chiều, trên nhánh phụ từ lối thoải. Không đổi đường chính, địa hình, mốc hành trình hay điểm lấy nước ở bờ. F không lấy nước khi đang đứng trên mặt cầu; uống từ bình vẫn theo điều kiện cũ.

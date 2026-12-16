@@ -228,6 +228,8 @@ namespace TrekkingOnline.Prototype
             {
                 ValleyCreekBridge.Build(scenery, timberMaterial, valleyTerrain, sceneryMeshes);
                 creekBridgeBuilt = true;
+                fieldMap.SetBridgeLandmark(new Vector3((ValleyCreekBridge.DeckWestX + ValleyCreekBridge.DeckEastX) * .5f,
+                    ValleyCreekBridge.DeckTopY, ValleyCreekBridge.DeckZ));
             }
             // After the camp: rain cover comes from the real roofed places in the scene (trailhead lean-to, camp tent).
             trailheadShelter = transform.Find("Landmarks/Trailhead Shelter");

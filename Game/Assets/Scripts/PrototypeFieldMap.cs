@@ -44,6 +44,8 @@ namespace TrekkingOnline.Prototype
         private Vector3[] gentleTrail;
         private Vector3? junctionPoint;
         private Vector3? restSpot;
+        private Vector3? bridgeLandmark;
+        private GUIContent bridgeLandmarkCaption;
         private readonly List<Vector3> waterPoints = new();
         private readonly List<Rect> waterMarkerRects = new();
         private readonly List<Vector2> waterAnchorScreen = new();
@@ -233,6 +235,9 @@ namespace TrekkingOnline.Prototype
         {
             restSpot = worldPoint;
         }
+
+        // A landmark only: not a refill point, a route target or a normal HUD/minimap element.
+        internal void SetBridgeLandmark(Vector3 worldPoint) => bridgeLandmark = worldPoint;
 
         // Optional usable water refill anchor (a point inside a real F refill zone), shown only on the full map.
         public void AddWaterPoint(Vector3 worldPoint)
@@ -1037,6 +1042,11 @@ namespace TrekkingOnline.Prototype
                 DrawWaterMarkers(map);
             }
 
+            if (bridgeLandmark.HasValue)
+            {
+                DrawBridgeLandmark(map, Project(ToGroundPoint(bridgeLandmark.Value), map, mapBounds));
+            }
+
             if (directTrail != null && directTrail.Length > 0)
             {
                 DrawDot(Project(ToGroundPoint(directTrail[0]), map, mapBounds), 8f, PrototypeHud.CompleteGreen);
@@ -1069,6 +1079,45 @@ namespace TrekkingOnline.Prototype
             if (forward.sqrMagnitude < 0.001f) forward = Vector2.down;
             Vector2 side = new(-forward.y, forward.x);
             DrawPlayerArrow(center, forward, side, 12f, 6.5f);
+        }
+
+        private void DrawBridgeLandmark(Rect map, Vector2 anchor)
+        {
+            float scale = PrototypeHud.Scale;
+            // A short deck silhouette and two end ticks, distinct from the spring drop, checkpoint dots and quest pin.
+            float half = Mathf.Max(5f, Mathf.Round(6f * scale));
+            float tick = Mathf.Max(3f, Mathf.Round(4f * scale));
+            Vector2 west = anchor - Vector2.right * half;
+            Vector2 east = anchor + Vector2.right * half;
+            PrototypeHud.DrawLine(west, east, 4f, MarkerHalo);
+            PrototypeHud.DrawLine(west, east, 1.6f, PrototypeHud.Cream);
+            PrototypeHud.DrawLine(west + Vector2.up * tick, west - Vector2.up * tick, 1.6f, PrototypeHud.Cream);
+            PrototypeHud.DrawLine(east + Vector2.up * tick, east - Vector2.up * tick, 1.6f, PrototypeHud.Cream);
+
+            GUIContent caption = bridgeLandmarkCaption ??= new GUIContent("Cầu qua suối");
+            Rect label = BridgeLabelRect(map, anchor, fullFooterStyle.CalcSize(caption), scale);
+            float padding = BridgeLabelPadding(scale);
+            Vector2 labelTop = new(Mathf.Clamp(anchor.x, label.xMin + padding, label.xMax - padding), label.yMin);
+            PrototypeHud.DrawLine(anchor + Vector2.up * 3f, labelTop, 3f, MarkerHalo);
+            PrototypeHud.DrawLine(anchor + Vector2.up * 3f, labelTop, 1.15f, PrototypeHud.Cream);
+            PrototypeHud.DrawRoundedRect(label, MarkerHalo, Mathf.Max(3f, Mathf.Round(3f * scale)));
+            GUI.Label(new Rect(label.x + padding, label.y, label.width - padding * 2f, label.height),
+                caption, fullFooterStyle);
+        }
+
+        private static float BridgeLabelPadding(float scale) => Mathf.Max(4f, Mathf.Round(5f * scale));
+
+        // Keep the directly labelled landmark below its anchor: existing rest and water points are north of it.
+        // Scope is the already valid full-map canvas; do not hide the landmark or change its legend at narrow widths.
+        internal static Rect BridgeLabelRect(Rect map, Vector2 anchor, Vector2 textSize, float scale)
+        {
+            float edge = Mathf.Max(2f, Mathf.Round(3f * scale));
+            float padding = BridgeLabelPadding(scale);
+            float width = Mathf.Min(map.width - edge * 2f, Mathf.Ceil(textSize.x) + padding * 2f);
+            float height = Mathf.Min(map.height - edge * 2f, Mathf.Ceil(textSize.y) + Mathf.Max(4f, Mathf.Round(4f * scale)));
+            float left = Mathf.Clamp(anchor.x - width * .5f, map.xMin + edge, map.xMax - edge - width);
+            float top = Mathf.Clamp(anchor.y + Mathf.Max(16f, Mathf.Round(18f * scale)), map.yMin + edge, map.yMax - edge - height);
+            return new Rect(left, top, width, height);
         }
 
         private void DrawDottedAmberTrail(Rect localMap, Vector3[] points, Rect bounds, float stepPx, float dotSize)
