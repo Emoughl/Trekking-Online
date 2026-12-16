@@ -16,6 +16,11 @@ namespace TrekkingOnline.Prototype
         }
 
         private const int ElevationSampleCount = 32;
+        // The real sign sits about 6.6 m from the checkpoint, plus the player's reading reach. Keep this
+        // planning radius separate: expanding the checkpoint box would credit a different physical path.
+        private const float JunctionPlanningRadiusMeters = 10.5f;
+        private const float JunctionPlanningHeightMeters = 3f;
+        private const float StationarySpeedMetersPerSecond = .15f;
 
         private GUIStyle journeyTitle;
         private Texture2D trailBadge;
@@ -40,7 +45,9 @@ namespace TrekkingOnline.Prototype
         private CharacterController walkerController;
         private PrototypeFieldMap fieldMap;
         private PrototypeSurvival survival;
-        private bool hasJournal;
+        private PrototypeControls controls;
+        private PrototypeJournal journal;
+        private bool junctionOverlayWasOpen;
 
         private float[] directRelHeights;
         private float[] gentleRelHeights;
@@ -76,11 +83,13 @@ namespace TrekkingOnline.Prototype
         {
             fieldMap = GetComponent<PrototypeFieldMap>();
             survival = GetComponent<PrototypeSurvival>();
-            hasJournal = GetComponent<PrototypeJournal>() != null;
+            controls = GetComponent<PrototypeControls>();
+            journal = GetComponent<PrototypeJournal>();
         }
 
         private Bounds trailhead;
         private Bounds junction;
+        private Vector3 junctionAnchor;
         private Bounds destination;
         private bool hasJunctionCheckpoint;
         private Bounds directSection;
@@ -211,6 +220,7 @@ namespace TrekkingOnline.Prototype
         public void SetJunctionCheckpoint(Vector3 junctionCenter, float halfExtent, float height)
         {
             junction = CreateArrivalBounds(junctionCenter, halfExtent, height);
+            junctionAnchor = junctionCenter;
             hasJunctionCheckpoint = true;
         }
 
@@ -234,7 +244,8 @@ namespace TrekkingOnline.Prototype
         private void Update()
         {
             Keyboard keyboard = Keyboard.current;
-            if (startedAt.HasValue || walker == null || !trailhead.Contains(walker.transform.position) || keyboard == null)
+            if (startedAt.HasValue || walker == null || !trailhead.Contains(walker.transform.position) || keyboard == null
+                || PrototypeHud.NormalHudSuppressed)
             {
                 return;
             }
@@ -249,12 +260,50 @@ namespace TrekkingOnline.Prototype
             }
         }
 
+        private bool JunctionOverlayOpen => PrototypeHud.NormalHudSuppressed
+            || (fieldMap != null && fieldMap.IsOpen) || (survival != null && survival.IsConditionPanelOpen)
+            || (journal != null && journal.IsOpen) || (controls != null && controls.IsHudPanelOpen);
+
+        private bool CanReplanAtJunction(Vector3 position) => hasJunctionCheckpoint && HasActiveTrip
+            && IsJunctionReplanEligible(ReachedJunction, ReachedDestination, walker.IsGrounded,
+                controls != null && controls.Movement.sqrMagnitude > .001f, walker.CurrentSpeed, position - junctionAnchor);
+
+        // A stopped, grounded outbound hiker can replan after reaching the real fork. The shared lookout,
+        // return leg, off-region points and altitude layers above/below the fork aren't selectable.
+        internal static bool IsJunctionReplanEligible(bool reachedJunction, bool reachedDestination, bool grounded,
+            bool movementRequested, float speed, Vector3 offset) =>
+            reachedJunction && !reachedDestination && grounded && !movementRequested
+            && speed >= 0f && speed <= StationarySpeedMetersPerSecond
+            && offset.y >= -JunctionPlanningHeightMeters && offset.y <= JunctionPlanningHeightMeters
+            && offset.x * offset.x + offset.z * offset.z <= JunctionPlanningRadiusMeters * JunctionPlanningRadiusMeters;
+
+        internal static Trail ChooseJunctionTrail(bool directPressed, bool gentlePressed) =>
+            directPressed == gentlePressed ? Trail.None : directPressed ? Trail.Direct : Trail.Gentle;
+
+        private void TryChooseJunctionPlan(Vector3 position)
+        {
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard == null) return;
+            Trail requested = ChooseJunctionTrail(keyboard.digit1Key.wasPressedThisFrame, keyboard.digit2Key.wasPressedThisFrame);
+            if (requested == Trail.None || requested == PlannedTrail || !CanReplanAtJunction(position)) return;
+            // The existing map/GPS sees PlannedTrail; keys never touch the physical route classification or trip state.
+            PlannedTrail = requested;
+            if (survival != null && survival.UrgentAlert == null)
+                survival.ShowHudNotice(requested == Trail.Direct ? "Đã chọn lối dốc" : "Đã chọn lối thoải ven suối");
+        }
+
         private void LateUpdate()
         {
             if (walker == null)
             {
                 return;
             }
+
+            // By LateUpdate all movement and modal updates have run. Suppress keys while a modal owns the
+            // screen and in the same frame it closes. The passive G readout is allowed to track the new choice.
+            bool junctionOverlayOpen = JunctionOverlayOpen;
+            bool junctionInputAvailable = !junctionOverlayOpen && !junctionOverlayWasOpen;
+            junctionOverlayWasOpen = junctionOverlayOpen;
 
             if (ReturnedToTrailhead)
             {
@@ -323,6 +372,10 @@ namespace TrekkingOnline.Prototype
             {
                 ReachedDestination = true;
                 CompletedCheckpoints = hasJunctionCheckpoint ? 2 : 1;
+            }
+            else if (junctionInputAvailable && ReachedJunction)
+            {
+                TryChooseJunctionPlan(position);
             }
 
             UpdateElevationTelemetry();
@@ -631,9 +684,11 @@ namespace TrekkingOnline.Prototype
             // Active journey leg / status line.
             Trail activeTrail = ReachedDestination ? ReturnTrail : OutboundTrail;
             string trailLabel = DescribeTrail(activeTrail, DescribeTrail(PlannedTrail, "Đường chung"));
+            bool showJunctionChoice = walker != null && !JunctionOverlayOpen && CanReplanAtJunction(walker.transform.position);
             string stageText = ReturnedToTrailhead ? "Đã hoàn thành"
                 : planning ? "Chọn lối đi"
                 : ReachedDestination ? $"Lượt về · {trailLabel}"
+                : showJunctionChoice ? "Ngã rẽ · 1 Dốc / 2 Ven suối"
                 : $"Lượt đi · {trailLabel}";
             Rect stageRect = new(x, y, innerW, subH);
             PrototypeHud.DrawShadowLabel(stageRect, stageText, caption);
@@ -702,7 +757,7 @@ namespace TrekkingOnline.Prototype
 
             if (ReturnedToTrailhead)
             {
-                string resetLine = hasJournal ? "R chuyến mới  ·  J xem nhật ký" : "Nhấn R để bắt đầu chuyến mới";
+                string resetLine = journal != null ? "R chuyến mới  ·  J xem nhật ký" : "Nhấn R để bắt đầu chuyến mới";
                 Rect resetRect = new(x, y, innerW, rowH);
                 GUI.Label(resetRect, resetLine, warningStyle);
                 clipped |= PrototypeHud.IsTextClipped(resetLine, warningStyle, resetRect.width);
