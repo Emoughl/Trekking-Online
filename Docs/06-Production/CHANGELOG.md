@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Sương sớm quanh đỉnh ValleyTrail
+
+- Sương xuất hiện dần quanh đỉnh vào buổi sáng, làm các sườn núi xa mờ hơn nhưng vẫn giữ rõ biển chỉ đường gần. Hết khung giờ hoặc xuống thấp, tầm nhìn trở lại như cũ.
+- Hiệu ứng dùng giờ trong game và vị trí nhân vật; độc lập với mưa. Không đổi địa hình, GPS, chuyển động hay định dạng bản lưu.
+- **Kiểm thử:** 60/60 Play Mode trên Mac Intel, gồm hai ảnh cùng vị trí và ánh sáng, kiểm biển gần, độ tương phản địa hình xa, giới hạn theo thời gian/độ cao và khôi phục chính xác tầm nhìn cũ sau mỗi lần vẽ.
+
 ### 2026-12-16 — Gậy chống khi leo dốc chậm
 
 - Bấm K khi đứng yên ở góc nhìn thứ ba để trang bị hoặc cất gậy. Khi đi chậm lên dốc bằng W + Ctrl và đầu gậy chạm được địa hình, nhân vật chống gậy bằng tay phải. Trên đoạn bằng, trên cầu, ở góc nhìn thứ nhất hoặc khi mở GPS cổ tay, gậy không hỗ trợ.

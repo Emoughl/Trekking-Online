@@ -223,6 +223,9 @@ namespace TrekkingOnline.Prototype
                 sun.color = new Color(1f, .94f, .84f);
                 sun.intensity = 1.42f;
             }
+            if (lookoutPoint != null && valleyTerrain != null)
+                gameObject.AddComponent<ValleySummitFog>().Initialize(worldClock, player.transform,
+                    orbitCamera.GetComponent<Camera>(), resolvedLookout);
             // After the course has set its own sun look, so the preview's restore point is that look.
             if (daylightPreviewEnabled)
             {
