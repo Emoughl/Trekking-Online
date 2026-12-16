@@ -158,6 +158,8 @@ namespace TrekkingOnline.Prototype
         private bool campMealAtFrameStart;
         private int campMealKeyFrame = -1;
         private float stationWaterConfirmUntil;
+        // Last frame that began with an overlay, the wrist or the lookout photo owning input (Shift+E long rest guard).
+        private int longRestOverlayFrame = -2;
 
         // "Tùy chỉnh HUD": small mouse panel for the size, background, minimap, compass-strip and wrist GPS motion choices, plus "Về mặc định". Closed by default;
         // U or the U cap in the H guide header opens it; U, Esc or × closes it. Never open together with M, C, G or J.
@@ -218,6 +220,8 @@ namespace TrekkingOnline.Prototype
                 && (keyboard.leftShiftKey.wasPressedThisFrame || keyboard.rightShiftKey.wasPressedThisFrame);
             PhysicalRunHeld = shiftDown;
             stationWaterOverlayAtFrameStart = fieldMap == null || OtherOverlayOpen || IsHudPanelOpen;
+            if (stationWaterOverlayAtFrameStart || PrototypeHud.NormalHudSuppressed || PrototypeHud.LookoutPhotoOwnsInput)
+                longRestOverlayFrame = Time.frameCount;
             bool alreadyFiltering = survival != null && survival.IsFilteringCreekWater;
             if (alreadyFiltering && !StationaryInputAvailable(keyboard)) survival.CancelCreekFilter();
             campMealAtFrameStart = survival != null && survival.IsPreparingCampMeal;
@@ -332,13 +336,17 @@ namespace TrekkingOnline.Prototype
                 }
 
                 bool restShortcut = keyboard != null && restKey != null && restKey.wasPressedThisFrame;
-                if (survival != null && (restShortcut || (clicked && ButtonRect(3).Contains(pointer)))
+                bool restSlotClick = clicked && ButtonRect(3).Contains(pointer);
+                if (survival != null && (restShortcut || restSlotClick)
                     && !walker.SurfaceSwimBlocksGroundActions)
                 {
                     Flash(3);
                     // The rest/tent pose and the crouch pose do not coexist; ending an existing rest stays stock.
                     if (!survival.IsResting && walker.IsCrouched) survival.ShowHudNotice("Hãy đứng dậy để nghỉ.");
-                    else survival.ToggleRest();
+                    // Only a clean keyboard Shift+E on the fixed tent floor asks for the three-minute rest; the E slot click,
+                    // a refusal and every other case are the stock E (start, or end an existing rest).
+                    else if (restSlotClick || !LongTentRestKeyFrame(keyboard) || !survival.TryStartLongTentRest())
+                        survival.ToggleRest();
                 }
 
                 bool drinkShortcut = keyboard != null && drinkKey != null && drinkKey.wasPressedThisFrame;
@@ -368,6 +376,42 @@ namespace TrekkingOnline.Prototype
 
             ReadMotionInputs(keyboard);
         }
+
+        // GDD §21 p23: Shift+E asks for the opt-in three-minute tent rest. State part, also used by the tent cue: not resting,
+        // on the fixed tent's inner floor, grounded, still, upright, not airborne/skidding/swimming, nothing in progress,
+        // no overlay now or on the previous frame, no pending station-water choice, simulation running.
+        private bool LongTentRestAvailable =>
+            extendedControls && fieldMap != null && survival != null && walker != null
+            && !survival.IsResting && survival.CurrentPlaceCue == PrototypeSurvival.PlaceCue.Tent
+            && walker.IsGrounded && walker.AirborneSeconds == 0f && walker.CurrentSpeed >= 0f && walker.CurrentSpeed <= .15f
+            && !walker.IsCrouched && !walker.IsWetRockSkidding && !walker.SurfaceSwimBlocksGroundActions
+            && !survival.IsFilteringCreekWater && !survival.IsEatingTrailRation && !survival.IsPreparingCampMeal
+            && !campMealAtFrameStart && campMealKeyFrame != Time.frameCount && Time.unscaledTime >= stationWaterConfirmUntil
+            && !stationWaterOverlayAtFrameStart && !OtherOverlayOpen && !IsHudPanelOpen
+            && !PrototypeHud.NormalHudSuppressed && !PrototypeHud.LookoutPhotoOwnsInput
+            && Time.frameCount - longRestOverlayFrame > 1 && Time.timeScale > 0f && Time.deltaTime > 0f;
+
+        // Key part: a fresh E with Shift (either side) held, from the active keyboard, and nothing else at all on the
+        // keyboard or mouse this frame: no raw movement key (W+S or A+D held together included, whatever the net axis or
+        // the last Movement vector), no Ctrl/Alt/Cmd, no C/M/Tab/U/G/T/J/H/N/F/R/V/1/2/F5/F9/Esc or other action key pressed,
+        // held or released, and no mouse button. Only read on a frame whose E edge is already known.
+        private bool LongTentRestKeyFrame(Keyboard keyboard)
+        {
+            if (keyboard == null || keyboard != activeKeyboard || restKey == null || !restKey.wasPressedThisFrame) return false;
+            if (!keyboard.leftShiftKey.isPressed && !keyboard.rightShiftKey.isPressed) return false;
+            Mouse mouse = Mouse.current;
+            if (mouse != null && (mouse.leftButton.isPressed || mouse.leftButton.wasPressedThisFrame || mouse.leftButton.wasReleasedThisFrame
+                || mouse.rightButton.isPressed || mouse.middleButton.isPressed)) return false;
+            foreach (KeyControl key in keyboard.allKeys)
+            {
+                if (key == null || key == restKey || key == keyboard.leftShiftKey || key == keyboard.rightShiftKey) continue;
+                if (key.isPressed || key.wasPressedThisFrame || key.wasReleasedThisFrame) return false;
+            }
+            return LongTentRestAvailable;
+        }
+
+        // Tent-only cue on the E slot while Shift+E could start the long rest; otherwise the stock tent cue.
+        public const string LongTentRestCueText = "E · Shift+E";
 
         // Use the same pre-departure station bounds as Continue (including height and no route already started).
         // Evaluate after movement/overlay Updates and also suppress the frame in which an overlay was dismissed.
@@ -1674,7 +1718,8 @@ namespace TrekkingOnline.Prototype
         {
             PrototypeSurvival.PlaceCue cue = survival.CurrentPlaceCue;
             bool resting = survival.IsResting;
-            string text = cue == PrototypeSurvival.PlaceCue.Tent ? survival.TentRestCueText
+            string text = cue == PrototypeSurvival.PlaceCue.Tent
+                ? (!resting && LongTentRestAvailable ? LongTentRestCueText : survival.TentRestCueText)
                 : cue == PrototypeSurvival.PlaceCue.Here ? (resting ? "Đang nghỉ" : "Ghế · E")
                 : cue == PrototypeSurvival.PlaceCue.Nearby && !resting ? "Ghế gần" : null;
             RestCueText = text;

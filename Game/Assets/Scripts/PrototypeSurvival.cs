@@ -27,6 +27,8 @@ namespace TrekkingOnline.Prototype
         internal TentRestResult? LastTentRest { get; private set; }
         internal bool IsTrackingTentRest => tentInterval.Active;
         internal double TentRestElapsedWorldSeconds => tentInterval.ElapsedWorldSeconds;
+        // Target of the tracked interval: the stock 60 world seconds, or 180 for the opt-in long rest. Never anything else.
+        internal double TentRestTargetWorldSeconds => tentInterval.TargetWorldSeconds;
 
         internal void SetTentRest(WorldClock clock, Func<Vector3, bool> isTentFloor)
         {
@@ -474,6 +476,32 @@ namespace TrekkingOnline.Prototype
                 : IsAtRestSpot ? "Đang nghỉ, hồi sức nhanh" : "Đang nghỉ ven đường");
         }
 
+        // GDD §21 p23 opt-in long rest: a 180-world-second tracked interval, only when a fresh E would already start the
+        // stock tracked minute (grounded on the fixed tent's inner floor, still, a live world clock) and nothing else is
+        // in progress. Otherwise returns false and changes nothing: no seat, no timer, no notice, nothing armed for later.
+        // Everything after the start is the stock rest: same recovery, cover and coat rules, real world time only, no
+        // forced stand, time jump or pause; E or movement ends it early and reports only the elapsed part. The plain E
+        // path (ToggleRest) is unchanged and still tracks 60 world seconds.
+        internal bool TryStartLongTentRest()
+        {
+            if (IsResting || walker == null || tentClock == null || tentFloor == null) return false;
+            if (!walker.IsGrounded || walker.CurrentSpeed < 0f || walker.CurrentSpeed > .15f || walker.SurfaceSwimBlocksGroundActions)
+                return false;
+            if (creekFilter.Active || rationEating.Active || campMeal.Active) return false;
+            Vector3 position = walker.transform.position;
+            if (!tentFloor(position)) return false;
+            var interval = default(TentRestInterval);
+            if (!interval.Start(tentClock.TotalWorldSeconds, TentRestInterval.LongDuration)) return false;
+
+            ClearTentRest();
+            IsResting = true;
+            RefreshRestPlace(position);
+            tentInterval = interval;
+            tentStartStamina = Stamina;
+            ShowNotice("Nghỉ trong lều · 3 phút trong game");
+            return true;
+        }
+
         public void StopResting()
         {
             if (!IsResting) return;
@@ -501,7 +529,7 @@ namespace TrekkingOnline.Prototype
             int gain = Mathf.RoundToInt(Mathf.Max(0f, Stamina - tentStartStamina));
             double wetness = coatWetness?.Invoke() ?? 0d;
             LastTentRest = new TentRestResult(completed, tentInterval.ElapsedWorldSeconds, gain,
-                wetness >= ValleyRainModel.DryThreshold);
+                wetness >= ValleyRainModel.DryThreshold, tentInterval.TargetWorldSeconds);
             tentInterval = default;
         }
 
@@ -511,9 +539,10 @@ namespace TrekkingOnline.Prototype
         internal (string Label, string Value) RestDetail()
         {
             if (tentInterval.Active)
-                return ("Nghỉ trong lều", $"{Math.Ceiling(TentRestInterval.Duration - tentInterval.ElapsedWorldSeconds):0}s game");
+                return ("Nghỉ trong lều", $"{Math.Ceiling(tentInterval.TargetWorldSeconds - tentInterval.ElapsedWorldSeconds):0}s game");
             if (LastTentRest is TentRestResult last && (CurrentPlaceCue == PlaceCue.Tent || !IsResting))
-                return (last.Completed ? "Nghỉ lều · đủ 1 phút" : "Nghỉ lều · dừng sớm",
+                return (!last.Completed ? "Nghỉ lều · dừng sớm"
+                    : last.TargetWorldSeconds == TentRestInterval.LongDuration ? "Nghỉ lều · đủ 3 phút" : "Nghỉ lều · đủ 1 phút",
                     $"+{last.StaminaGained} lực · {(last.CoatWet ? "Áo ướt" : "Áo khô")}");
             if (IsResting && coldExposureWarning?.Invoke() == true && !IsUnderRainCover)
                 return ("Nghỉ · lạnh ướt", "Hồi mệt chậm");
@@ -1275,13 +1304,22 @@ namespace TrekkingOnline.Prototype
         public readonly double ElapsedWorldSeconds;
         public readonly int StaminaGained;
         public readonly bool CoatWet;
+        private readonly double target;
+        // The interval this result belongs to: TentRestInterval.Duration (60) or LongDuration (180).
+        public double TargetWorldSeconds => TentRestInterval.ClampTarget(target);
 
         public TentRestResult(bool completed, double elapsed, int gained, bool coatWet)
+            : this(completed, elapsed, gained, coatWet, TentRestInterval.Duration)
+        {
+        }
+
+        public TentRestResult(bool completed, double elapsed, int gained, bool coatWet, double targetWorldSeconds)
         {
             Completed = completed;
             ElapsedWorldSeconds = elapsed;
             StaminaGained = gained;
             CoatWet = coatWet;
+            target = TentRestInterval.ClampTarget(targetWorldSeconds);
         }
     }
 
@@ -1289,15 +1327,25 @@ namespace TrekkingOnline.Prototype
     internal struct TentRestInterval
     {
         public const double Duration = 60d;
+        // The only other length (GDD §21 p23 opt-in long tent rest). Targets are one of these two, never arbitrary.
+        public const double LongDuration = 180d;
         public bool Active { get; private set; }
         public double ElapsedWorldSeconds { get; private set; }
         private double lastClock;
+        private double target;
+        // 0 (a default or stock Start) and any unknown value mean the stock minute.
+        public double TargetWorldSeconds => ClampTarget(target);
 
-        public bool Start(double now)
+        public static double ClampTarget(double requested) => requested == LongDuration ? LongDuration : Duration;
+
+        public bool Start(double now) => Start(now, Duration);
+
+        public bool Start(double now, double targetWorldSeconds)
         {
             if (!double.IsFinite(now) || now < 0d) return false;
             lastClock = now;
             ElapsedWorldSeconds = 0d;
+            target = ClampTarget(targetWorldSeconds);
             Active = true;
             return true;
         }
@@ -1309,8 +1357,9 @@ namespace TrekkingOnline.Prototype
             double delta = now - lastClock;
             lastClock = now;
             if (!simulationRunning || delta <= 0d || delta > ValleyRainModel.MaxStepWorldSeconds) return false;
-            ElapsedWorldSeconds = Math.Min(Duration, ElapsedWorldSeconds + delta);
-            return ElapsedWorldSeconds >= Duration;
+            double goal = TargetWorldSeconds;
+            ElapsedWorldSeconds = Math.Min(goal, ElapsedWorldSeconds + delta);
+            return ElapsedWorldSeconds >= goal;
         }
     }
 }
