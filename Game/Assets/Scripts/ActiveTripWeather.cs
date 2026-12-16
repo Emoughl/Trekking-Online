@@ -19,14 +19,22 @@ namespace TrekkingOnline.Prototype
 
         internal const string ReturnPlanKey = "plannedReturnTrail";
         internal const string TrailRationKey = "trailRation";
-        public static Keys ScanKeys(string payload) => ScanKeys(payload, out _, out _);
+        internal const string TrailEnergyKey = "trailEnergy";
+        internal const int AbsentTrailEnergy = -1;
+        public static Keys ScanKeys(string payload) => ScanKeys(payload, out _, out _, out _);
 
-        internal static Keys ScanKeys(string payload, out int returnPlan) => ScanKeys(payload, out returnPlan, out _);
+        internal static Keys ScanKeys(string payload, out int returnPlan) => ScanKeys(payload, out returnPlan, out _, out _);
 
-        internal static Keys ScanKeys(string payload, out int returnPlan, out bool hasTrailRation)
+        internal static Keys ScanKeys(string payload, out int returnPlan, out bool hasTrailRation) =>
+            ScanKeys(payload, out returnPlan, out hasTrailRation, out _);
+
+        // trailEnergy: AbsentTrailEnergy when missing. Present but duplicate, quoted, signed, fractional, exponent,
+        // leading-zero or > 10000 is Bad (the store reports Corrupt): unlike advice, a dropped reserve would be a gift.
+        internal static Keys ScanKeys(string payload, out int returnPlan, out bool hasTrailRation, out int trailEnergyCenti)
         {
             returnPlan = 0;
             hasTrailRation = false;
+            trailEnergyCenti = AbsentTrailEnergy;
             bool sawReturnPlan = false, sawTrailRation = false, rationToken = false;
             if (string.IsNullOrEmpty(payload) || payload[0] != '{') return Keys.Bad;
             var counts = new int[KeyNames.Length];
@@ -55,6 +63,11 @@ namespace TrekkingOnline.Prototype
                     rationToken = !sawTrailRation && i - start == 1 && payload[start] == '1';
                     sawTrailRation = true;
                 }
+                else if (key == TrailEnergyKey)
+                {
+                    if (trailEnergyCenti != AbsentTrailEnergy
+                        || !TryReadCentiUnits(payload, start, i - start, out trailEnergyCenti)) return Keys.Bad;
+                }
                 int k = Array.IndexOf(KeyNames, key);
                 if (k >= 0)
                 {
@@ -76,6 +89,23 @@ namespace TrekkingOnline.Prototype
             foreach (int c in counts) present += c;
             hasTrailRation = present == KeyNames.Length && rationToken;
             return present == 0 ? Keys.None : present == KeyNames.Length ? Keys.AllOnce : Keys.Bad;
+        }
+
+        // Canonical unquoted 0..10000 only, exactly as int.ToString(InvariantCulture) writes it. No allocation.
+        private static bool TryReadCentiUnits(string s, int start, int length, out int value)
+        {
+            value = AbsentTrailEnergy;
+            if (length < 1 || length > 5 || (length > 1 && s[start] == '0')) return false;
+            int parsed = 0;
+            for (int k = start; k < start + length; k++)
+            {
+                char c = s[k];
+                if (c < '0' || c > '9') return false;
+                parsed = parsed * 10 + (c - '0');
+            }
+            if (parsed > ActiveTripSnapshot.FullTrailEnergyCenti) return false;
+            value = parsed;
+            return true;
         }
 
         private static void SkipSpace(string s, ref int i)

@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -109,6 +110,9 @@ namespace TrekkingOnline.Prototype
                 }
                 if (snapshot.hasTrailRation)
                     payload = payload.Substring(0, payload.Length - 1) + ",\"" + ActiveTripWeather.TrailRationKey + "\":1}";
+                // Reserve as an exact integer token; IsValid above already bounded it to 0..10000. Hashed below.
+                payload = payload.Substring(0, payload.Length - 1) + ",\"" + ActiveTripWeather.TrailEnergyKey + "\":"
+                    + snapshot.trailEnergyCenti.ToString(CultureInfo.InvariantCulture) + "}";
                 var envelope = new Envelope { schemaVersion = SchemaVersion, payload = payload, sha256 = Hash(payload) };
                 byte[] bytes = Utf8.GetBytes(JsonUtility.ToJson(envelope));
                 if (bytes.Length == 0 || bytes.Length > MaxFileBytes) return WriteState.InvalidSnapshot;
@@ -410,9 +414,13 @@ namespace TrekkingOnline.Prototype
                     return new ReadResult(ReadState.Corrupt);
 
                 // Weather keys by schema: none before 3; all four exactly once, well-typed, in 3.
-                ActiveTripWeather.Keys weatherKeys = ActiveTripWeather.ScanKeys(envelope.payload, out int returnPlan, out bool hasTrailRation);
+                ActiveTripWeather.Keys weatherKeys = ActiveTripWeather.ScanKeys(envelope.payload, out int returnPlan,
+                    out bool hasTrailRation, out int trailEnergyCenti);
                 if (weatherKeys == ActiveTripWeather.Keys.Bad
                     || weatherKeys != (header.schemaVersion < SchemaVersion ? ActiveTripWeather.Keys.None : ActiveTripWeather.Keys.AllOnce))
+                    return new ReadResult(ReadState.Corrupt);
+                // The reserve did not exist before schema 3: present in an older file is tampering, like weather.
+                if (header.schemaVersion < SchemaVersion && trailEnergyCenti != ActiveTripWeather.AbsentTrailEnergy)
                     return new ReadResult(ReadState.Corrupt);
 
                 // FromJsonOverwrite retains deliberately invalid sentinels for missing fields. FromJson by itself
@@ -441,6 +449,9 @@ namespace TrekkingOnline.Prototype
                     snapshot.plannedReturnTrail = (TripTrail)returnPlan;
                 // A legacy or previously spent slot stays empty. We never grant a new-expedition ration on Continue.
                 snapshot.hasTrailRation = header.schemaVersion == SchemaVersion && hasTrailRation;
+                // Absent on an intact file (any schema) is a full reserve; the file itself is never rewritten here.
+                snapshot.trailEnergyCenti = trailEnergyCenti == ActiveTripWeather.AbsentTrailEnergy
+                    ? ActiveTripSnapshot.FullTrailEnergyCenti : trailEnergyCenti;
                 return new ReadResult(ReadState.Loaded, snapshot, header.schemaVersion);
             }
             catch (ArgumentException)

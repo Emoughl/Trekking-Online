@@ -62,6 +62,10 @@ namespace TrekkingOnline.Prototype
         public int remainingWaterSips = -1;
         // Optional v3 stock, absent by default. The raw reader, not JsonUtility, grants it after validating the trip.
         [NonSerialized] public bool hasTrailRation;
+        // Optional v3 reserve in exact integer centi-units (0..10000). Scanned from raw text like the ration; an absent
+        // key on an intact file means a full reserve. JsonUtility never reads or writes it.
+        public const int FullTrailEnergyCenti = 10000;
+        [NonSerialized] public int trailEnergyCenti = FullTrailEnergyCenti;
 
         // Schema 2, scoped to VT-01 only. Zero and missing evidence are distinguishable from a clean skip.
         public TripSurveyStage surveyStage;
@@ -160,7 +164,8 @@ namespace TrekkingOnline.Prototype
                 && InRange(value.stamina, 0f, 100f) && InRange(value.fatigue, 0f, 100f)
                 && InRange(value.hydration, 0f, 100f)
                 && value.waterBottleItemId == WaterBottleState.ItemId
-                && value.remainingWaterSips >= 0 && value.remainingWaterSips <= WaterBottleState.CapacitySips;
+                && value.remainingWaterSips >= 0 && value.remainingWaterSips <= WaterBottleState.CapacitySips
+                && value.trailEnergyCenti >= 0 && value.trailEnergyCenti <= FullTrailEnergyCenti;
         }
 
         private static bool ValidYaw(float value) => float.IsFinite(value) && value >= 0f && value < 360f;

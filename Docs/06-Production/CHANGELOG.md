@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Năng lượng đường dài từ khẩu phần
+
+- ValleyTrail có dự trữ năng lượng riêng với thể lực và mệt mỏi. Chỉ quãng đường thật sự di chuyển có điều khiển mới làm giảm dự trữ; đứng, nghỉ hoặc ghì phím vào vật cản không tính. Khi dự trữ thấp, trần thể lực giảm nhẹ. Bảng C hiện dòng «Năng lượng đường dài», không thêm thanh thường trực.
+- Nghỉ E giúp hồi thể lực, nhưng không bù phần năng lượng này. Khẩu phần Y hồi năng lượng và vẫn hồi thể lực như trước; hủy giữa chừng không mất khẩu phần. Bản lưu cũ chưa có trường này tiếp tục với dự trữ đầy, không tự ghi lại khi tải.
+- **Kiểm thử:** 111/111 kiểm tra di chuyển, nghỉ, khẩu phần và lưu/tải; 29/29 kiểm tra hình ảnh Unity 720p/1080p, gồm dòng trạng thái, cảnh báo và ưu tiên khi khát. Chưa mô phỏng dinh dưỡng hoặc đói dài hạn.
+
 ### 2026-12-16 — Lối phụ dưới thân thông đổ bên đường dốc ValleyTrail
 
 - Thêm một thân thông vắt qua hai tảng đá lệch bên đường dốc. Dừng lại rồi bấm Z để cúi đi qua từ cả hai đầu. Có thể đi thẳng theo đường chính hoặc vòng phía tây mà không cần cúi. Không thêm mốc, nhiệm vụ, chỉ dẫn hay thay đổi địa hình.

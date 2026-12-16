@@ -425,8 +425,10 @@ namespace TrekkingOnline.Prototype
                     out float inputWeight, out float downhillSpeed);
                 velocity = inputWeight * velocity + downhillSpeed * downhill;
             }
+            Vector3 intendedFlatVelocity = new(velocity.x, 0f, velocity.z); // the controlled request, before gravity
             velocity.y = verticalVelocity;
 
+            bool groundedBeforeMove = IsGrounded && AirborneSeconds == 0f;
             Vector3 previousPosition = transform.position;
             terrainContactThisMove = false;
             CollisionFlags collisions = controller.Move(velocity * deltaTime);
@@ -451,6 +453,16 @@ namespace TrekkingOnline.Prototype
             Vector3 actualDisplacement = transform.position - previousPosition;
             Vector3 flatDisplacement = new(actualDisplacement.x, 0f, actualDisplacement.z);
             CurrentSpeed = deltaTime > 0.0001f ? flatDisplacement.magnitude / deltaTime : 0f;
+
+            // Trail energy: only this frame's own Move, grounded before and after (no landing/airborne), no skid,
+            // not seated. Reset/restore frames return above, so no R/F9/reposition delta ever reaches here.
+            if (survival != null && survival.TrailEnergyEnabled && trekkingPhysicsEnabled && hasMoveInput
+                && groundedBeforeMove && grounded && !skiddingThisMove && !survival.IsResting)
+            {
+                float metres = AcceptedTrailMetres(flatDisplacement, intendedFlatVelocity,
+                    (collisions & CollisionFlags.Sides) != 0, deltaTime);
+                if (metres > 0f) survival.ApplyTrailDistance(metres);
+            }
 
             if (visual != null)
             {
@@ -582,6 +594,27 @@ namespace TrekkingOnline.Prototype
                 CurrentSurfaceExertion = 1f;
                 IsOffTrail = false;
             }
+        }
+
+        // Below this projected speed a side contact is treated as wall scrape/creep, not travel.
+        internal const float SideScrapeMinSpeed = .15f;
+
+        // Actual world displacement projected onto the controlled direction, clamped to intended speed x dt.
+        // Pure and allocation-free: backward, sideways-only, NaN and zero-request moves give 0.
+        internal static float AcceptedTrailMetres(Vector3 flatDisplacement, Vector3 intendedFlatVelocity,
+            bool sideContact, float dt)
+        {
+            if (!(dt > 0f) || !float.IsFinite(dt)) return 0f;
+            float intendedSpeed = Mathf.Sqrt(intendedFlatVelocity.x * intendedFlatVelocity.x
+                + intendedFlatVelocity.z * intendedFlatVelocity.z);
+            if (!(intendedSpeed > .0001f) || !float.IsFinite(intendedSpeed)) return 0f;
+            float along = (flatDisplacement.x * intendedFlatVelocity.x + flatDisplacement.z * intendedFlatVelocity.z)
+                / intendedSpeed;
+            if (!(along > 0f) || !float.IsFinite(along)) return 0f;
+            along = Mathf.Min(along, intendedSpeed * dt);
+            if (sideContact && along < SideScrapeMinSpeed * dt)
+                return 0f;
+            return along;
         }
 
         // Rain intensity, not how wet the hiker's clothes are. Unknown data has no gameplay effect.

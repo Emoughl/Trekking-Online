@@ -128,7 +128,8 @@ namespace TrekkingOnline.Prototype
                 activity = survival.IsResting ? TripActivity.Resting : TripActivity.OnFoot,
                 stamina = survival.Stamina, fatigue = survival.Fatigue, hydration = survival.Hydration,
                 waterBottleItemId = WaterBottleState.ItemId, remainingWaterSips = survival.WaterBottle.RemainingSips,
-                hasTrailRation = survival.TrailRationsRemaining == 1
+                hasTrailRation = survival.TrailRationsRemaining == 1,
+                trailEnergyCenti = survival.TrailEnergyCenti
             };
             route.CaptureProgress(trip);
             trip.surveyStage = TripSurveyStage.None;

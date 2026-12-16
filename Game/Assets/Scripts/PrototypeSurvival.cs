@@ -52,6 +52,50 @@ namespace TrekkingOnline.Prototype
         internal void SetTrailRationSupport(Func<bool> drySupport) => dryRationSupport = drySupport;
         internal void CancelTrailRation() => rationEating = default;
 
+        // Sustained food reserve, separate from stamina and fatigue. ValleyTrail only (the same dry-ration opt-in);
+        // every other course keeps 100 and the stock cap. Drains only from the Walker's accepted grounded metres.
+        public const float TrailEnergyMax = 100f;
+        public const float TrailEnergyPerMetre = .075f;
+        public const float TrailEnergyCapThreshold = 45f;
+        public const float TrailEnergyMinCapFactor = .80f;
+        public const float TrailRationEnergy = 50f;
+        public const float TrailRationEnergyMinimumDeficit = 10f;
+        private const string TrailEnergyLowNoticeText = "Năng lượng thấp. Thể lực tối đa giảm.";
+        private bool trailEnergyNoticeArmed = true;
+
+        public bool TrailEnergyEnabled => dryRationSupport != null;
+        public float TrailEnergy { get; private set; } = TrailEnergyMax;
+        // Round to the nearest centi-unit: repeated loading and saving the same reserve must be stable.
+        internal int TrailEnergyCenti => Mathf.Clamp(Mathf.RoundToInt(TrailEnergy * 100f), 0, ActiveTripSnapshot.FullTrailEnergyCenti);
+
+        // 1 at or above the threshold, linear to .80 at an empty reserve. Applied on top of the stock fatigue cap.
+        internal static float TrailEnergyCapFactor(float energy) =>
+            !(energy < TrailEnergyCapThreshold) ? 1f
+            : Mathf.Lerp(TrailEnergyMinCapFactor, 1f, Mathf.Clamp01(energy / TrailEnergyCapThreshold));
+
+        // The single Walker call after its own CharacterController.Move. No clock or command drain.
+        internal void ApplyTrailDistance(float metres)
+        {
+            if (!TrailEnergyEnabled || !(metres > 0f) || !float.IsFinite(metres)) return;
+            TrailEnergy = Mathf.Max(0f, TrailEnergy - metres * TrailEnergyPerMetre);
+            Stamina = Mathf.Min(Stamina, EffectiveMaxStamina);
+            if (!trailEnergyNoticeArmed || TrailEnergy >= TrailEnergyCapThreshold) return;
+            trailEnergyNoticeArmed = false;
+            // Brief, once per crossing; never replaces an action confirmation or an urgent body warning.
+            if (statusNotice == null && UrgentAlert == null)
+                ShowNotice(TrailEnergyLowNoticeText);
+        }
+
+        private void ResetTrailEnergy(float value)
+        {
+            TrailEnergy = value;
+            trailEnergyNoticeArmed = value >= TrailEnergyCapThreshold;
+        }
+
+        // Either the stock short-term deficit, or (ValleyTrail) a reserve missing at least 10 even at full stamina.
+        private bool TrailRationNeeded => EffectiveMaxStamina - Stamina >= TrailRationMinimumDeficit
+            || (TrailEnergyEnabled && TrailEnergyMax - TrailEnergy >= TrailRationEnergyMinimumDeficit);
+
         private void ClearTrailRationAction()
         {
             CancelTrailRation();
@@ -74,7 +118,7 @@ namespace TrekkingOnline.Prototype
         {
             if (TrailRationsRemaining != 1 || rationEating.Active) return;
             if (!CanEatOnCurrentGround()) { ShowRationCue("Đứng yên", 1.3d); return; }
-            if (EffectiveMaxStamina - Stamina < TrailRationMinimumDeficit)
+            if (!TrailRationNeeded)
             { ShowRationCue("Chưa cần", 1.3d); return; }
             rationCue = null;
             rationEating.Start(Time.frameCount);
@@ -86,10 +130,15 @@ namespace TrekkingOnline.Prototype
             if (!rationEating.Advance(Time.frameCount, realDeltaTime,
                 inputAvailable && TrailRationsRemaining == 1 && CanEatOnCurrentGround())) return;
             // The existing standing recovery kept running. Do not spend the ration if little need remains now.
-            float cap = EffectiveMaxStamina;
-            if (cap - Stamina < TrailRationMinimumDeficit) { ShowRationCue("Chưa cần", 1.3d); return; }
+            if (!TrailRationNeeded) { ShowRationCue("Chưa cần", 1.3d); return; }
             if (!inventory.TryConsumeTrailRation()) return;
-            Stamina = Mathf.Min(cap, Stamina + TrailRationBoost);
+            // One atomic commit: reserve first, then the original +18 up to the cap that reserve now allows.
+            if (TrailEnergyEnabled)
+            {
+                TrailEnergy = Mathf.Min(TrailEnergyMax, TrailEnergy + TrailRationEnergy);
+                if (TrailEnergy >= TrailEnergyCapThreshold) trailEnergyNoticeArmed = true;
+            }
+            Stamina = Mathf.Min(EffectiveMaxStamina, Stamina + TrailRationBoost);
             TrailRationConsumedCount++;
             ShowRationCue("Đã ăn · 0", 2d);
         }
@@ -197,7 +246,9 @@ namespace TrekkingOnline.Prototype
         public bool CanRefillWater { get; private set; }
         public bool WaterRefillAvailable => CanRefillWater && !WaterBottle.IsFull;
 
-        public float EffectiveMaxStamina => Mathf.Clamp(100f - Fatigue * 0.65f, 25f, 100f);
+        // Stock fatigue cap, then the low-reserve factor (x1 off ValleyTrail or at >= 45); never below the stock 25 floor.
+        public float EffectiveMaxStamina =>
+            Mathf.Max(25f, Mathf.Clamp(100f - Fatigue * 0.65f, 25f, 100f) * TrailEnergyCapFactor(TrailEnergy));
         public bool IsExhausted => Stamina < 18f;
         public bool IsDehydrated => Hydration < 35f;
 
@@ -422,6 +473,9 @@ namespace TrekkingOnline.Prototype
             inventory.ApplyValidatedWaterBottle(new WaterBottleState(trip.remainingWaterSips));
             ClearTrailRationAction();
             inventory.RestoreTrailRation(dryRationSupport != null && trip.hasTrailRation);
+            // The snapshot already passed the original invariants (stamina 0..100); only then clamp to the reduced cap.
+            ResetTrailEnergy(TrailEnergyEnabled ? trip.trailEnergyCenti / 100f : TrailEnergyMax);
+            Stamina = Mathf.Min(Stamina, EffectiveMaxStamina);
             IsResting = trip.activity == TripActivity.Resting;
             Vector3 pos = walker.transform.position;
             RefreshRestPlace(pos);
@@ -436,6 +490,7 @@ namespace TrekkingOnline.Prototype
             Stamina = 100f;
             Fatigue = 0f;
             Hydration = 100f;
+            ResetTrailEnergy(TrailEnergyMax);
             ClearTrailRationAction();
             inventory.ResetForNewExpedition(suppliesTrailRation: dryRationSupport != null);
             IsResting = false;
@@ -762,7 +817,7 @@ namespace TrekkingOnline.Prototype
             float telemetryH = Mathf.Round(19f * scale);
 
             float height = pad * 2f + headerH + Mathf.Round(6f * scale) + rowH * 3f
-                + Mathf.Round(6f * scale) + telemetryH + Mathf.Round(10f * scale) + detailH * 6f;
+                + Mathf.Round(6f * scale) + telemetryH + Mathf.Round(10f * scale) + detailH * (TrailEnergyEnabled ? 7f : 6f);
             Rect panel = new(Screen.width - margin - width, Screen.height - margin - height, width, height);
             ConditionDetailRect = panel;
 
@@ -814,6 +869,11 @@ namespace TrekkingOnline.Prototype
             clipped |= Detail("Tốc độ", $"{walker.CurrentSpeed:F1} m/s");
             clipped |= Detail("Tốc độ theo dốc", $"{walker.CurrentSlopeSpeedFactor * 100f:F0}%");
             clipped |= Detail(WetCoatSlowsRecovery ? "Hồi thể lực · áo ướt" : "Hồi thể lực", $"{StaminaRecoveryMultiplier * 100f:F0}%");
+            if (TrailEnergyEnabled)
+            {
+                int reserve = Mathf.FloorToInt(TrailEnergy);
+                clipped |= Detail("Năng lượng đường dài", TrailEnergy < TrailEnergyCapThreshold ? $"{reserve}% · thấp" : $"{reserve}%");
+            }
             var rest = RestDetail();
             clipped |= Detail(rest.Label, rest.Value);
             clipped |= Detail("Nguồn nước", CanRefillWater ? "Nhấn F lấy nước" : "Trạm hoặc suối");
@@ -906,8 +966,10 @@ namespace TrekkingOnline.Prototype
 
         private string ActionOrBodyAlert()
         {
-            if (!string.IsNullOrEmpty(statusNotice)) return statusNotice;
             string urgent = UrgentAlert;
+            // The low-reserve crossing notice is informational: urgent fatigue/thirst always wins over it.
+            if (!string.IsNullOrEmpty(statusNotice)
+                && (urgent == null || !ReferenceEquals(statusNotice, TrailEnergyLowNoticeText))) return statusNotice;
             if (urgent != null) return urgent;
             return survey != null && !string.IsNullOrEmpty(survey.ContextHint) ? survey.ContextHint : null;
         }
