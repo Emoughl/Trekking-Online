@@ -9,6 +9,11 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Mẫu đèn đội đầu trên nhân vật hiện tại
+
+- Thêm quai, vỏ đèn và mắt kính lên nhân vật gốc ở góc nhìn thứ ba. Mẫu đèn đi cùng đầu khi cúi và ẩn khi vào góc nhìn thứ nhất hoặc xem đồng hồ. Không thay mẫu nhân vật, vị trí chùm chiếu hay thao tác Q.
+- **Kiểm thử:** 48/48 trong Unity Play Mode trên Mac Intel. Đối chiếu trước, ngang, sau; xác nhận bóng tiếp xúc chỉ trên trán, không đổi cảnh nền; kiểm tra cúi, góc nhìn, đồng hồ và trường hợp mẫu không tương thích.
+
 ### 2026-12-16 — Đèn đội đầu chiếu sáng đường tại ValleyTrail
 
 - Bấm Q để bật/tắt đèn trong lúc đi ngoài đường. Đèn mặc định tắt, tự tắt khi bắt đầu chuyến mới hoặc tải chuyến thành công. Đèn chiếu vào địa hình gần và bị vật cản che; mở bản đồ, GPS, đồng hồ cổ tay hoặc đóng/mở khung chụp ảnh không làm đổi trạng thái đèn.
