@@ -43,6 +43,13 @@ namespace TrekkingOnline.Prototype
         private PrototypeSurvival survival;
         private Func<Vector3, SurfaceInfo> surfaceSampler;
         private bool trekkingPhysicsEnabled;
+        private const float PeakRainRockSpeedFactor = .8f;
+        private const string RainRockLabel = "Đá ướt";
+        private TerrainCollider wetRockTerrain;
+        private Func<Vector3, bool> authoredRockAtContact;
+        private Func<double> exposedRainIntensity;
+        private bool terrainContactThisMove;
+        private bool supportedByWetRockTerrain;
 
         private Vector3 spawnPosition;
         private float verticalVelocity;
@@ -54,6 +61,7 @@ namespace TrekkingOnline.Prototype
         public float SignedTravelGrade { get; private set; }
         public float CurrentSpeed { get; private set; }
         public float CurrentSlopeSpeedFactor { get; private set; } = 1f;
+        public float CurrentWetRockSpeedFactor { get; private set; } = 1f;
         public string CurrentSurface { get; private set; } = "Đường mòn";
         public bool IsOffTrail { get; private set; }
         public float CurrentSurfaceExertion { get; private set; } = 1f;
@@ -105,6 +113,32 @@ namespace TrekkingOnline.Prototype
             surfaceSampler = sampler;
         }
 
+        // Optional ValleyTrail-only input. Ordinary courses and their four-field SurfaceInfo keep their own defaults.
+        internal void ConfigureWetRock(TerrainCollider terrain, Func<Vector3, bool> sampleAuthoredRock,
+            Func<double> sampleExposedRainIntensity)
+        {
+            wetRockTerrain = terrain;
+            authoredRockAtContact = sampleAuthoredRock;
+            exposedRainIntensity = sampleExposedRainIntensity;
+            ClearWetRockContact();
+        }
+
+        private void ClearWetRockContact()
+        {
+            terrainContactThisMove = false;
+            supportedByWetRockTerrain = false;
+            CurrentWetRockSpeedFactor = 1f;
+            if (CurrentSurface == RainRockLabel) CurrentSurface = "Đường mòn";
+        }
+
+        // CharacterController reports actual contacts during the existing Move call. Also require Below and
+        // the existing downward ground sample; a separate floor mesh or a terrain side contact isn't enough.
+        private void OnControllerColliderHit(ControllerColliderHit hit)
+        {
+            if (wetRockTerrain != null && hit.collider == wetRockTerrain && hit.normal.y > 0f)
+                terrainContactThisMove = true;
+        }
+
         private void Awake()
         {
             controller = GetComponent<CharacterController>();
@@ -140,6 +174,7 @@ namespace TrekkingOnline.Prototype
             float slopeSpeedFactor = 1f;
             float survivalSpeedFactor = survival != null ? survival.MovementSpeedMultiplier : 1f;
             float effectiveGroundStick = groundStickSpeed;
+            CurrentWetRockSpeedFactor = 1f;
 
             if (trekkingPhysicsEnabled)
             {
@@ -178,7 +213,8 @@ namespace TrekkingOnline.Prototype
                     float dropRate = finalHorizontalSpeed * Mathf.Tan(CurrentSlopeDegrees * Mathf.Deg2Rad);
                     effectiveGroundStick = Mathf.Max(groundStickSpeed, dropRate + 1.2f);
                 }
-                targetSpeed = finalHorizontalSpeed;
+                // Reduce only the horizontal input; keep the existing dry estimate for ground snapping.
+                targetSpeed = finalHorizontalSpeed * CurrentWetRockSpeedFactor;
             }
             else
             {
@@ -201,8 +237,12 @@ namespace TrekkingOnline.Prototype
             velocity.y = verticalVelocity;
 
             Vector3 previousPosition = transform.position;
+            terrainContactThisMove = false;
             CollisionFlags collisions = controller.Move(velocity * deltaTime);
             bool grounded = (collisions & CollisionFlags.Below) != 0;
+            supportedByWetRockTerrain = grounded && terrainContactThisMove;
+            if (!supportedByWetRockTerrain) CurrentWetRockSpeedFactor = 1f;
+            if (CurrentWetRockSpeedFactor < 1f) CurrentSurface = RainRockLabel; // The existing C terrain readout.
             IsGrounded = grounded;
             AirborneSeconds = grounded ? 0f : AirborneSeconds + deltaTime;
             if (grounded && verticalVelocity < 0f)
@@ -236,6 +276,13 @@ namespace TrekkingOnline.Prototype
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {
                 groundNormal = hit.normal.normalized;
+                if (supportedByWetRockTerrain && controller.isGrounded && wetRockTerrain != null
+                    && hit.collider == wetRockTerrain && authoredRockAtContact != null && exposedRainIntensity != null)
+                {
+                    double rain = exposedRainIntensity();
+                    if (rain > 0d && rain <= 1d && authoredRockAtContact(hit.point))
+                        CurrentWetRockSpeedFactor = RainRockSpeedFactor(rain);
+                }
             }
 
             CurrentSlopeDegrees = Vector3.Angle(Vector3.up, groundNormal);
@@ -295,11 +342,18 @@ namespace TrekkingOnline.Prototype
             }
         }
 
+        // Rain intensity, not how wet the hiker's clothes are. Unknown data has no gameplay effect.
+        internal static float RainRockSpeedFactor(double exposedRainIntensity01) =>
+            exposedRainIntensity01 > 0d && exposedRainIntensity01 <= 1d
+                ? 1f - (1f - PeakRainRockSpeedFactor) * (float)exposedRainIntensity01
+                : 1f;
+
         internal float VisualYaw => (visual != null ? visual.transform : transform).eulerAngles.y;
 
         // Only called after the restore coordinator has found a clear standing position. Do not raise Respawned.
         internal void ApplyRestoredPose(Vector3 position, float yaw)
         {
+            ClearWetRockContact();
             resetFrame = Time.frameCount;
             controller.enabled = false;
             transform.position = position;
@@ -324,6 +378,7 @@ namespace TrekkingOnline.Prototype
 
         public void ResetPosition()
         {
+            ClearWetRockContact();
             resetFrame = Time.frameCount;
             controller.enabled = false;
             transform.position = spawnPosition;

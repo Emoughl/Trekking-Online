@@ -83,6 +83,11 @@ namespace TrekkingOnline.Prototype
 
         // Off-trail surface labels from the painted terrain layers (0 meadow, 1 rock, 4 scree, 5 snow).
         private float[,,] surfaceWeights;
+        private const string AuthoredRockLayerName = "ValleyRock";
+        private const float MinAuthoredRockWeight = .65f;
+        private int wetRockLayer = -1;
+        private Vector3 wetRockOrigin;
+        private Vector2 wetRockInverseSize;
         private static readonly string[] SurfaceLabels = { "Đồng cỏ", "Sườn đá", null, null, "Bãi sỏi", "Tuyết" };
 
         private void Awake()
@@ -100,6 +105,7 @@ namespace TrekkingOnline.Prototype
             {
                 TerrainData data = valleyTerrain.terrainData;
                 surfaceWeights = data.GetAlphamaps(0, 0, data.alphamapWidth, data.alphamapHeight);
+                CacheWetRockLayer(data);
             }
 
             resolvedDirectTrail = ResolveTrailPoints(directWaypoints, resolvedTrailhead, resolvedLookout);
@@ -232,6 +238,10 @@ namespace TrekkingOnline.Prototype
                 if (creek != null && creekBankMaterial != null)
                     new ValleyCreekBanks(valleyTerrain).Populate(creek, creekBankMaterial, meadowMaterial, sceneryMeshes);
             }
+
+            if (wetRockLayer >= 0 && valleyTerrain.TryGetComponent(out TerrainCollider walkableTerrain))
+                player.ConfigureWetRock(walkableTerrain, IsExposedAuthoredRock,
+                    () => weather.IsSheltered ? 0d : weather.Model.Intensity01);
         }
 
         private void OnDestroy()
@@ -285,6 +295,56 @@ namespace TrekkingOnline.Prototype
                 if (SurfaceLabels[layer] != null && surfaceWeights[az, ax, layer] > surfaceWeights[az, ax, best]) best = layer;
             }
             return SurfaceLabels[best];
+        }
+
+        private void CacheWetRockLayer(TerrainData data)
+        {
+            // Use the actual named terrain asset, not the translated label, slope or either trail identity.
+            Vector3 size = data.size;
+            if (!(float.IsFinite(size.x) && float.IsFinite(size.z) && size.x > 0f && size.z > 0f)) return;
+
+            TerrainLayer[] layers = data.terrainLayers;
+            if (layers == null || layers.Length != surfaceWeights.GetLength(2)) return;
+            int unique = -1;
+            for (int i = 0; i < layers.Length; i++)
+            {
+                if (layers[i] == null || !string.Equals(layers[i].name, AuthoredRockLayerName, StringComparison.Ordinal))
+                    continue;
+                if (unique >= 0) return; // Ambiguous authoring remains neutral.
+                unique = i;
+            }
+            wetRockLayer = unique;
+            wetRockOrigin = valleyTerrain.transform.position;
+            wetRockInverseSize = new Vector2(1f / size.x, 1f / size.z);
+        }
+
+        private bool IsExposedAuthoredRock(Vector3 terrainContact)
+        {
+            if (wetRockLayer < 0 || surfaceWeights == null) return false;
+            float u = (terrainContact.x - wetRockOrigin.x) * wetRockInverseSize.x;
+            float v = (terrainContact.z - wetRockOrigin.z) * wetRockInverseSize.y;
+            if (!(u >= 0f && u < 1f && v >= 0f && v < 1f)) return false;
+            int x = (int)(u * surfaceWeights.GetLength(1));
+            int z = (int)(v * surfaceWeights.GetLength(0));
+            // Wet rock is separate from an inundated creek bed or tarn (including the ice area). The loose
+            // scree/snow layers aren't candidates, and proximity to a refill point isn't a surface property.
+            return HasDominantAuthoredRock(surfaceWeights, x, z, wetRockLayer)
+                && !IsInCreekOrTarn(terrainContact.x, terrainContact.z);
+        }
+
+        internal static bool HasDominantAuthoredRock(float[,,] weights, int x, int z, int rockLayer)
+        {
+            if (weights == null || (uint)x >= (uint)weights.GetLength(1) || (uint)z >= (uint)weights.GetLength(0)
+                || (uint)rockLayer >= (uint)weights.GetLength(2)) return false;
+            float rock = weights[z, x, rockLayer];
+            if (!(rock >= MinAuthoredRockWeight && rock <= 1f)) return false;
+            for (int layer = 0; layer < weights.GetLength(2); layer++)
+            {
+                if (layer == rockLayer) continue;
+                float other = weights[z, x, layer];
+                if (!(other >= 0f && other < rock)) return false;
+            }
+            return true;
         }
 
         private bool NearTrailPatch(Rect patch)

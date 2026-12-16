@@ -9,6 +9,11 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Đá gặp mưa làm chậm bước chân (ValleyTrail)
+
+- Khi thực sự đứng trên nền đá gặp mưa, tốc độ ngang giảm tối đa 20% theo cường độ mưa. Bảng C hiện “Đá ướt”. Đường đất, sỏi, tuyết, lòng suối và vật thể trên mặt đá không chịu hệ số này. Chưa thêm trượt ngã hay độ ướt tồn lại trên đá sau khi tạnh.
+- **Kiểm thử:** 20/20 Play Mode trên địa hình thật; tốc độ trung vị trên đá khi mưa mạnh bằng 80,0% lúc khô, trên đường đất và sỏi không đổi. 28/28 kiểm tra logic và dữ liệu bề mặt. Chưa tạo đoạn đá mới trên tuyến hay nghiệm thu cả §28.
+
 ### 2026-12-16 — Cơn mưa ValleyTrail và áo ngoài bị ướt (GDD v0.3 §20, §28)
 
 - Mưa bắt đầu khi vào gần ngã rẽ trong chuyến đi, dù nhận hay bỏ qua VT-01. Mỗi chuyến có một cơn kéo dài khoảng 2 phút thực ở 12×. Ngoài trời, áo ướt dần; đứng dưới mái lán hoặc ngồi trong lều thì áo không ướt thêm. Khi tạnh, áo khô dần.
