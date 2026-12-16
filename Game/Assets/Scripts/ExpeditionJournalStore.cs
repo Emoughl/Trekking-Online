@@ -18,6 +18,18 @@ namespace TrekkingOnline.Prototype
         public double durationSeconds;
         public int checkpointsCompleted;
         public int checkpointsTotal;
+        // Optional in the existing v1 receipt. Zero/absent means not reliably measured, not zero climb.
+        public int walkedAscentCentimetres;
+        internal const int MaxAscentCentimetres = (int)(RoundTripAscent.MaxMetres * 100f);
+        internal const int MinAscentCentimetres = 35;
+        internal float? WalkedAscentMetres =>
+            walkedAscentCentimetres >= MinAscentCentimetres && walkedAscentCentimetres <= MaxAscentCentimetres
+                ? walkedAscentCentimetres * .01f : null;
+
+        internal static int EncodeWalkedAscent(float? metres) =>
+            metres is float measured && float.IsFinite(measured)
+                && measured >= MinAscentCentimetres * .01f && measured <= RoundTripAscent.MaxMetres
+                ? (int)Math.Round(measured * 100d, MidpointRounding.AwayFromZero) : 0;
     }
 
     // Small versioned, project-local save. Never replaces an unreadable file without first keeping a copy of it.

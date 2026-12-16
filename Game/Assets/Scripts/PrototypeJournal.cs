@@ -144,7 +144,8 @@ namespace TrekkingOnline.Prototype
             distanceMeters = route.RoundTripDistance,
             durationSeconds = elapsedSeconds,
             checkpointsCompleted = route.TotalCheckpoints,
-            checkpointsTotal = route.TotalCheckpoints
+            checkpointsTotal = route.TotalCheckpoints,
+            walkedAscentCentimetres = ExpeditionJournalEntry.EncodeWalkedAscent(route.WalkedAscentMetres)
         };
 
         private bool WriteCompletedEntry(ExpeditionJournalEntry entry)
@@ -251,7 +252,8 @@ namespace TrekkingOnline.Prototype
             bool hasEntry = store.State == ExpeditionJournalStore.LoadState.Loaded && store.Entry != null;
             bool showSurvey = !SurveyReceiptReadable || SurveyCompleted;
             int surveyRows = !SurveyReceiptReadable ? 1 : SurveyCompleted ? 2 : 0;
-            int rows = (hasEntry ? 5 : 2) + surveyRows;
+            float? walkedAscent = hasEntry ? store.Entry.WalkedAscentMetres : null;
+            int rows = (hasEntry ? 5 : 2) + (walkedAscent.HasValue ? 1 : 0) + surveyRows;
 
             // Sits in the right rail under the route card, where the guide, GPS watch and C panel take turns.
             float top = route.PanelRect.height > 0f ? route.PanelRect.yMax + PrototypeHud.PanelGap : margin;
@@ -294,6 +296,8 @@ namespace TrekkingOnline.Prototype
                 clipped |= Row("Lượt đi", DescribeTrail(entry.outboundTrail), valueStyle);
                 clipped |= Row("Lượt về", DescribeTrail(entry.returnTrail), valueStyle);
                 clipped |= Row("Tổng quãng đường", $"{entry.distanceMeters:F0} m", valueStyle);
+                if (walkedAscent is float measuredAscent)
+                    clipped |= Row("Độ cao đã leo", $"{measuredAscent:F1} m", valueStyle);
                 clipped |= Row("Tổng thời gian", FormatDuration(entry.durationSeconds), valueStyle);
                 clipped |= Row("Mốc hoàn thành", $"{entry.checkpointsCompleted}/{entry.checkpointsTotal} mốc", doneStyle);
 

@@ -116,6 +116,11 @@ namespace TrekkingOnline.Prototype
         private float returnDistance;
         private Func<double, bool> completionGate;
         private bool earlyStationReturnRecorded;
+        private RoundTripAscent walkedAscent;
+
+        // Completed trip receipts may use this while the existing durable completion gate runs at 2/3.
+        // A loaded trip has no persisted climb history; a partial measurement must not masquerade as its total.
+        internal float? WalkedAscentMetres => walkedAscent.GainMetres;
 
         // One optional, live-only station recap. Never a completed/rewarded journey or part of a save.
         internal float? EarlyStationReturnDistance { get; private set; }
@@ -164,6 +169,7 @@ namespace TrekkingOnline.Prototype
         {
             ProgressEpoch++;
             ClearEarlyStationReturn();
+            walkedAscent.MarkUnknown();
             startedAt = Time.timeAsDouble - trip.elapsedSeconds;
             ElapsedSeconds = trip.outboundElapsedSeconds;
             PlannedTrail = FromSavedTrail(trip.plannedTrail);
@@ -448,6 +454,17 @@ namespace TrekkingOnline.Prototype
             previousPosition = position;
             step.y = 0f;
             float distance = step.magnitude;
+
+            if (hasJunctionCheckpoint)
+            {
+                // The observer supplies a real post-Move, requested, advancing, grounded segment. Re-anchor
+                // on an unsupported displacement; do not connect the two sides of a jump, skid or relocation.
+                if (walker.TryGetControlledGroundStep(out Vector3 from, out Vector3 to)
+                    && from.Equals(previousSample) && to.Equals(position))
+                    walkedAscent.ObserveRise(to.y - from.y);
+                else if ((position - previousSample).sqrMagnitude > .0001f)
+                    walkedAscent.BreakSupport();
+            }
 
             if (ReachedDestination)
             {
@@ -1357,6 +1374,7 @@ namespace TrekkingOnline.Prototype
         {
             ProgressEpoch++;
             ClearEarlyStationReturn();
+            walkedAscent = default;
             if (ReachedDestination)
             {
                 previousResult = $"Lượt đi trước   {FormatResult(ElapsedSeconds, HorizontalDistance)}";
@@ -1509,6 +1527,67 @@ namespace TrekkingOnline.Prototype
             {
                 walker.Respawned -= ResetRoute;
             }
+        }
+    }
+
+    // Count positive, backed excursions, not every positive foot sample. A turn must clear 35 cm in
+    // the opposite direction before it starts another leg. Smaller oscillations neither ratchet the
+    // running high point nor discard a slow, sustained climb; true repeated ascents still count.
+    internal struct RoundTripAscent
+    {
+        internal const double TurnMetres = .35d;
+        internal const float MaxMetres = 100_000f;
+        private double height, trough, summit, committed;
+        private bool climbing, unknown;
+
+        private double Gain => committed + (climbing ? summit - trough : 0d);
+        internal float? GainMetres => !unknown && Gain >= TurnMetres && Gain <= MaxMetres
+            ? (float)Gain : null;
+
+        internal void ObserveRise(float signedMetres)
+        {
+            if (unknown) return;
+            if (!float.IsFinite(signedMetres))
+            {
+                MarkUnknown();
+                return;
+            }
+
+            height += signedMetres;
+            if (climbing)
+            {
+                summit = Math.Max(summit, height);
+                if (summit - height >= TurnMetres)
+                {
+                    committed += summit - trough;
+                    trough = height;
+                    climbing = false;
+                }
+            }
+            else
+            {
+                trough = Math.Min(trough, height);
+                if (height - trough >= TurnMetres)
+                {
+                    summit = height;
+                    climbing = true;
+                }
+            }
+            if (Gain > MaxMetres) MarkUnknown();
+        }
+
+        internal void BreakSupport()
+        {
+            if (unknown) return;
+            committed = Gain;
+            height = trough = summit = 0d;
+            climbing = false;
+        }
+
+        internal void MarkUnknown()
+        {
+            this = default;
+            unknown = true;
         }
     }
 }
