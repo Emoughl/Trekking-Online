@@ -797,10 +797,14 @@ namespace TrekkingOnline.Prototype
             bool showChecklist = hasJunctionCheckpoint;
             // While J is open it owns the rail below this card: only the three stock "previous" summary rows step aside
             // (J shows the receipts), so its history row never pushes the panel off a 720p screen. Back as soon as J closes.
+            // The open C condition sheet owns the same lower rail (GDD §20 p22): the same three rows step aside, so the card
+            // never reaches the sheet; back as soon as C closes.
             bool journalOwnsRail = journal != null && journal.IsOpen;
-            bool showPrevious = !journalOwnsRail && (planning || ReturnedToTrailhead) && lastCompletedJourney != null;
-            bool showDirectPrev = !journalOwnsRail && planning && lastDirectOutbound != null;
-            bool showGentlePrev = !journalOwnsRail && planning && lastGentleOutbound != null;
+            bool conditionOwnsRail = survival != null && survival.IsConditionPanelOpen;
+            bool previousStepAside = journalOwnsRail || conditionOwnsRail;
+            bool showPrevious = !previousStepAside && (planning || ReturnedToTrailhead) && lastCompletedJourney != null;
+            bool showDirectPrev = !previousStepAside && planning && lastDirectOutbound != null;
+            bool showGentlePrev = !previousStepAside && planning && lastGentleOutbound != null;
 
             width = Mathf.Round(344f * scale);
             railX = Screen.width - margin - width;
