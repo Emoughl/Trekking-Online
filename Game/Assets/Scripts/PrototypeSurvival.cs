@@ -356,8 +356,11 @@ namespace TrekkingOnline.Prototype
         // Body-condition warnings that must stay on screen even when the normal HUD is hidden (raised wrist GPS view).
         // Same text and order as the HUD warning banner; null when neither applies. Off-trail and water hints are not urgent.
         public const string ExhaustedAlertText = "Sắp kiệt sức. Đi chậm hoặc nghỉ (E).";
+        private const string SwimExhaustedAlertText = "Sắp kiệt sức · Bơi về bờ";
         public const string DehydratedAlertText = "Đang khát. Uống nước (F).";
-        public string UrgentAlert => IsExhausted ? ExhaustedAlertText : IsDehydrated ? DehydratedAlertText : null;
+        public string UrgentAlert => IsExhausted
+            ? (walker != null && walker.IsSurfaceSwimming ? SwimExhaustedAlertText : ExhaustedAlertText)
+            : IsDehydrated ? DehydratedAlertText : null;
         public bool CanRun => Stamina > SprintRearm.Stop && !IsResting && (walker == null || !walker.SprintRearmRequired);
         public float MovementSpeedMultiplier => IsExhausted ? 0.65f : (Stamina < 32f ? 0.85f : 1f);
         public float HydrationRecoveryMultiplier => IsDehydrated ? 0.55f : 1f;
@@ -703,6 +706,15 @@ namespace TrekkingOnline.Prototype
             Fatigue = Mathf.Min(100f, Fatigue + exertion * fatigueScale * dt);
             float hydrationDrain = 0.20f + exertion * 0.08f;
             Hydration = Mathf.Max(0f, Hydration - hydrationDrain * dt);
+        }
+
+        // Swimming only spends the existing reserve. An empty bar must never prevent egress.
+        private const float SwimStaminaPerMetre = .8f;
+
+        internal void ApplySwimDistance(float metres)
+        {
+            if (metres > 0f && float.IsFinite(metres))
+                Stamina = Mathf.Max(0f, Stamina - metres * SwimStaminaPerMetre);
         }
 
         // ValleyTrail: the Walker's single call per confirmed native wet-rock slip. Same 100 saturation as the moving
@@ -1136,7 +1148,7 @@ namespace TrekkingOnline.Prototype
             {
                 return rainCover != null ? WetCoatAdviceText : WetCoatNoShelterText;
             }
-            if (walker.SprintRearmHintRequested && !IsResting && (fieldMap == null || !fieldMap.IsOpen))
+            if (walker.SprintRearmHintRequested && !walker.IsSurfaceSwimming && !IsResting && (fieldMap == null || !fieldMap.IsOpen))
                 return Stamina < SprintRearm.Restart ? "Chưa đủ sức chạy · Nghỉ (E)" : "Nhả rồi nhấn Shift để chạy";
             // Keep urgent/action/risk prompts ahead of cold; don't bury it under a standing progress counter.
             if (coldExposureWarning != null && coldExposureWarning() && !IsUnderRainCover)

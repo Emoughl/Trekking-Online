@@ -196,7 +196,8 @@ namespace TrekkingOnline.Prototype
         private bool RunSurfaceSwimMotor(Vector3 input, float dt)
         {
             if (surfaceSwim == null) return false;
-            if (!surfaceSwim.OwnsMotor)
+            bool alreadyOwnedMotor = surfaceSwim.OwnsMotor;
+            if (!alreadyOwnedMotor)
             {
                 if (!(dt > 0f) || !CanEnterSurfaceSwim() || !surfaceSwim.TryBegin(CurrentSole)) return false;
                 if (IsCrouched)
@@ -219,7 +220,12 @@ namespace TrekkingOnline.Prototype
             }
 
             surfaceSwimMotorFrame = Time.frameCount;
-            Vector3 moved = surfaceSwim.Step(input, dt, out bool settledOnLand);
+            Vector3 moved = surfaceSwim.Step(input, dt, out bool settledOnLand, out float paddledMetres);
+            // TryBegin marks the hiker afloat before Step. The first Move is the handoff, even with input.
+            float timeScale = Time.timeScale;
+            if (alreadyOwnedMotor && paddledMetres > 0f && resetFrame != Time.frameCount
+                && timeScale > 0f && float.IsFinite(timeScale))
+                survival?.ApplySwimDistance(paddledMetres);
             CurrentSpeed = dt > .0001f ? new Vector2(moved.x, moved.z).magnitude / dt : 0f;
             // Even if the compact body brushed the bank, only the next *standing* stock Move may publish
             // ground motion; the float/egress itself never counts as accepted land.

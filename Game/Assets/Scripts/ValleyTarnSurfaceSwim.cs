@@ -114,9 +114,10 @@ namespace TrekkingOnline.Prototype
 
         // Caller has already proved initiation (or a live compact handoff). Only this call moves it, once
         // per simulation tick. Render identity decides whether buoyancy is valid; it doesn't block XZ travel.
-        internal Vector3 Step(Vector3 direction, float deltaTime, out bool steppedOntoLand)
+        internal Vector3 Step(Vector3 direction, float deltaTime, out bool steppedOntoLand, out float paddledMetres)
         {
             steppedOntoLand = false;
+            paddledMetres = 0f;
             Vector3 before = body.transform.position;
             if (!OwnsMotor || !body.enabled || !float.IsFinite(deltaTime) || deltaTime <= 0f)
             {
@@ -133,6 +134,7 @@ namespace TrekkingOnline.Prototype
             Vector3 horizontalStep = horizontalVelocity * dt;
 
             bool canFloatHere = TryFloatPlane(before, out float plane);
+            bool startedAfloat = IsAfloat && canFloatHere && float.IsFinite(plane);
             // Only the actual current point owns buoyancy. A predicted edge crossing may hit a rock and never
             // happen; never sink the hiker based on a forecast. At the open mouth compact descent and steering
             // begin on the subsequent real off-rim tick, without extending support beyond the water.
@@ -186,7 +188,17 @@ namespace TrekkingOnline.Prototype
             }
 
             Vector3 travelled = after - before;
-            Stroke01 = IsAfloat ? Mathf.Clamp01(new Vector2(travelled.x, travelled.z).magnitude / (dt * Speed)) : 0f;
+            float distance = new Vector2(travelled.x, travelled.z).magnitude;
+            Stroke01 = IsAfloat ? Mathf.Clamp01(distance / (dt * Speed)) : 0f;
+
+            // Only count this Move between two floating samples. Coasting, reversing against
+            // momentum, crossing the rim and settling onto the bank earn no stroke distance.
+            const float positionTolerance = .00005f; // World-position rounding at the far shore.
+            if (startedAfloat && IsAfloat && requested
+                && Mathf.Abs(travelled.y) <= RiseSpeed * dt + positionTolerance
+                && input.x * travelled.x + input.z * travelled.z > 0f
+                && distance <= horizontalStep.magnitude + positionTolerance)
+                paddledMetres = distance;
             return travelled;
         }
 
