@@ -113,6 +113,10 @@ namespace TrekkingOnline.Prototype
                 // Reserve as an exact integer token; IsValid above already bounded it to 0..10000. Hashed below.
                 payload = payload.Substring(0, payload.Length - 1) + ",\"" + ActiveTripWeather.TrailEnergyKey + "\":"
                     + snapshot.trailEnergyCenti.ToString(CultureInfo.InvariantCulture) + "}";
+                // Optional walked-ascent total, also inside the hash. Omitted when unknown, so absence keeps meaning unknown.
+                if (snapshot.walkedAscentMillimetres >= 0 && snapshot.walkedAscentMillimetres <= RoundTripAscent.MaxMillimetres)
+                    payload = payload.Substring(0, payload.Length - 1) + ",\"" + ActiveTripWeather.WalkedAscentKey + "\":"
+                        + snapshot.walkedAscentMillimetres.ToString(CultureInfo.InvariantCulture) + "}";
                 var envelope = new Envelope { schemaVersion = SchemaVersion, payload = payload, sha256 = Hash(payload) };
                 byte[] bytes = Utf8.GetBytes(JsonUtility.ToJson(envelope));
                 if (bytes.Length == 0 || bytes.Length > MaxFileBytes) return WriteState.InvalidSnapshot;
@@ -452,6 +456,10 @@ namespace TrekkingOnline.Prototype
                 // Absent on an intact file (any schema) is a full reserve; the file itself is never rewritten here.
                 snapshot.trailEnergyCenti = trailEnergyCenti == ActiveTripWeather.AbsentTrailEnergy
                     ? ActiveTripSnapshot.FullTrailEnergyCenti : trailEnergyCenti;
+                // Advisory like the return plan: trusted only in schema 3; anything but one canonical in-range token is
+                // unknown history (omitted receipt), never Corrupt and never a zero.
+                snapshot.walkedAscentMillimetres = header.schemaVersion == SchemaVersion
+                    ? ActiveTripWeather.ScanWalkedAscent(envelope.payload) : ActiveTripSnapshot.AbsentWalkedAscent;
                 return new ReadResult(ReadState.Loaded, snapshot, header.schemaVersion);
             }
             catch (ArgumentException)

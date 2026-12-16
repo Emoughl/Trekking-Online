@@ -119,7 +119,8 @@ namespace TrekkingOnline.Prototype
         private RoundTripAscent walkedAscent;
 
         // Completed trip receipts may use this while the existing durable completion gate runs at 2/3.
-        // A loaded trip has no persisted climb history; a partial measurement must not masquerade as its total.
+        // A loaded trip continues only a known saved total from a save that still carries it. A legacy or broken
+        // lineage stays unknown, so a partial measurement never masquerades as its total.
         internal float? WalkedAscentMetres => walkedAscent.GainMetres;
 
         // One optional, live-only station recap. Never a completed/rewarded journey or part of a save.
@@ -154,6 +155,9 @@ namespace TrekkingOnline.Prototype
             trip.missedJunctionAtLookout = MissedJunctionAtLookout ? 1 : 0;
             trip.outboundMeters = HorizontalDistance;
             trip.returnMeters = returnDistance;
+            // Optional: present only while this trip's whole climb history is known (never for an unknown lineage).
+            trip.walkedAscentMillimetres = walkedAscent.TryCaptureMillimetres(out int ascentMm)
+                ? ascentMm : ActiveTripSnapshot.AbsentWalkedAscent;
         }
 
         internal bool WouldRestoreIntoNextCheckpoint(int progress, Vector3 p) => progress switch
@@ -169,7 +173,8 @@ namespace TrekkingOnline.Prototype
         {
             ProgressEpoch++;
             ClearEarlyStationReturn();
-            walkedAscent.MarkUnknown();
+            // Known saved total continues with a broken support sample (no gain for the restore move); absent stays unknown.
+            walkedAscent = RoundTripAscent.Restore(trip.walkedAscentMillimetres);
             startedAt = Time.timeAsDouble - trip.elapsedSeconds;
             ElapsedSeconds = trip.outboundElapsedSeconds;
             PlannedTrail = FromSavedTrail(trip.plannedTrail);
@@ -1594,6 +1599,31 @@ namespace TrekkingOnline.Prototype
         {
             this = default;
             unknown = true;
+        }
+
+        // Save seam: the cumulative proved gain (committed legs plus the leg in progress, as BreakSupport would keep),
+        // floored to whole millimetres so a save never claims more than was walked. False once the lineage is unknown.
+        internal const int MaxMillimetres = (int)(MaxMetres * 1000d);
+
+        internal bool TryCaptureMillimetres(out int millimetres)
+        {
+            millimetres = 0;
+            double gain = Gain;
+            if (unknown || !double.IsFinite(gain) || gain < 0d || gain > MaxMetres) return false;
+            // The epsilon keeps an exact restored value stable across repeated F5/F9 (no 1 mm drift per cycle).
+            millimetres = (int)Math.Min(MaxMillimetres, Math.Floor(gain * 1000d + 1e-6));
+            return true;
+        }
+
+        // Restore seam: a known saved total becomes committed history with no support sample, exactly like
+        // BreakSupport, so the restore relocation adds nothing and only later genuine grounded rises count.
+        // Absent (negative) or out-of-range input is an unknown lineage, never a measured zero.
+        internal static RoundTripAscent Restore(int savedMillimetres)
+        {
+            var ascent = default(RoundTripAscent);
+            if (savedMillimetres < 0 || savedMillimetres > MaxMillimetres) ascent.MarkUnknown();
+            else ascent.committed = savedMillimetres / 1000d;
+            return ascent;
         }
     }
 }

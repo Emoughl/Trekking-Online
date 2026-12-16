@@ -66,6 +66,11 @@ namespace TrekkingOnline.Prototype
         // key on an intact file means a full reserve. JsonUtility never reads or writes it.
         public const int FullTrailEnergyCenti = 10000;
         [NonSerialized] public int trailEnergyCenti = FullTrailEnergyCenti;
+        // Optional v3 walked-ascent continuity in whole millimetres (0..RoundTripAscent.MaxMillimetres), scanned from raw
+        // text like the reserve. Absent (-1) means unknown history (legacy, older build, broken lineage), never a zero
+        // climb. Advisory: it never affects IsValid or whether a trip can be continued. JsonUtility never touches it.
+        public const int AbsentWalkedAscent = -1;
+        [NonSerialized] public int walkedAscentMillimetres = AbsentWalkedAscent;
 
         // Schema 2, scoped to VT-01 only. Zero and missing evidence are distinguishable from a clean skip.
         public TripSurveyStage surveyStage;

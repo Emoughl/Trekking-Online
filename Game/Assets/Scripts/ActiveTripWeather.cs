@@ -21,6 +21,7 @@ namespace TrekkingOnline.Prototype
         internal const string TrailRationKey = "trailRation";
         internal const string TrailEnergyKey = "trailEnergy";
         internal const int AbsentTrailEnergy = -1;
+        internal const string WalkedAscentKey = "walkedAscentMm";
         public static Keys ScanKeys(string payload) => ScanKeys(payload, out _, out _, out _);
 
         internal static Keys ScanKeys(string payload, out int returnPlan) => ScanKeys(payload, out returnPlan, out _, out _);
@@ -89,6 +90,57 @@ namespace TrekkingOnline.Prototype
             foreach (int c in counts) present += c;
             hasTrailRation = present == KeyNames.Length && rationToken;
             return present == 0 ? Keys.None : present == KeyNames.Length ? Keys.AllOnce : Keys.Bad;
+        }
+
+        // Walked-ascent continuity token, read after ScanKeys accepted the payload. Exactly one top-level unquoted
+        // canonical integer 0..RoundTripAscent.MaxMillimetres, as the writer produces; missing, duplicate, quoted,
+        // signed, fractional, exponent, leading-zero or out-of-range is AbsentWalkedAscent (unknown history).
+        internal static int ScanWalkedAscent(string payload)
+        {
+            int found = ActiveTripSnapshot.AbsentWalkedAscent;
+            bool seen = false;
+            if (string.IsNullOrEmpty(payload) || payload[0] != '{') return ActiveTripSnapshot.AbsentWalkedAscent;
+            int i = 1, n = payload.Length;
+            while (true)
+            {
+                SkipSpace(payload, ref i);
+                if (i >= n) return ActiveTripSnapshot.AbsentWalkedAscent;
+                if (payload[i] == '}') break;
+                if (!ReadString(payload, ref i, out string key)) return ActiveTripSnapshot.AbsentWalkedAscent;
+                SkipSpace(payload, ref i);
+                if (i >= n || payload[i++] != ':') return ActiveTripSnapshot.AbsentWalkedAscent;
+                SkipSpace(payload, ref i);
+                int start = i;
+                if (!SkipValue(payload, ref i)) return ActiveTripSnapshot.AbsentWalkedAscent;
+                if (key == WalkedAscentKey)
+                {
+                    if (seen) return ActiveTripSnapshot.AbsentWalkedAscent;
+                    seen = true;
+                    found = TryReadMillimetres(payload, start, i - start, out int value)
+                        ? value : ActiveTripSnapshot.AbsentWalkedAscent;
+                }
+                SkipSpace(payload, ref i);
+                if (i < n && payload[i] == ',') { i++; continue; }
+                if (i < n && payload[i] == '}') break;
+                return ActiveTripSnapshot.AbsentWalkedAscent;
+            }
+            return found;
+        }
+
+        private static bool TryReadMillimetres(string s, int start, int length, out int value)
+        {
+            value = ActiveTripSnapshot.AbsentWalkedAscent;
+            if (length < 1 || length > 9 || (length > 1 && s[start] == '0')) return false;
+            long parsed = 0;
+            for (int k = start; k < start + length; k++)
+            {
+                char c = s[k];
+                if (c < '0' || c > '9') return false;
+                parsed = parsed * 10 + (c - '0');
+            }
+            if (parsed > RoundTripAscent.MaxMillimetres) return false;
+            value = (int)parsed;
+            return true;
         }
 
         // Canonical unquoted 0..10000 only, exactly as int.ToString(InvariantCulture) writes it. No allocation.
