@@ -270,6 +270,13 @@ namespace TrekkingOnline.Prototype
 
         internal void SetSurveyObjective(Vector3? worldPoint) => SurveyObjectivePosition = worldPoint;
 
+        // Personal map reference only: world XZ, not a reachable position, route objective or saved discovery.
+        private const string PersonalPinHint = "Shift + nhấp · Đặt / bỏ ghim";
+        private static readonly Color PersonalPinColor = new(.98f, .61f, .83f, 1f);
+        internal Vector2? PersonalPinXZ { get; private set; }
+        private bool PersonalPinAvailable => route != null && route.HasJunctionCheckpoint;
+        private static float PersonalPinRadius => Mathf.Max(6f, Mathf.Round(9f * PrototypeHud.Scale));
+
         public void SetJunction(Vector3 worldPoint)
         {
             junctionPoint = worldPoint;
@@ -551,7 +558,7 @@ namespace TrekkingOnline.Prototype
             float pad = Mathf.Round(10f * scale);
             float headerH = Mathf.Round(28f * scale);
             int legendRows = (restSpot.HasValue ? 1 : 0) + (waterPoints.Count > 0 ? 1 : 0)
-                + (SurveyObjectivePosition.HasValue ? 1 : 0);
+                + (SurveyObjectivePosition.HasValue ? 1 : 0) + (PersonalPinAvailable ? 1 : 0);
             bool retraceRow = CurrentReturnTraceState != ReturnTraceState.Hidden;
             float retraceGap = Mathf.Round(4f * scale);
             float retraceH = Mathf.Round(22f * scale);
@@ -616,6 +623,20 @@ namespace TrekkingOnline.Prototype
             frozenReturnTrace = trace.ToArray();
             frozenReturnTraceEpoch = route.ProgressEpoch;
             BuildReturnTraceArrows();
+            return true;
+        }
+
+        // Controls has already claimed Shift + left click. Recompute the very same rect drawn by OnGUI;
+        // a closed map, relayout, title, footer or letterbox never hits a saved GUI rectangle.
+        internal bool HandlePersonalPinClick(Vector2 point)
+        {
+            if (!PersonalPinAvailable || !TryGetFullMapLayout(out FullMapLayout layout)
+                || !TryUnprojectMapPoint(point, layout.Map, mapBounds, out Vector2 worldPoint)) return false;
+
+            float radius = PersonalPinRadius;
+            bool hitsPin = PersonalPinXZ is Vector2 pinned
+                && PersonalPinOutlineRect(Project(pinned, layout.Map, mapBounds), radius).Contains(point);
+            PersonalPinXZ = hitsPin ? null : worldPoint;
             return true;
         }
 
@@ -877,6 +898,17 @@ namespace TrekkingOnline.Prototype
                 const string text = "VT-01 · Điểm khảo sát / báo việc";
                 GUI.Label(legend, text, fullFooterStyle);
                 clipped |= PrototypeHud.IsTextClipped(text, fullFooterStyle, legend.width);
+                footer += row;
+            }
+            if (PersonalPinAvailable)
+            {
+                float size = Mathf.Min(7f, PersonalPinRadius);
+                DrawPersonalPinOutline(new Vector2(panel.x + pad + size,
+                    footer + row + Mathf.Round(9f * scale)), size);
+                float indent = 2f * size + Mathf.Round(5f * scale);
+                Rect hint = new(panel.x + pad + indent, footer + row, panelWidth - pad * 2f - indent, Mathf.Round(18f * scale));
+                GUI.Label(hint, PersonalPinHint, fullFooterStyle);
+                clipped |= PrototypeHud.IsTextClipped(PersonalPinHint, fullFooterStyle, hint.width);
                 footer += row;
             }
             string goal = route.HasJunctionCheckpoint
@@ -1332,8 +1364,21 @@ namespace TrekkingOnline.Prototype
             return Mathf.Sqrt(dx * dx + dy * dy);
         }
 
+        private static Rect PersonalPinOutlineRect(Vector2 center, float radius) =>
+            new(center.x - radius, center.y - radius, radius * 2f, radius * 2f);
+
+        private static void DrawPersonalPinOutline(Vector2 center, float radius)
+        {
+            Rect outline = PersonalPinOutlineRect(center, radius);
+            PrototypeHud.DrawRoundedBorder(outline, MarkerHalo, 2.5f, 3.5f);
+            PrototypeHud.DrawRoundedBorder(outline, PersonalPinColor, 2.5f, 1.5f);
+        }
+
         private void DrawFullMapContents(Rect map)
         {
+            // Keep authoritative trace, objectives, landmarks and actual player on top even if locations coincide.
+            if (PersonalPinAvailable && PersonalPinXZ is Vector2 personalReference)
+                DrawPersonalPinOutline(Project(personalReference, map, mapBounds), PersonalPinRadius);
             DrawTrailSolid(map, directTrail, mapBounds, BrownTrail, 3.2f);
             DrawTrailSolid(map, gentleTrail, mapBounds, BlueTrail, 3.2f);
 
@@ -1732,6 +1777,21 @@ namespace TrekkingOnline.Prototype
             return new Vector2(
                 rect.x + (position.x - bounds.xMin) / bounds.width * rect.width,
                 rect.y + (bounds.yMax - position.y) / bounds.height * rect.height);
+        }
+
+        // Exact inverse of the existing north-up terrain map projection. The reference can be over water;
+        // sampling a height would wrongly suggest the pin is a dry route waypoint or an interactable landmark.
+        internal static bool TryUnprojectMapPoint(Vector2 point, Rect rect, Rect bounds, out Vector2 worldPoint)
+        {
+            worldPoint = default;
+            if (!(rect.width > 0f && rect.height > 0f && bounds.width > 0f && bounds.height > 0f)
+                || !float.IsFinite(rect.width) || !float.IsFinite(rect.height)
+                || !float.IsFinite(point.x) || !float.IsFinite(point.y) || !rect.Contains(point)) return false;
+            float x = bounds.xMin + (point.x - rect.x) / rect.width * bounds.width;
+            float z = bounds.yMax - (point.y - rect.y) / rect.height * bounds.height;
+            if (!float.IsFinite(x) || !float.IsFinite(z)) return false;
+            worldPoint = new Vector2(x, z);
+            return true;
         }
 
         private static Vector2 ToGroundPoint(Vector3 position) => new(position.x, position.z);

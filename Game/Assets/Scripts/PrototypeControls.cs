@@ -274,10 +274,10 @@ namespace TrekkingOnline.Prototype
                 clicked = false;
             }
 
-            // Optional full-map retrace row (M open): a fresh left click on the button the map lays out right now, with no
-            // movement, modifier or other key edge this frame and no condition/journal/HUD/watch panel owning the screen. Only a
-            // click the map actually used is swallowed; anything else continues to the stock guide and hotbar handling.
-            if (clicked && ReturnTraceClickAllowed(keyboard, mouse) && fieldMap.HandleReturnTraceClick(pointer))
+            // A plain left click belongs to the retrace button only. Shift + click belongs to the actual map canvas
+            // only. Neither can steal another key edge or a click on the guide or hotbar.
+            if (clicked && FullMapClickAllowed(keyboard, mouse, shiftDown)
+                && (shiftDown ? fieldMap.HandlePersonalPinClick(pointer) : fieldMap.HandleReturnTraceClick(pointer)))
             {
                 clicked = false;
             }
@@ -701,23 +701,24 @@ namespace TrekkingOnline.Prototype
             lastHudPanelRect = now;
         }
 
-        private bool ReturnTraceClickAllowed(Keyboard keyboard, Mouse mouse)
+        private bool FullMapClickAllowed(Keyboard keyboard, Mouse mouse, bool personalPin)
         {
             if (!extendedControls || fieldMap == null || !fieldMap.IsOpen || PrototypeHud.NormalHudSuppressed || IsHudPanelOpen
                 || (survival != null && survival.IsConditionPanelOpen) || (journal != null && journal.IsOpen)
                 || (watch != null && watch.IsVisible) || mouse == null
                 || mouse.rightButton.isPressed || mouse.middleButton.isPressed) return false;
-            if (keyboard == null) return true;
-            if (keyboard.shiftKey.isPressed || keyboard.ctrlKey.isPressed || keyboard.altKey.isPressed
+            if (keyboard == null) return !personalPin;
+            if (keyboard.shiftKey.isPressed != personalPin || keyboard.ctrlKey.isPressed || keyboard.altKey.isPressed
                 || keyboard.leftMetaKey.isPressed || keyboard.rightMetaKey.isPressed) return false;
             if (keyboard.wKey.isPressed || keyboard.aKey.isPressed || keyboard.sKey.isPressed || keyboard.dKey.isPressed
                 || keyboard.upArrowKey.isPressed || keyboard.downArrowKey.isPressed
                 || keyboard.leftArrowKey.isPressed || keyboard.rightArrowKey.isPressed
                 || (forwardKey?.isPressed ?? false) || (backwardKey?.isPressed ?? false)
                 || (leftKey?.isPressed ?? false) || (rightKey?.isPressed ?? false)) return false;
-            // Any same-frame key edge (M, Tab, C, J, U, R, Backspace, Esc, an action key or chord) wins over this click.
+            // Same-frame map/overlay/reset/action edges still win over either click; only the pin's own Shift is allowed.
             foreach (KeyControl key in keyboard.allKeys)
-                if (key.wasPressedThisFrame) return false;
+                if (key.wasPressedThisFrame
+                    && (!personalPin || (key != keyboard.leftShiftKey && key != keyboard.rightShiftKey))) return false;
             return true;
         }
 
