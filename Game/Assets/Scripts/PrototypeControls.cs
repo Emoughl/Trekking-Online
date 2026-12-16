@@ -20,6 +20,8 @@ namespace TrekkingOnline.Prototype
         private PrototypeRoute route;
         private PrototypeJournal journal;
         private PrototypeWristGps wrist;
+        private PrototypeActiveTrip activeTrip;
+        private PrototypeTrailSurvey trailSurvey;
         private Rect guideHeader;
         // The player's own fold choice (H or a header click), remembered on disk. The forced collapse of a short window
         // (GuideGeometry) and the hiding behind M/C/J/G never change it.
@@ -88,6 +90,8 @@ namespace TrekkingOnline.Prototype
             compass = GetComponent<PrototypeCompass>();
             compass?.SetStripEnabled(compassPreference);
             wrist = GetComponent<PrototypeWristGps>();
+            activeTrip = GetComponent<PrototypeActiveTrip>();
+            trailSurvey = GetComponent<PrototypeTrailSurvey>();
         }
 
         private void Flash(int index)
@@ -551,7 +555,7 @@ namespace TrekkingOnline.Prototype
         {
             get
             {
-                if (!GuideGeometry(out _, out Rect header, out _, out _)) return Rect.zero;
+                if (!GuideGeometry(out _, out Rect header, out _, out _, out _)) return Rect.zero;
                 float s = PrototypeHud.Scale, keyH = Mathf.Round(23f * s), padding = Mathf.Round(14f * s);
                 return new Rect(header.xMax - padding - keyH * 2f - Mathf.Round(6f * s), header.center.y - keyH * .5f, keyH, keyH);
             }
@@ -831,13 +835,36 @@ namespace TrekkingOnline.Prototype
             ("O", "Nền HUD"), ("- + 0", null)
         };
 
+        // Compact layout only: these GuideRows share their line with the next row (Shift | Ctrl, C | J).
+        private static bool PairsWithNextWhenCompact(int i) => i == 1 || i == 8;
+        private const int CompactPairedRows = 2;
+
+        // ValleyTrail rows after the HUD rows, each shown only while its key really works: T while the wrist GPS holds its
+        // layout-aware key (it stays unbound where T would clash), F6 with the VT-01 trail survey (it also reads any sign),
+        // F5/F9 with active trip save and resume (fixed function keys).
+        private bool WristGuideShown => wrist != null && wrist.isActiveAndEnabled && wrist.ToggleKeyBound;
+        private bool SurveyGuideShown => trailSurvey != null && trailSurvey.isActiveAndEnabled;
+        private bool SaveResumeGuideShown => activeTrip != null && activeTrip.isActiveAndEnabled;
+
+        // One line each; compact puts T | F6 on one line. F5 F9 always has its own line.
+        private int TripGuideLines(bool compact)
+        {
+            bool wristRow = WristGuideShown, surveyRow = SurveyGuideShown;
+            int lines = SaveResumeGuideShown ? 1 : 0;
+            if (compact) return lines + (wristRow || surveyRow ? 1 : 0);
+            return lines + (wristRow ? 1 : 0) + (surveyRow ? 1 : 0);
+        }
+
         private static string HudSizeGuideText => $"Cỡ HUD {PrototypeHud.EffectiveSizePercent}%";
 
-        // Guide rect, header and row height; false when the guide is hidden (another overlay open).
-        private bool GuideGeometry(out Rect rect, out Rect header, out bool expanded, out float row)
+        // Guide rect, header, row height and layout; false when the guide is hidden (another overlay open). One row per line
+        // while that fits at the comfortable row height. Where the ValleyTrail rows would not fit (720p), the compact layout
+        // pairs Shift | Ctrl, C | J and T | F6, so it never needs more lines than the 13 HUD rows alone: wherever the guide
+        // used to unfold, it still unfolds. Without ValleyTrail rows the layout is unchanged.
+        private bool GuideGeometry(out Rect rect, out Rect header, out bool expanded, out float row, out bool compact)
         {
             rect = header = Rect.zero;
-            expanded = false;
+            expanded = compact = false;
             row = 0f;
             if (!extendedControls || fieldMap == null || OtherOverlayOpen) return false;
 
@@ -847,9 +874,18 @@ namespace TrekkingOnline.Prototype
             float headerH = Mathf.Round(46f * s);
             float padding = Mathf.Round(14f * s);
             float available = bottom - (route != null ? route.PanelRect.yMax : 0f) - PrototypeHud.PanelGap;
-            row = Mathf.Min(Mathf.Round(32f * s), Mathf.Floor((available - headerH - padding) / GuideRows.Length));
-            expanded = !guideFolded && row >= Mathf.Round(24f * s);
-            float h = headerH + (expanded ? row * GuideRows.Length + padding : 0f);
+            float minRow = Mathf.Round(24f * s);
+            int tripLines = TripGuideLines(false);
+            int lines = GuideRows.Length + tripLines;
+            row = Mathf.Min(Mathf.Round(32f * s), Mathf.Floor((available - headerH - padding) / lines));
+            if (row < minRow && tripLines > 0)
+            {
+                compact = true;
+                lines = GuideRows.Length - CompactPairedRows + TripGuideLines(true);
+                row = Mathf.Min(Mathf.Round(32f * s), Mathf.Floor((available - headerH - padding) / lines));
+            }
+            expanded = !guideFolded && row >= minRow;
+            float h = headerH + (expanded ? row * lines + padding : 0f);
             float x = PrototypeHud.ScreenWidth - PrototypeHud.Margin - w;
             rect = new Rect(x, bottom - h, w, h);
             header = new Rect(x, rect.y, w, headerH);
@@ -859,7 +895,7 @@ namespace TrekkingOnline.Prototype
         private bool DrawGuide()
         {
             GuideRect = guideHeader = Rect.zero;
-            if (!GuideGeometry(out Rect guide, out Rect headerRect, out bool expanded, out float row)) return false;
+            if (!GuideGeometry(out Rect guide, out Rect headerRect, out bool expanded, out float row, out bool compact)) return false;
 
             float s = PrototypeHud.Scale;
             float w = PrototypeHud.GuideWidth;
@@ -883,9 +919,22 @@ namespace TrekkingOnline.Prototype
 
             PrototypeHud.Fill(new Rect(left, guideHeader.yMax - 4f * s, w - 2f * padding, 1), PrototypeHud.Divider);
             float col = Mathf.Round(106f * s);
-            for (int i = 0; i < GuideRows.Length; i++)
+            float inner = w - 2f * padding;
+            // Compact halves: the left one at the text edge, the right one ending at it, a small gap between them.
+            float half = Mathf.Floor((inner - Mathf.Round(4f * s)) * .5f);
+            float rightHalf = left + inner - half;
+            int line = 0;
+            for (int i = 0; i < GuideRows.Length; i++, line++)
             {
                 var (keys, action) = GuideRows[i];
+                float y = LineTop(line, row, s);
+                if (compact && PairsWithNextWhenCompact(i))
+                {
+                    clipped |= DrawGuideEntry(keys, null, action, left, y, half, row, keyH, 0f);
+                    var (nextKeys, nextAction) = GuideRows[++i];
+                    clipped |= DrawGuideEntry(nextKeys, null, nextAction, rightHalf, y, half, row, keyH, 0f);
+                    continue;
+                }
                 bool sizeRow = action == null;
                 action ??= HudSizeGuideText;
                 if (keys == "O") action = $"Nền HUD {PrototypeHud.OpacityName}";
@@ -895,7 +944,6 @@ namespace TrekkingOnline.Prototype
                     keys = "M";
                     action = "Bản đồ";
                 }
-                float y = guideHeader.yMax + i * row + 2f * s;
                 float top = Mathf.Round(y + (row - keyH) * .5f);
                 if (i == 0)
                 {
@@ -910,14 +958,58 @@ namespace TrekkingOnline.Prototype
                 }
                 else
                 {
-                    float keyW = Mathf.Max(keyH, shortcutLabel.CalcSize(new GUIContent(keys)).x + 11f * s);
-                    clipped |= DrawKey(new Rect(left, top, keyW, keyH), keys, false);
+                    clipped |= DrawGuideEntry(keys, null, action, left, y, inner, row, keyH, col);
+                    continue;
                 }
-                Rect label = new(left + col, y, w - 2f * padding - col, row);
+                Rect label = new(left + col, y, inner - col, row);
                 GUI.Label(label, action, guideText);
                 clipped |= PrototypeHud.IsTextClipped(action, guideText, label.width);
             }
+
+            bool wristRow = WristGuideShown, surveyRow = SurveyGuideShown;
+            if (wristRow)
+            {
+                clipped |= compact
+                    ? DrawGuideEntry("T", null, "GPS cổ tay", left, LineTop(line, row, s), half, row, keyH, 0f)
+                    : DrawGuideEntry("T", null, "GPS cổ tay", left, LineTop(line++, row, s), inner, row, keyH, col);
+            }
+            if (surveyRow)
+            {
+                clipped |= compact
+                    ? DrawGuideEntry("F6", null, "VT-01", wristRow ? rightHalf : left, LineTop(line, row, s), half, row, keyH, 0f)
+                    : DrawGuideEntry("F6", null, "Biển / VT-01", left, LineTop(line++, row, s), inner, row, keyH, col);
+            }
+            if (compact && (wristRow || surveyRow)) line++;
+            if (SaveResumeGuideShown)
+                clipped |= DrawGuideEntry("F5", "F9", "Lưu / Tiếp tục", left, LineTop(line, row, s), inner, row, keyH, col);
             return clipped;
+        }
+
+        private float LineTop(int line, float row, float s) => guideHeader.yMax + line * row + 2f * s;
+
+        // Key cap(s) and action in one cell. labelColumn > 0 aligns the action to the shared label column (one row per line);
+        // 0 puts it just right of the caps (compact halves). secondKey adds a second cap, as in "F5 F9".
+        private bool DrawGuideEntry(string keys, string secondKey, string action, float x, float y, float width, float row,
+            float keyH, float labelColumn)
+        {
+            float s = PrototypeHud.Scale;
+            float top = Mathf.Round(y + (row - keyH) * .5f);
+            float keyW = Mathf.Max(keyH, shortcutLabel.CalcSize(new GUIContent(keys)).x + 11f * s);
+            bool clipped = DrawKey(new Rect(x, top, keyW, keyH), keys, false);
+            float capsRight = x + keyW;
+            if (secondKey != null)
+            {
+                float secondX = capsRight + Mathf.Round(3f * s);
+                float secondW = Mathf.Max(keyH, shortcutLabel.CalcSize(new GUIContent(secondKey)).x + 11f * s);
+                clipped |= DrawKey(new Rect(secondX, top, secondW, keyH), secondKey, false);
+                capsRight = secondX + secondW;
+            }
+            float labelX = labelColumn > 0f ? x + labelColumn : capsRight + Mathf.Round(6f * s);
+            Rect label = new(labelX, y, x + width - labelX, row);
+            GUI.Label(label, action, guideText);
+            clipped |= PrototypeHud.IsTextClipped(action, guideText, label.width);
+            // Caps must end before the label column, or they would sit under the action text.
+            return clipped | (labelColumn > 0f && capsRight > labelX - Mathf.Round(4f * s));
         }
 
         private bool DrawKey(Rect key, string text, bool highlighted)
