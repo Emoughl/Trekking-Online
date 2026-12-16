@@ -65,12 +65,18 @@ namespace TrekkingOnline.Prototype
         private int lookSensitivityPercent = HudPreferencesStore.LookSensitivityDefaultPercent;
         public int LookSensitivityPercent => lookSensitivityPercent;
 
+        // "Đảo trục Y" (GDD §26 p28): off by default (stock pitch sign). Remembered on disk, written back with every save, and
+        // handed to the camera only where extended controls bind. Mouse-only, no key.
+        private bool lookInvertYPreference;
+        public bool LookInvertYPreference => lookInvertYPreference;
+
         // Loads the remembered HUD size, background opacity, minimap, compass, guide fold and motion choices before the first HUD frame is drawn.
         private void Awake()
         {
             hudPreferences = new HudPreferencesStore(HudPreferencesStore.DefaultRoot);
             hudPreferences.Load(PrototypeHud.SizePresets, PrototypeHud.OpacityPresets, out int size, out int opacity, out minimapPreference,
-                out compassPreference, out guideFolded, out reducedMotionPreference, out lookSensitivityPercent);
+                out compassPreference, out guideFolded, out reducedMotionPreference, out lookSensitivityPercent,
+                out lookInvertYPreference);
             PrototypeHud.ApplySavedPresets(size, opacity);
             if (hudPreferences.LastLoadStatus == "unreadable" || hudPreferences.LastLoadStatus == "invalid"
                 || hudPreferences.LastLoadStatus == "partial")
@@ -88,7 +94,7 @@ namespace TrekkingOnline.Prototype
             }
             if (hudPreferences.TrySave(PrototypeHud.SizePresets[PrototypeHud.SizeIndex],
                     PrototypeHud.OpacityPresets[PrototypeHud.OpacityIndex], minimapPreference, compassPreference, guideFolded,
-                    reducedMotionPreference, lookSensitivityPercent, out string error))
+                    reducedMotionPreference, lookSensitivityPercent, lookInvertYPreference, out string error))
             {
                 HudPreferencesSaveCount++;
                 LastHudPreferencesError = null;
@@ -214,6 +220,7 @@ namespace TrekkingOnline.Prototype
             survival = survivalSystem;
             extendedControls = true;
             orbitCamera?.SetLookSensitivityPercent(lookSensitivityPercent);
+            orbitCamera?.SetInvertLookY(lookInvertYPreference);
             fieldMap?.SetMinimapEnabled(minimapPreference);
         }
 
@@ -741,16 +748,24 @@ namespace TrekkingOnline.Prototype
             SaveHudPreferences();
         }
 
-        // True when size, background, minimap, compass, motion and look sensitivity are all at their defaults
-        // (Mặc định, Đậm, Bật, Bật, Thường, 100%).
+        // Panel-only: "Đảo trục Y" Tắt / Bật. Applied to the camera at once and saved once; the current choice writes nothing.
+        private void SetLookInvertYChoice(bool invert)
+        {
+            lookInvertYPreference = invert;
+            orbitCamera?.SetInvertLookY(invert);
+            SaveHudPreferences();
+        }
+
+        // True when size, background, minimap, compass, motion, look sensitivity and "Đảo trục Y" are all at their defaults
+        // (Mặc định, Đậm, Bật, Bật, Thường, 100%, Tắt).
         public bool HudChoicesAtDefaults => PrototypeHud.IsDefaultSize && PrototypeHud.IsDefaultOpacity && minimapPreference
             && (fieldMap == null || fieldMap.MinimapEnabled) && compassPreference && !reducedMotionPreference
-            && lookSensitivityPercent == HudPreferencesStore.LookSensitivityDefaultPercent;
+            && lookSensitivityPercent == HudPreferencesStore.LookSensitivityDefaultPercent && !lookInvertYPreference;
 
-        // "Về mặc định": puts size, background, minimap, compass, motion and look sensitivity back to their defaults with
-        // one save. Nothing else (H guide fold, GPS watch, map, route, journal) changes: the H guide's remembered fold is a
-        // separate choice that this button neither resets nor counts, and its save writes that fold back unchanged. Writes
-        // nothing when the six choices are already default.
+        // "Về mặc định": puts size, background, minimap, compass, motion, look sensitivity and "Đảo trục Y" back to their
+        // defaults with one save. Nothing else (H guide fold, GPS watch, map, route, journal) changes: the H guide's remembered
+        // fold is a separate choice that this button neither resets nor counts, and its save writes that fold back unchanged.
+        // Writes nothing when the seven choices are already default.
         private bool ResetHudChoices()
         {
             bool changed = PrototypeHud.ResetSize();
@@ -779,6 +794,12 @@ namespace TrekkingOnline.Prototype
             {
                 lookSensitivityPercent = HudPreferencesStore.LookSensitivityDefaultPercent;
                 orbitCamera?.SetLookSensitivityPercent(lookSensitivityPercent);
+                changed = true;
+            }
+            if (lookInvertYPreference)
+            {
+                lookInvertYPreference = false;
+                orbitCamera?.SetInvertLookY(false);
                 changed = true;
             }
             if (changed)
@@ -817,12 +838,15 @@ namespace TrekkingOnline.Prototype
         // "Nhạy chuột" buttons exactly as the last repaint of the open panel drew them, with the HUD scale and screen size of
         // that repaint (zero/none otherwise). Every repaint forgets them first; opening or closing U forgets them too.
         private readonly Rect[] paintedLookSensitivity = new Rect[3];
+        // "Đảo trục Y" buttons of the same repaint (same scale and screen size record).
+        private readonly Rect[] paintedLookInvertY = new Rect[2];
         private float paintedLookScale;
         private int paintedLookWidth, paintedLookHeight;
 
         private void ClearPaintedLookSensitivity()
         {
             for (int i = 0; i < paintedLookSensitivity.Length; i++) paintedLookSensitivity[i] = Rect.zero;
+            for (int i = 0; i < paintedLookInvertY.Length; i++) paintedLookInvertY[i] = Rect.zero;
             paintedLookScale = 0f;
             paintedLookWidth = paintedLookHeight = 0;
         }
@@ -838,6 +862,18 @@ namespace TrekkingOnline.Prototype
             {
                 var rects = new Rect[3];
                 if (LookSensitivityPaintCurrent) System.Array.Copy(paintedLookSensitivity, rects, rects.Length);
+                return rects;
+            }
+        }
+
+        // Read-only (QA): the two "Đảo trục Y" button rects (Tắt, Bật) of the last repaint, under the same rule as
+        // LookSensitivityOptions; otherwise two empty rects. A new array per call.
+        public Rect[] LookInvertYOptions
+        {
+            get
+            {
+                var rects = new Rect[2];
+                if (LookSensitivityPaintCurrent) System.Array.Copy(paintedLookInvertY, rects, rects.Length);
                 return rects;
             }
         }
@@ -1013,6 +1049,8 @@ namespace TrekkingOnline.Prototype
             {
                 foreach (Rect old in paintedLookSensitivity)
                     if (old.width > 0f && old.Contains(pointer)) return true;
+                foreach (Rect old in paintedLookInvertY)
+                    if (old.width > 0f && old.Contains(pointer)) return true;
             }
             if (!HudPanelOuterRect().Contains(pointer))
             {
@@ -1071,6 +1109,14 @@ namespace TrekkingOnline.Prototype
                 if (percent != lookSensitivityPercent) SetLookSensitivityChoice(percent);
                 else survival?.ShowHudNotice($"Nhạy chuột: {percent}% · đang dùng");
             }
+            for (int i = 0; i < layout.LookInvertY.Length; i++)
+            {
+                if (!layout.LookInvertY[i].Contains(pointer) || !LookSensitivityPaintCurrent
+                    || paintedLookInvertY[i] != layout.LookInvertY[i]) continue;
+                bool invert = i == 1;
+                if (invert != lookInvertYPreference) SetLookInvertYChoice(invert);
+                else survival?.ShowHudNotice($"Đảo trục Y: {LookInvertYChoiceNames[i]} · đang dùng");
+            }
             if (layout.Reset.Contains(pointer))
             {
                 bool changed = ResetHudChoices();
@@ -1084,7 +1130,7 @@ namespace TrekkingOnline.Prototype
         {
             // Reset is the "Về mặc định" button, on the footer row under the right-hand Bật/Tắt/Giảm column.
             public Rect Panel, Header, Close, Footer, Reset;
-            public Rect[] Size, Opacity, Minimap, Compass, Motion, LookSensitivity;
+            public Rect[] Size, Opacity, Minimap, Compass, Motion, LookSensitivity, LookInvertY;
             // Non-button text: (rect, text, font size at 1080p). Buttons use 14 bold, the title 18 bold.
             public readonly List<(Rect rect, string text, int fontAt1080)> Texts = new();
         }
@@ -1095,8 +1141,10 @@ namespace TrekkingOnline.Prototype
         public static readonly string[] MotionChoiceNames = { "Thường", "Giảm" };
         // Index i is HudPreferencesStore.LookSensitivityPercents[i]: 70%, 100% (default), 140%.
         public static readonly string[] LookSensitivityChoiceNames = { "70%", "100%", "140%" };
+        // Index 0 = Tắt (default, stock pitch sign), 1 = Bật.
+        public static readonly string[] LookInvertYChoiceNames = { "Tắt", "Bật" };
         public const string ResetLabel = "Về mặc định";
-        private const int HudPanelRows = 6;
+        private const int HudPanelRows = 7;
         // Rows of the panel before "Chuyển động" was added. The panel top is still placed for this height, so the first
         // four rows (and the header and ×) keep their exact screen positions; the new row and the footer extend downward.
         private const int AnchorHudPanelRows = 4;
@@ -1139,6 +1187,7 @@ namespace TrekkingOnline.Prototype
             layout.Compass = Row(3, "La bàn", "dải trên cùng", CompassChoiceNames.Length);
             layout.Motion = Row(4, "Chuyển động", "đồng hồ GPS", MotionChoiceNames.Length);
             layout.LookSensitivity = Row(5, "Nhạy chuột", "Xoay góc nhìn", LookSensitivityChoiceNames.Length);
+            layout.LookInvertY = Row(6, "Đảo trục Y", "Kéo chuột dọc", LookInvertYChoiceNames.Length);
             float footerTop = p.y + headerH + rowH * HudPanelRows;
             // Still the column of the two-button rows' right-hand button, as before the three-button row was added.
             Rect right = layout.Motion[layout.Motion.Length - 1];
@@ -1211,7 +1260,9 @@ namespace TrekkingOnline.Prototype
             clipped |= Buttons(layout.Motion, MotionChoiceNames, reducedMotionPreference ? 1 : 0);
             clipped |= Buttons(layout.LookSensitivity, LookSensitivityChoiceNames,
                 System.Array.IndexOf(HudPreferencesStore.LookSensitivityPercents, lookSensitivityPercent));
+            clipped |= Buttons(layout.LookInvertY, LookInvertYChoiceNames, lookInvertYPreference ? 1 : 0);
             System.Array.Copy(layout.LookSensitivity, paintedLookSensitivity, paintedLookSensitivity.Length);
+            System.Array.Copy(layout.LookInvertY, paintedLookInvertY, paintedLookInvertY.Length);
             paintedLookScale = s;
             paintedLookWidth = PrototypeHud.ScreenWidth;
             paintedLookHeight = PrototypeHud.ScreenHeight;

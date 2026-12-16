@@ -27,6 +27,11 @@ namespace TrekkingOnline.Prototype
         public float LookSensitivity => lookSensitivity;
         internal static float LookSensitivityGain(int percent) => percent == 70 ? .14f : percent == 140 ? .28f : DefaultLookSensitivity;
         internal void SetLookSensitivityPercent(int percent) => lookSensitivity = LookSensitivityGain(percent);
+        // "Đảo trục Y": flips only the sign of the right-mouse vertical delta for pitch (1P and 3P alike). Off is the stock
+        // sign. Changing it moves nothing by itself; only later mouse movement turns the other way. Yaw is untouched.
+        private bool invertLookY;
+        public bool InvertLookY => invertLookY;
+        internal void SetInvertLookY(bool invert) => invertLookY = invert;
         private const float ObstructionRadius = 0.2f;
         private const float ObstructionPadding = 0.05f;
 
@@ -135,7 +140,7 @@ namespace TrekkingOnline.Prototype
             yaw = Mathf.Repeat(yaw + delta.x, 360f);
             float minPitch = IsFirstPerson ? -60f : (smoothTerrainFollow ? -8f : 10f);
             const float maxPitch = 65f;
-            pitch = Mathf.Clamp(pitch - delta.y, minPitch, maxPitch);
+            pitch = Mathf.Clamp(invertLookY ? pitch + delta.y : pitch - delta.y, minPitch, maxPitch);
         }
 
         private void LateUpdate()

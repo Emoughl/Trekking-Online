@@ -26,6 +26,9 @@ namespace TrekkingOnline.Prototype
         // PC mouse look sensitivity (GDD §26 p28), v6: 70, 100 or 140 percent. 0 (absent), any other value, or any file
         // older than v6 means the default, 100. A control preference only; no expedition or gameplay data.
         public int lookSensitivityPercent;
+        // "Đảo trục Y" (GDD §26 p28): optional within v6. 1 = off, 2 = on; 0 (absent), any other value or a pre-v6 file means off.
+        // Builds that predate it ignore the field and keep loading the rest.
+        public int lookInvertYState;
     }
 
     // Small settings file for the HUD size and background-opacity presets, the N minimap choice, the compass strip choice
@@ -77,6 +80,11 @@ namespace TrekkingOnline.Prototype
         // back unchanged, so a caller that does not know it never resets it.
         public int LookSensitivityPercent { get; private set; } = LookSensitivityDefaultPercent;
 
+        public const int LookInvertYOff = 1;
+        public const int LookInvertYOn = 2;
+        // The vertical mouse-look inversion last loaded or saved by this instance; the older TrySave overloads write it back.
+        public bool LookInvertY { get; private set; }
+
         public static bool IsLookSensitivityPercent(int percent) => Array.IndexOf(LookSensitivityPercents, percent) >= 0;
         // Returns preset indices; each is -1 when that value is absent or invalid (caller keeps its default).
         // minimapEnabled and compassEnabled are false only for a saved "hidden" choice; absent or invalid means shown.
@@ -101,6 +109,15 @@ namespace TrekkingOnline.Prototype
         public void Load(int[] sizePresets, int[] opacityPresets, out int sizeIndex, out int opacityIndex, out bool minimapEnabled,
             out bool compassEnabled, out bool guideFolded, out bool reducedMotion, out int lookSensitivityPercent)
         {
+            Load(sizePresets, opacityPresets, out sizeIndex, out opacityIndex, out minimapEnabled, out compassEnabled,
+                out guideFolded, out reducedMotion, out lookSensitivityPercent, out _);
+        }
+
+        // Same, plus "Đảo trục Y": true only for a saved "on" value; absent or invalid means off (the stock pitch sign).
+        public void Load(int[] sizePresets, int[] opacityPresets, out int sizeIndex, out int opacityIndex, out bool minimapEnabled,
+            out bool compassEnabled, out bool guideFolded, out bool reducedMotion, out int lookSensitivityPercent, out bool lookInvertY)
+        {
+            lookInvertY = LookInvertY = false;
             lookSensitivityPercent = LookSensitivityPercent = LookSensitivityDefaultPercent;
             reducedMotion = false;
             ReducedMotion = false;
@@ -151,15 +168,21 @@ namespace TrekkingOnline.Prototype
             // Files older than v6 never carry the field; whatever is there is ignored, not counted as an error.
             bool lookKnown = data.schemaVersion >= 6 && data.lookSensitivityPercent != 0;
             bool lookValid = !lookKnown || IsLookSensitivityPercent(data.lookSensitivityPercent);
+            // Like lookSensitivityPercent, only a v6+ file can carry it; an older file's stray value is ignored, not an error.
+            int invertState = data.schemaVersion >= 6 ? data.lookInvertYState : 0;
+            bool invertValid = invertState == 0 || invertState == LookInvertYOff || invertState == LookInvertYOn;
             minimapEnabled = data.minimapState != MinimapHidden;
             compassEnabled = data.compassState != CompassHidden;
             guideFolded = data.guideState == GuideFolded;
             reducedMotion = ReducedMotion = data.motionState == MotionReduced;
             lookSensitivityPercent = LookSensitivityPercent = lookKnown && lookValid ? data.lookSensitivityPercent : LookSensitivityDefaultPercent;
-            LastLoadStatus = sizeIndex >= 0 && opacityIndex >= 0 && minimapValid && compassValid && guideValid && motionValid && lookValid ? "loaded"
+            lookInvertY = LookInvertY = invertState == LookInvertYOn;
+            LastLoadStatus = sizeIndex >= 0 && opacityIndex >= 0 && minimapValid && compassValid && guideValid && motionValid && lookValid
+                && invertValid ? "loaded"
                 : sizeIndex >= 0 || opacityIndex >= 0 || data.minimapState != 0 && minimapValid
                     || data.compassState != 0 && compassValid || data.guideState != 0 && guideValid
-                    || data.motionState != 0 && motionValid || lookKnown && lookValid ? "partial" : "invalid";
+                    || data.motionState != 0 && motionValid || lookKnown && lookValid
+                    || invertState != 0 && invertValid ? "partial" : "invalid";
         }
 
         // Writes the current presets, minimap, compass and guide fold choices via a temporary file. Returns false (with a short
@@ -182,6 +205,14 @@ namespace TrekkingOnline.Prototype
         public bool TrySave(int hudSizePercent, int panelOpacityPercent, bool minimapEnabled, bool compassEnabled, bool guideFolded,
             bool reducedMotion, int lookSensitivityPercent, out string error)
         {
+            return TrySave(hudSizePercent, panelOpacityPercent, minimapEnabled, compassEnabled, guideFolded, reducedMotion,
+                lookSensitivityPercent, LookInvertY, out error);
+        }
+
+        // Same, plus "Đảo trục Y".
+        public bool TrySave(int hudSizePercent, int panelOpacityPercent, bool minimapEnabled, bool compassEnabled, bool guideFolded,
+            bool reducedMotion, int lookSensitivityPercent, bool lookInvertY, out string error)
+        {
             error = null;
             if (!IsLookSensitivityPercent(lookSensitivityPercent)) lookSensitivityPercent = LookSensitivityDefaultPercent;
             var data = new HudPreferencesData
@@ -193,7 +224,8 @@ namespace TrekkingOnline.Prototype
                 compassState = compassEnabled ? CompassShown : CompassHidden,
                 guideState = guideFolded ? GuideFolded : GuideExpanded,
                 motionState = reducedMotion ? MotionReduced : MotionRegular,
-                lookSensitivityPercent = lookSensitivityPercent
+                lookSensitivityPercent = lookSensitivityPercent,
+                lookInvertYState = lookInvertY ? LookInvertYOn : LookInvertYOff
             };
 
             string temp = FilePath + ".tmp";
@@ -211,6 +243,7 @@ namespace TrekkingOnline.Prototype
                 }
                 ReducedMotion = reducedMotion;
                 LookSensitivityPercent = lookSensitivityPercent;
+                LookInvertY = lookInvertY;
                 return true;
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException
