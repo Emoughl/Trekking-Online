@@ -668,8 +668,18 @@ namespace TrekkingOnline.Prototype
                 if (!CanChooseStationWater(Keyboard.current)) return null;
                 if (Time.unscaledTime >= stationWaterConfirmUntil)
                     return stationWaterKey.displayName.ToUpperInvariant() + " · Nước";
-                return survival.WaterBottle.RemainingSips == WaterBottleState.LightSips ? "Nhẹ 1/3" : "Đầy 3/3";
+                return StationWaterCarryConfirmation(survival.WaterBottle, compact: false);
             }
+        }
+
+        // Display only. Use the same single moving-stamina factor as exertion; the F slot still shows the real sip count.
+        private static string StationWaterCarryConfirmation(WaterBottleState bottle, bool compact)
+        {
+            float fullFactor = new WaterBottleState(WaterBottleState.CapacitySips).MovingStaminaFactor;
+            int lighterPercent = (int)System.MathF.Round(100f * (1f - bottle.MovingStaminaFactor / fullFactor));
+            if (lighterPercent == 0)
+                return compact ? "Mức gốc" : "Hao sức gốc";
+            return compact ? $"Ít hao {lighterPercent}%" : $"Hao sức −{lighterPercent}%";
         }
 
         private void ReadMotionInputs(Keyboard keyboard)
@@ -1572,8 +1582,14 @@ namespace TrekkingOnline.Prototype
                         iconAccent: !bottle.IsEmpty ? new Color(0.32f, 0.72f, 0.90f, 1f) : PrototypeHud.FlagRed);
                     string stationCue = StationWaterCueText;
                     if (stationCue != null)
-                        clipped |= DrawPlaceCue(ButtonRect(4), stationCue, strong: true,
-                            selected: Time.unscaledTime < stationWaterConfirmUntil, out _);
+                    {
+                        Rect waterSlot = ButtonRect(4);
+                        bool confirming = Time.unscaledTime < stationWaterConfirmUntil;
+                        // Keep the original one-slot tab: some Game View sizes/fonts fit only the short confirmation.
+                        if (confirming && cueStyle.CalcSize(new GUIContent(stationCue)).x + 2f > waterSlot.width)
+                            stationCue = StationWaterCarryConfirmation(bottle, compact: true);
+                        clipped |= DrawPlaceCue(waterSlot, stationCue, strong: true, selected: confirming, out _);
+                    }
                     else if (stationWaterKey != null && !OtherOverlayOpen && !IsHudPanelOpen
                         && survival.CampMealCueText(stationWaterKey.displayName.ToUpperInvariant()) is string mealCue)
                         clipped |= DrawPlaceCue(ButtonRect(4), mealCue, strong: true,
