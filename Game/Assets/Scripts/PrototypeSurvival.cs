@@ -381,6 +381,81 @@ namespace TrekkingOnline.Prototype
         private Func<double> coatWetness;
         private Func<Vector3, bool, bool> rainCover;
         private Func<bool> coldExposureWarning;
+        // Read only for where the open C sheet may grow (the route card's last drawn rect); never drives the route.
+        private PrototypeRoute route;
+
+        // GDD v0.3 §20 p22: coexisting body warnings read together in the open C sheet. The banner keeps showing only the
+        // single most urgent one, unchanged. Same stock conditions, no new thresholds: exhausted, dehydrated, and the
+        // course's latched cold exposure while really outside rain cover. Always this order; each at most once.
+        internal enum ConditionWarning { Exhausted, Dehydrated, ColdExposed }
+        internal enum ConditionWarningLayout { None, Rows, Combined, Title }
+        internal const int MaxConditionWarnings = 3;
+        internal const string ConditionWarningCombinedPrefix = "Cảnh báo";
+        private readonly ConditionWarning[] conditionWarnings = new ConditionWarning[MaxConditionWarnings];
+        private readonly Rect[] conditionWarningRects = new Rect[MaxConditionWarnings];
+        // Read-only observation of the last C repaint (QA): the layout used, how many warnings it showed, and their rects.
+        internal ConditionWarningLayout LastConditionWarningLayout { get; private set; }
+        internal int LastConditionWarningCount { get; private set; }
+        internal ConditionWarning GetLastConditionWarning(int index) => conditionWarnings[index];
+        internal Rect GetLastConditionWarningRect(int index) => conditionWarningRects[index];
+
+        // Live list in priority order; returns the count. Allocation-free.
+        internal int CollectConditionWarnings(ConditionWarning[] into)
+        {
+            int count = 0;
+            if (IsExhausted) into[count++] = ConditionWarning.Exhausted;
+            if (IsDehydrated) into[count++] = ConditionWarning.Dehydrated;
+            if (coldExposureWarning != null && coldExposureWarning() && !IsUnderRainCover) into[count++] = ConditionWarning.ColdExposed;
+            return count;
+        }
+
+        // Row label and the stock advice, shortened.
+        internal static string ConditionWarningLabel(ConditionWarning warning) => warning switch
+        {
+            ConditionWarning.Exhausted => "Sắp kiệt sức",
+            ConditionWarning.Dehydrated => "Đang khát",
+            _ => "Lạnh ướt lâu"
+        };
+
+        internal static string ConditionWarningAdvice(ConditionWarning warning, bool swimming) => warning switch
+        {
+            ConditionWarning.Exhausted => swimming ? "Bơi về bờ" : "Đi chậm · Nghỉ E",
+            ConditionWarning.Dehydrated => "Uống nước · F",
+            _ => "Tìm chỗ trú"
+        };
+
+        internal static string ConditionWarningShort(ConditionWarning warning) => warning switch
+        {
+            ConditionWarning.Exhausted => "Kiệt sức",
+            ConditionWarning.Dehydrated => "Khát",
+            _ => "Lạnh ướt"
+        };
+
+        // "Cảnh báo · Kiệt sức · Khát · Lạnh ướt" for the first count entries, in order.
+        internal static string ConditionWarningSummary(ConditionWarning[] warnings, int count)
+        {
+            string text = ConditionWarningCombinedPrefix;
+            for (int i = 0; i < count; i++) text += " · " + ConditionWarningShort(warnings[i]);
+            return text;
+        }
+
+        // Highest y the open C sheet may reach: under the route card as last drawn, else under the minimap/clock block.
+        private float ConditionSheetCeiling()
+        {
+            if (route != null && route.PanelRect.width > 0f) return route.PanelRect.yMax + PrototypeHud.PanelGap;
+            return fieldMap != null ? fieldMap.RightRailTop : PrototypeHud.Margin;
+        }
+
+        // The layout that fits above the stock sheet (whose top is stockTop): one row each, else one combined row, else
+        // the list in the header line (no growth). None when there is no warning, so the panel stays exactly stock.
+        internal static ConditionWarningLayout ChooseConditionWarningLayout(int count, float stockTop, float ceiling,
+            float detailH, float gap)
+        {
+            if (count <= 0) return ConditionWarningLayout.None;
+            if (stockTop - (count * detailH + gap) >= ceiling) return ConditionWarningLayout.Rows;
+            if (count > 1 && stockTop - (detailH + gap) >= ceiling) return ConditionWarningLayout.Combined;
+            return ConditionWarningLayout.Title;
+        }
 
         // The course already owns the latched exposure warning and its clearing thresholds.
         internal void SetColdExposureWarning(Func<bool> latched) => coldExposureWarning = latched;
@@ -429,6 +504,7 @@ namespace TrekkingOnline.Prototype
             Func<Vector3, bool> isAtWaterSource = null)
         {
             fieldMap = GetComponent<PrototypeFieldMap>();
+            route = GetComponent<PrototypeRoute>();
             walker = player;
             orbitCamera = camera;
             restSpotCheck = isAtRestSpot;
@@ -790,6 +866,7 @@ namespace TrekkingOnline.Prototype
             else
             {
                 ConditionDetailRect = Rect.zero;
+                ClearConditionWarningObservation();
             }
 
             LastSurvivalTextClipped = clipped;
@@ -993,6 +1070,18 @@ namespace TrekkingOnline.Prototype
 
             float height = pad * 2f + headerH + Mathf.Round(6f * scale) + rowH * 3f
                 + Mathf.Round(6f * scale) + telemetryH + Mathf.Round(10f * scale) + detailH * (TrailEnergyEnabled ? 7f : 6f);
+            // Warnings go between the header and the meters and the sheet grows upward by exactly that block, so every stock
+            // row below keeps its screen position. Nothing changes when there is no warning.
+            int warningCount = CollectConditionWarnings(conditionWarnings);
+            float warningGap = Mathf.Round(4f * scale);
+            ConditionWarningLayout warningLayout = ChooseConditionWarningLayout(warningCount,
+                Screen.height - margin - height, ConditionSheetCeiling(), detailH, warningGap);
+            float warningBlock = warningLayout == ConditionWarningLayout.Rows ? warningCount * detailH + warningGap
+                : warningLayout == ConditionWarningLayout.Combined ? detailH + warningGap : 0f;
+            height += warningBlock;
+            ClearConditionWarningObservation();
+            LastConditionWarningLayout = warningLayout;
+            LastConditionWarningCount = warningCount;
             Rect panel = new(Screen.width - margin - width, Screen.height - margin - height, width, height);
             ConditionDetailRect = panel;
 
@@ -1003,7 +1092,8 @@ namespace TrekkingOnline.Prototype
             float innerW = width - pad * 2f;
             bool clipped = false;
 
-            const string title = "Tình trạng cơ thể";
+            string title = warningLayout == ConditionWarningLayout.Title
+                ? ConditionWarningSummary(conditionWarnings, warningCount) : "Tình trạng cơ thể";
             const string closeHint = "[C] Đóng";
             float closeW = Mathf.Round(66f * scale);
             Rect titleRect = new(x, y, innerW - closeW, headerH);
@@ -1014,6 +1104,34 @@ namespace TrekkingOnline.Prototype
             y += headerH + Mathf.Round(2f * scale);
             PrototypeHud.Fill(new Rect(x, y, innerW, 1f), PrototypeHud.Divider);
             y += Mathf.Round(4f * scale);
+
+            if (warningLayout == ConditionWarningLayout.Rows)
+            {
+                bool swimming = walker.IsSurfaceSwimming;
+                for (int i = 0; i < warningCount; i++)
+                {
+                    conditionWarningRects[i] = new Rect(x, y, innerW, detailH);
+                    clipped |= Detail(ConditionWarningLabel(conditionWarnings[i]), ConditionWarningAdvice(conditionWarnings[i], swimming));
+                }
+            }
+            else if (warningLayout == ConditionWarningLayout.Combined)
+            {
+                string summary = ConditionWarningSummary(conditionWarnings, warningCount);
+                Rect summaryRect = new(x, y, innerW, detailH);
+                for (int i = 0; i < warningCount; i++) conditionWarningRects[i] = summaryRect;
+                GUI.Label(summaryRect, summary, valueLabel);
+                clipped |= PrototypeHud.IsTextClipped(summary, valueLabel, summaryRect.width);
+                y += detailH;
+            }
+            else if (warningLayout == ConditionWarningLayout.Title)
+            {
+                for (int i = 0; i < warningCount; i++) conditionWarningRects[i] = titleRect;
+            }
+            if (warningBlock > 0f)
+            {
+                PrototypeHud.Fill(new Rect(x, y, innerW, 1f), PrototypeHud.Divider);
+                y += warningGap;
+            }
 
             clipped |= DrawStaminaBar(x, y, innerW, rowH);
             y += rowH;
@@ -1071,6 +1189,13 @@ namespace TrekkingOnline.Prototype
                 return PrototypeHud.IsTextClipped(name, telemetryStyle, leftRect.width)
                     || PrototypeHud.IsTextClipped(value, valueLabel, rightRect.width);
             }
+        }
+
+        private void ClearConditionWarningObservation()
+        {
+            LastConditionWarningLayout = ConditionWarningLayout.None;
+            LastConditionWarningCount = 0;
+            for (int i = 0; i < MaxConditionWarnings; i++) conditionWarningRects[i] = Rect.zero;
         }
 
         private bool DrawStaminaBar(float x, float y, float width, float rowH)
