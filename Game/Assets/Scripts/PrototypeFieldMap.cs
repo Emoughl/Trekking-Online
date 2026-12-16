@@ -136,6 +136,13 @@ namespace TrekkingOnline.Prototype
         private GUIStyle titleStyle;
         private GUIStyle miniNorthStyle;
         private GUIStyle miniFooterStyle;
+        // Clock row text as drawn: miniFooterStyle with word wrap off, so the row can never break into a second line over
+        // the pill edges. miniFooterStyle (wrap on, as stock) is kept only to ask the wrap layout whether a text stays on
+        // one line.
+        private GUIStyle clockRowStyle;
+        // Reused for clock-row fit checks, which run only when the cached text is rebuilt (no per-frame allocation).
+        private readonly GUIContent clockFitContent = new();
+        private bool cachedClockRowClipped;
         private GUIStyle fullCloseStyle;
         private GUIStyle fullFooterStyle;
         private int cachedScaleKey;
@@ -1215,6 +1222,28 @@ namespace TrekkingOnline.Prototype
             }
         }
 
+        // DrawShadowLabel draws a copy 1 px to the right, so a fitting line needs that pixel too.
+        internal const float ClockRowShadowOffset = 1f;
+
+        // Same-line fit for the clock row. Raw CalcSize alone can accept a text that the label then wraps: it measures one
+        // unwrapped line (word wrap is ignored), the shared IsTextClipped allows 1.5 px over, and Unity 6's IMGUI wrap
+        // layout can break a line whose CalcSize width is inside the rect (native 1080p: "07:02 · Không mưa · 11°C" ≈ 190
+        // of 196 px, still wrapped). So a text fits only when its CalcSize width plus the shadow pixel is inside the
+        // width AND the wrap layout at that width still gives a single line.
+        internal static bool ClockRowLineFits(float calcWidth, float wrappedHeight, float singleLineHeight, float textWidth)
+            => calcWidth + ClockRowShadowOffset <= textWidth && wrappedHeight <= singleLineHeight + .5f;
+
+        // Measures with the real styles; called only while the cached text is rebuilt.
+        private bool ClockRowTextFits(string text, float textWidth)
+        {
+            clockFitContent.text = text;
+            float calcWidth = clockRowStyle.CalcSize(clockFitContent).x;
+            float singleLine = clockRowStyle.CalcHeight(clockFitContent, 100000f);
+            float wrapped = miniFooterStyle.CalcHeight(clockFitContent, textWidth - ClockRowShadowOffset);
+            clockFitContent.text = null;
+            return ClockRowLineFits(calcWidth, wrapped, singleLine, textWidth);
+        }
+
         // Real world-clock time under the minimap, with a small drawn clock face whose hands follow the same time.
         // The text is rebuilt only when the world minute, weather phase, rounded air °C or text fit (width, font size) changes.
         private void DrawClockRow()
@@ -1239,7 +1268,7 @@ namespace TrekkingOnline.Prototype
                 airCelsius = whole;
             }
             // Width and font size together: a HUD size or resolution change re-checks which °C form fits.
-            int widthKey = Mathf.RoundToInt(textWidth) * 256 + miniFooterStyle.fontSize;
+            int widthKey = Mathf.RoundToInt(textWidth) * 256 + clockRowStyle.fontSize;
             if (minute != cachedClockMinute || cachedClockText == null || !ReferenceEquals(suffix, cachedWeatherSuffix)
                 || airCelsius != cachedAirCelsius || widthKey != cachedClockTextWidthKey)
             {
@@ -1255,9 +1284,11 @@ namespace TrekkingOnline.Prototype
                     string temperature = airCelsius.ToString(System.Globalization.CultureInfo.InvariantCulture) + "°C";
                     string full = cachedClockRowText + " · " + temperature;
                     string compact = cachedClockRowText + " " + temperature;
-                    if (!PrototypeHud.IsTextClipped(full, miniFooterStyle, textWidth)) cachedClockRowText = full;
-                    else if (!PrototypeHud.IsTextClipped(compact, miniFooterStyle, textWidth)) cachedClockRowText = compact;
+                    if (ClockRowTextFits(full, textWidth)) cachedClockRowText = full;
+                    else if (ClockRowTextFits(compact, textWidth)) cachedClockRowText = compact;
                 }
+                // Clock and weather always stay; if even they do not fit, the row stays one line and reports it.
+                cachedClockRowClipped = !ClockRowTextFits(cachedClockRowText, textWidth);
             }
             MinimapClockRowRect = row;
 
@@ -1274,7 +1305,7 @@ namespace TrekkingOnline.Prototype
             PrototypeHud.DrawLine(c, c + new Vector2(Mathf.Sin(minuteAngle), -Mathf.Cos(minuteAngle)) * face * .36f, 1.3f, PrototypeHud.Accent);
 
             Rect textRect = new(textLeft, row.y, textWidth, row.height);
-            PrototypeHud.DrawShadowLabel(textRect, cachedClockRowText, miniFooterStyle);
+            PrototypeHud.DrawShadowLabel(textRect, cachedClockRowText, clockRowStyle);
             // Outer-layer wetness (ValleyTrail weather): a thin fill along the bottom of the pill, only while wet.
             float wet = weather != null ? weather.OuterWetnessForDisplay : 0f;
             if (wet > 0f)
@@ -1285,7 +1316,7 @@ namespace TrekkingOnline.Prototype
                 PrototypeHud.DrawRoundedRect(new Rect(track.x, track.y, Mathf.Max(barH, track.width * Mathf.Clamp01(wet)), barH),
                     WetnessFill, barH * .5f);
             }
-            LastMinimapTextClipped = PrototypeHud.IsTextClipped(cachedClockRowText, miniFooterStyle, textRect.width);
+            LastMinimapTextClipped = cachedClockRowClipped;
             GUI.depth = previousDepth;
         }
 
@@ -1737,6 +1768,9 @@ namespace TrekkingOnline.Prototype
                 alignment = TextAnchor.MiddleLeft,
                 normal = { textColor = PrototypeHud.Cream }
             };
+            clockRowStyle = new GUIStyle(miniFooterStyle) { wordWrap = false };
+            // New styles may measure differently: the clock row text is fitted again on its next draw.
+            cachedClockTextWidthKey = -1;
         }
 
         private static void DrawPlayerArrow(Vector2 center, Vector2 forward, Vector2 side, float length, float wingSpan)
