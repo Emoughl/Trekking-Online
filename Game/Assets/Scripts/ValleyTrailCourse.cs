@@ -268,6 +268,8 @@ namespace TrekkingOnline.Prototype
             Func<Vector3, bool, bool> rainCover = trailheadShelter != null || camp || canCarryShelter ? IsCoveredFromRain : null;
             weather.Initialize(player, route, survival, worldClock, junction,
                 rainCover, shelterHint, orbitCamera.transform, rainParticlesEnabled);
+            weather.FitRainShell(hikerVisual);
+            controls.SetRainShellWeather(weather);
             activeTrip.SetWeather(weather);
             // Same coat state and the same roof/tent cover the weather uses, so recovery and wetting never disagree.
             survival.SetWetCoatRecovery(() => weather.Model.OuterWetness01, rainCover);

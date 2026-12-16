@@ -12,7 +12,7 @@ namespace TrekkingOnline.Prototype
     //   Null: no roofed place in this scene.
     // - Time: weather advances by World Clock deltas. A backwards or oversize clock jump (restore, edit) is skipped,
     //   never applied as weather time.
-    // - Nothing here is saved. ActiveTrip F5/F9 does not carry weather yet; see Capture/TryRestore for later wiring.
+    // - The active trip saves weather as usual. The optional outer rain shell is strictly session-only.
     public sealed class PrototypeValleyWeather : MonoBehaviour
     {
         public const float TriggerRadius = 14f;
@@ -37,6 +37,20 @@ namespace TrekkingOnline.Prototype
         private Vector3 junction;
         private Transform viewTransform;
         private bool initialized;
+        private ValleyRainShellVisual rainShell;
+
+        public bool RainShellAvailable => initialized && isActiveAndEnabled && rainShell != null && rainShell.HasFittingMesh;
+        // The fitted renderer alone carries state. Normal first-person hides the whole hiker, not the equipment choice.
+        public bool IsRainShellWorn => RainShellAvailable && rainShell.IsInstalledWorn;
+        internal void FitRainShell(PrototypeHikerVisual hiker) => rainShell = ValleyRainShellVisual.TryCreate(hiker);
+
+        internal bool TryToggleRainShell() => RainShellAvailable && rainShell.SetWorn(!IsRainShellWorn);
+        private void StowRainShell()
+        {
+            if (rainShell != null) rainShell.SetWorn(false);
+        }
+
+        private void OnDisable() => StowRainShell();
 
         private double lastWorldSeconds = double.NaN;
         private ValleyRainModel.Phase lastPhase;
@@ -94,6 +108,7 @@ namespace TrekkingOnline.Prototype
         // R: a new hike. Dry layer, the shower is available again at the junction.
         private void HandleRespawned()
         {
+            StowRainShell();
             HistoryKnown = true;
             Model.ResetForNewHike();
             lastPhase = Model.CurrentPhase;
@@ -102,9 +117,7 @@ namespace TrekkingOnline.Prototype
             if (rain != null) rain.Clear();
         }
 
-        // ---- Later integration (not wired: no save-schema change in this patch) ----
-        // F5 would store Capture() next to the trip; F9 would call TryRestore after the clock restore, then
-        // ResyncClock so the restore jump is not counted as weather time.
+        // F5 records weather only; accepted F9 restores it and always stows this session's shell.
         public ValleyRainModel.Snapshot Capture() => Model.Capture();
 
         public bool TryRestore(ValleyRainModel.Snapshot snapshot)
@@ -125,6 +138,7 @@ namespace TrekkingOnline.Prototype
         // No transition notices for the restored state (no replayed "rain starts"/"stopped"/band), no offline time.
         private void AfterRestore(bool historyKnown)
         {
+            StowRainShell();
             HistoryKnown = historyKnown;
             lastPhase = Model.CurrentPhase;
             lastWetnessBand = ValleyRainModel.WetnessBand(Model.OuterWetness01);
@@ -157,7 +171,7 @@ namespace TrekkingOnline.Prototype
             IsSheltered = IsCoveredNow();
             ValleyRainModel.Exposure exposure = IsSheltered ? ValleyRainModel.Exposure.Sheltered : ValleyRainModel.Exposure.Exposed;
             // Refused steps (clock restored backwards, or a jump larger than one frame can produce) change nothing.
-            if (step > 0d) Model.Advance(step, exposure);
+            if (step > 0d) Model.Advance(step, exposure, IsRainShellWorn);
 
             if (Model.CurrentPhase != lastPhase)
             {

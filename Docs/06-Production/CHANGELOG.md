@@ -9,6 +9,13 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Áo mưa mặc ngoài trên ValleyTrail
+
+- Khi đứng yên trên nền hợp lệ, bấm L để mặc hoặc cất áo mưa. Áo có cổ, hai tay và đường may riêng, hiện trên nhân vật ở góc nhìn thứ ba. Không thể đổi áo trong lúc di chuyển, nghỉ hay khi giao diện khác đang giữ phím.
+- Ngoài trời, mặc áo giảm 45% tốc độ bị ướt do mưa; khi trời tạnh mà vẫn mặc, lớp áo bên trong khô chậm hơn 35%. Trong lúc trú dưới mái khi trời đang mưa, cách tính cũ giữ nguyên. Đổi áo không làm khô tức thì.
+- R và F9 thành công cất áo về trạng thái ban đầu. F5/F9 vẫn lưu và khôi phục độ ướt như trước, không thêm trường lưu cho áo.
+- **Kiểm thử:** 91/91 chức năng, 23/23 lắp áo và khung hình native, 16/16 tư thế ngồi trong lều cố định trên Unity Mac Intel. Không tạo bản .app mới.
+
 ### 2026-12-16 — Chỉ đường tới bờ suối lọc nước
 
 - Ghim nước trên bản đồ lớn trỏ tới chỗ đứng khô trên bờ tây thay vì giữa dòng. Có biển gỗ giọt nước và mũi tên ở lối rẽ; đây là đoạn ghé tùy chọn, không đổi mục tiêu hay đường chính.

@@ -39,6 +39,9 @@ namespace TrekkingOnline.Prototype
         public const double DryingPerWorldSecond = 1d / (100d * 60d);
         // Sheltered while it still rains (damp air inside the tent): drying runs at this fraction of the dry rate.
         public const double ShelteredInRainDryingFactor = .5d;
+        // Worn above the existing layer: less fresh rain gets through, but trapped dampness dries more slowly.
+        public const double RainShellWettingFactor = .55d;
+        public const double RainShellDryingFactor = .65d;
         // Largest single step accepted. One PrototypeWorldClock frame is at most 1 real second at <= 1440x, so a
         // larger jump is a clock restore or edit, not elapsed weather, and is refused (state unchanged).
         public const double MaxStepWorldSeconds = 1440d;
@@ -87,7 +90,9 @@ namespace TrekkingOnline.Prototype
         // Moves weather and wetness forward by worldSeconds of in-game time. Refused (false, state untouched) for
         // NaN, infinite, negative, or steps over MaxStepWorldSeconds, or an undefined exposure. Zero is a no-op.
         // A step that crosses the end of the shower is split so the rain part and the dry part use their own rates.
-        public bool Advance(double worldSeconds, Exposure exposure)
+        public bool Advance(double worldSeconds, Exposure exposure) => Advance(worldSeconds, exposure, false);
+
+        internal bool Advance(double worldSeconds, Exposure exposure, bool rainShellWorn)
         {
             if (double.IsNaN(worldSeconds) || double.IsInfinity(worldSeconds) || worldSeconds < 0d
                 || worldSeconds > MaxStepWorldSeconds
@@ -106,7 +111,8 @@ namespace TrekkingOnline.Prototype
                     // Exact integral of the trapezoid intensity over the slice: the result does not depend on how
                     // the time is sliced into frames (up to floating-point rounding).
                     double rainDose = IntensityIntegral(RainElapsedWorldSeconds + rainPart) - IntensityIntegral(RainElapsedWorldSeconds);
-                    OuterWetness01 = Clamp01(OuterWetness01 + WettingPerWorldSecond * rainDose);
+                    double wetting = WettingPerWorldSecond * rainDose;
+                    OuterWetness01 = Clamp01(OuterWetness01 + (rainShellWorn ? wetting * RainShellWettingFactor : wetting));
                 }
                 else
                 {
@@ -123,7 +129,9 @@ namespace TrekkingOnline.Prototype
 
             if (remaining > 0d && CurrentPhase != Phase.Raining)
             {
-                OuterWetness01 = Clamp01(OuterWetness01 - DryingPerWorldSecond * remaining);
+                double drying = DryingPerWorldSecond * remaining;
+                if (rainShellWorn && CurrentPhase == Phase.RainOver) drying *= RainShellDryingFactor;
+                OuterWetness01 = Clamp01(OuterWetness01 - drying);
             }
             if (OuterWetness01 < 1e-12) OuterWetness01 = 0d;
             return true;

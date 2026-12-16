@@ -25,6 +25,7 @@ namespace TrekkingOnline.Prototype
         private PrototypeLookoutPhoto lookoutPhoto;
         private ValleyTrekkingPole trekkingPole;
         private ValleyPortableShelter portableShelter;
+        private PrototypeValleyWeather rainShellWeather;
         private Rect guideHeader;
         // The player's own fold choice (H or a header click), remembered on disk. The forced collapse of a short window
         // (GuideGeometry) and the hiding behind M/C/J/G never change it.
@@ -137,6 +138,8 @@ namespace TrekkingOnline.Prototype
         private KeyControl poleKey;
         private KeyControl shelterKey;
         private KeyControl rationKey;
+        private KeyControl rainShellKey;
+        private int rainShellInterruptedFrame = -1;
         private bool stationWaterOverlayAtFrameStart;
         private float stationWaterConfirmUntil;
 
@@ -156,6 +159,7 @@ namespace TrekkingOnline.Prototype
         internal void SetTrekkingPole(ValleyTrekkingPole pole) => trekkingPole = pole;
 
         internal void SetPortableShelter(ValleyPortableShelter shelter) => portableShelter = shelter;
+        internal void SetRainShellWeather(PrototypeValleyWeather weather) => rainShellWeather = weather;
 
         // Normal held sprint is unchanged. Only a rearm needs this raw Shift-group edge in an unclaimed input frame.
         // Some overlays clear motion, or handle G/J later in Update; neither can turn a held key into a new sprint.
@@ -345,6 +349,7 @@ namespace TrekkingOnline.Prototype
         {
             Keyboard keyboard = Keyboard.current;
             bool wasFiltering = survival != null && survival.IsFilteringCreekWater;
+            TryToggleRainShell(keyboard);
             if (wasFiltering) survival.AdvanceCreekFilter(StationaryInputAvailable(keyboard), Time.unscaledDeltaTime);
             else TryToggleShelter(keyboard);
             UpdateTrailRation(keyboard, wasFiltering);
@@ -380,6 +385,30 @@ namespace TrekkingOnline.Prototype
                 && !(restKey?.wasPressedThisFrame ?? false));
         }
 
+        private bool CanChangeRainShell(Keyboard keyboard) =>
+            extendedControls && rainShellWeather != null && rainShellWeather.RainShellAvailable
+            && keyboard != null && keyboard == activeKeyboard && rainShellKey != null
+            && survival != null && !survival.IsResting && !survival.IsFilteringCreekWater && !survival.IsEatingTrailRation
+            && walker != null && walker.IsGrounded && walker.AirborneSeconds == 0f && !walker.IsWetRockSkidding
+            && walker.CurrentSpeed >= 0f && walker.CurrentSpeed <= .15f && StationaryInputAvailable(keyboard);
+
+        private void TryToggleRainShell(Keyboard keyboard)
+        {
+            // No queued change: the gesture must belong to this frame and not to another action or modal.
+            if (rainShellKey == null || !rainShellKey.wasPressedThisFrame || rainShellInterruptedFrame == Time.frameCount
+                || !CanChangeRainShell(keyboard) || keyboard.shiftKey.isPressed || keyboard.ctrlKey.isPressed
+                || keyboard.altKey.isPressed || keyboard.leftMetaKey.isPressed || keyboard.rightMetaKey.isPressed
+                || (Mouse.current?.leftButton.wasPressedThisFrame ?? false)
+                || (Mouse.current?.rightButton.isPressed ?? false)) return;
+            foreach (KeyControl other in keyboard.allKeys)
+                if (other != rainShellKey && other.wasPressedThisFrame) return;
+            rainShellWeather.TryToggleRainShell();
+        }
+
+        internal string RainShellCueText => CanChangeRainShell(Keyboard.current) && survival.UrgentAlert == null
+            ? rainShellKey.displayName.ToUpperInvariant() + (rainShellWeather.IsRainShellWorn ? " · Cất áo" : " · Áo mưa")
+            : null;
+
         private void UpdateTrailRation(Keyboard keyboard, bool wasFiltering)
         {
             if (survival == null) return;
@@ -410,12 +439,20 @@ namespace TrekkingOnline.Prototype
 
         private void OnApplicationFocus(bool focused)
         {
-            if (!focused) CancelStationaryUse();
+            if (!focused)
+            {
+                rainShellInterruptedFrame = Time.frameCount;
+                CancelStationaryUse();
+            }
         }
 
         private void OnApplicationPause(bool paused)
         {
-            if (paused) CancelStationaryUse();
+            if (paused)
+            {
+                rainShellInterruptedFrame = Time.frameCount;
+                CancelStationaryUse();
+            }
         }
 
         private void OnDisable() => CancelStationaryUse();
@@ -815,6 +852,7 @@ namespace TrekkingOnline.Prototype
             keyboardLayout = layout;
             shelterKey = ResolveShelterKey(keyboard);
             rationKey = ResolveTrailRationKey(keyboard);
+            rainShellKey = rainShellWeather != null ? ResolveRainShellKey(keyboard) : null;
             if (keyboard == null)
             {
                 return;
@@ -915,6 +953,20 @@ namespace TrekkingOnline.Prototype
             return candidate;
         }
 
+        private static KeyControl ResolveRainShellKey(Keyboard keyboard)
+        {
+            if (keyboard == null) return null;
+            KeyControl candidate = keyboard.FindKeyOnCurrentKeyboardLayout("l") ?? keyboard.lKey;
+            if (candidate == null || candidate.keyCode < Key.A || candidate.keyCode > Key.Z) return null;
+            const string reserved = "wasdmrvefcgjhnoutbpkxy";
+            foreach (char letter in reserved)
+            {
+                KeyControl physical = keyboard[(Key)((int)Key.A + letter - 'a')];
+                if (candidate == physical || candidate == keyboard.FindKeyOnCurrentKeyboardLayout(letter.ToString())) return null;
+            }
+            return candidate;
+        }
+
         private Vector2 ReadMovement(Keyboard keyboard)
         {
             bool right = AxisPressed(rightKey, keyboard.rightArrowKey);
@@ -985,6 +1037,9 @@ namespace TrekkingOnline.Prototype
             {
                 clipped |= DrawAction(0, fieldMap.IsOpen ? "Đóng" : "Bản đồ", "M", HudIcon.Map, fieldMap.IsOpen);
                 clipped |= DrawAction(1, "Đặt lại", "R", HudIcon.Reset);
+                string shellCue = RainShellCueText;
+                if (shellCue != null)
+                    clipped |= DrawPlaceCue(ButtonRect(1), shellCue, strong: false, selected: false, out _);
                 if (orbitCamera != null)
                 {
                     clipped |= DrawAction(2, orbitCamera.IsFirstPerson ? "Góc 1" : "Góc 3", "V", HudIcon.Camera, orbitCamera.IsFirstPerson);
