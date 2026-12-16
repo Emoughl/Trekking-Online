@@ -269,7 +269,8 @@ namespace TrekkingOnline.Prototype
                 ContextHint = Stage == SurveyStage.Surveying ? "VT-01 · Đang đọc, giữ hướng nhìn"
                     : Stage == SurveyStage.Accepted && sign.Transform == junctionSign ? "F6 · Khảo sát biển VT-01" : "F6 · Đọc biển chỉ đường";
             }
-            ProgressHint = Stage switch
+            // An untracked guide (M map VT-01 row) drops only this progress line; the job, F6 and its hints stay.
+            ProgressHint = !map.SurveyGuideTracked ? null : Stage switch
             {
                 SurveyStage.Accepted => "VT-01 · Tìm biển ngã rẽ trên bản đồ (M)",
                 SurveyStage.Recorded => "VT-01 · Về trạm báo kết quả (M)",
@@ -380,7 +381,7 @@ namespace TrekkingOnline.Prototype
             SurveyStage.Accepted or SurveyStage.Surveying when junctionSign != null => junctionSign.position,
             SurveyStage.Recorded => station,
             _ => (Vector3?)null
-        });
+        }, instanceId);
 
         private void InterruptSurvey()
         {

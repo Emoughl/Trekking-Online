@@ -31,6 +31,10 @@ namespace TrekkingOnline.Prototype
         private const string RestLayerOffText = "[Ẩn] Chỗ nghỉ · bấm để hiện";
         private const string WaterLayerOnText = "[Hiện] " + WaterLegendText;
         private const string WaterLayerOffText = "[Ẩn] Lấy nước · bấm để hiện";
+        // Optional VT-01 guide (GDD v0.3 §22, §27): its existing legend row is the on/off control. The label names what a
+        // click does. Hiding never cancels the job; it only removes the map diamond and the progress hint line.
+        internal const string SurveyGuideHideText = "Ẩn hướng dẫn VT-01";
+        internal const string SurveyGuideShowText = "Hiện hướng dẫn VT-01";
         private static readonly Vector2[] CalloutDirections =
         {
             new(-1f, 0f), new(-0.71f, 0.71f), new(-0.71f, -0.71f), new(0f, 1f), new(1f, 0f), new(0.71f, 0.71f)
@@ -101,6 +105,16 @@ namespace TrekkingOnline.Prototype
         // The fitted HUD scale and screen size that repaint drew those rows at; a press needs them unchanged too.
         private float paintedLayerScale;
         private int paintedLayerScreenWidth, paintedLayerScreenHeight;
+        // VT-01 guide, session only: tracked for every new scene and every new job. It belongs to one actual job (its
+        // instance id); a different job, a cancel, a reset or a report forgets it. Never saved; never touches the job.
+        private bool surveyGuideHidden;
+        private string surveyGuideMission;
+        internal bool SurveyGuideTracked => !surveyGuideHidden;
+        // The VT-01 row and the job/target/label it showed in the last repaint of the open map (zero/none otherwise).
+        private Rect paintedSurveyGuideRow;
+        private bool paintedSurveyGuideHidden;
+        private string paintedSurveyGuideMission;
+        private Vector3? paintedSurveyObjective;
 
         // Forget the painted layer rows (only these new caches; stock full-map geometry is left alone).
         private void ClearPaintedLayerRows()
@@ -108,6 +122,10 @@ namespace TrekkingOnline.Prototype
             paintedRestLayerRow = paintedWaterLayerRow = Rect.zero;
             paintedLayerScale = 0f;
             paintedLayerScreenWidth = paintedLayerScreenHeight = 0;
+            paintedSurveyGuideRow = Rect.zero;
+            paintedSurveyGuideHidden = false;
+            paintedSurveyGuideMission = null;
+            paintedSurveyObjective = null;
         }
         private PrototypeWalker walker;
         private PrototypeOrbitCamera orbitCamera;
@@ -295,7 +313,19 @@ namespace TrekkingOnline.Prototype
         public Vector3? SurveyObjectivePosition { get; private set; }
         private static readonly Color SurveyPinColor = new(.36f, .87f, .79f, 1f);
 
-        internal void SetSurveyObjective(Vector3? worldPoint) => SurveyObjectivePosition = worldPoint;
+        public Rect FullMapSurveyLegendRect { get; private set; }
+
+        // missionInstance names the actual job. A new target for the same job (sign → station) keeps the player's guide
+        // choice; no target, or another job, starts tracked again.
+        internal void SetSurveyObjective(Vector3? worldPoint, string missionInstance)
+        {
+            SurveyObjectivePosition = worldPoint;
+            if (!worldPoint.HasValue || missionInstance != surveyGuideMission)
+            {
+                surveyGuideHidden = false;
+                surveyGuideMission = worldPoint.HasValue ? missionInstance : null;
+            }
+        }
 
         // Personal map reference only: world XZ, not a reachable position, route objective or saved discovery.
         private const string PersonalPinHint = "Shift + nhấp · Đặt / bỏ ghim";
@@ -618,22 +648,27 @@ namespace TrekkingOnline.Prototype
             return true;
         }
 
-        // The two toggleable legend rows, recomputed from the same layout and arithmetic OnGUI draws them with. Nothing
+        // The toggleable legend rows, recomputed from the same layout and arithmetic OnGUI draws them with. Nothing
         // is remembered between frames: a closed map, resize, HUD scale or footer change can never hit an old rectangle.
-        private static void GetLayerLegendRows(in FullMapLayout layout, bool hasRest, bool hasWater,
-            out Rect restRow, out Rect waterRow)
+        private static void GetLayerLegendRows(in FullMapLayout layout, bool hasRest, bool hasWater, bool hasSurvey,
+            out Rect restRow, out Rect waterRow, out Rect surveyRow)
         {
             float scale = PrototypeHud.Scale;
             float y = layout.Map.yMax + Mathf.Round(6f * scale) + layout.Row;
             float width = layout.Panel.width - layout.Pad * 2f;
             float height = Mathf.Round(18f * scale);
-            restRow = waterRow = Rect.zero;
+            restRow = waterRow = surveyRow = Rect.zero;
             if (hasRest)
             {
                 restRow = new Rect(layout.Panel.x + layout.Pad, y, width, height);
                 y += layout.Row;
             }
-            if (hasWater) waterRow = new Rect(layout.Panel.x + layout.Pad, y, width, height);
+            if (hasWater)
+            {
+                waterRow = new Rect(layout.Panel.x + layout.Pad, y, width, height);
+                y += layout.Row;
+            }
+            if (hasSurvey) surveyRow = new Rect(layout.Panel.x + layout.Pad, y, width, height);
         }
 
         // Plain left click on a legend row of the open M map flips that display layer, at any station (it runs before any
@@ -641,21 +676,29 @@ namespace TrekkingOnline.Prototype
         // both agree exactly at the scale and screen size that repaint drew with; otherwise (close/reopen, resize, HUD
         // scale, footer change since that repaint) it is swallowed with no
         // effect, so a stale press is never routed as a retrace, guide or hotbar click. True when the press was used.
+        // The VT-01 guide row works the same way and also needs the same job, target and label as that repaint.
         private bool HandleLayerLegendClick(Vector2 point)
         {
             if (!TryGetFullMapLayout(out FullMapLayout layout)) return false;
-            GetLayerLegendRows(layout, restSpot.HasValue, waterPoints.Count > 0, out Rect restRow, out Rect waterRow);
+            GetLayerLegendRows(layout, restSpot.HasValue, waterPoints.Count > 0, SurveyObjectivePosition.HasValue,
+                out Rect restRow, out Rect waterRow, out Rect surveyRow);
             bool onRest = (restRow.width > 0f && restRow.Contains(point))
                 || (paintedRestLayerRow.width > 0f && paintedRestLayerRow.Contains(point));
             bool onWater = (waterRow.width > 0f && waterRow.Contains(point))
                 || (paintedWaterLayerRow.width > 0f && paintedWaterLayerRow.Contains(point));
-            if (!onRest && !onWater) return false;
+            bool onSurvey = (surveyRow.width > 0f && surveyRow.Contains(point))
+                || (paintedSurveyGuideRow.width > 0f && paintedSurveyGuideRow.Contains(point));
+            if (!onRest && !onWater && !onSurvey) return false;
             bool samePaint = paintedLayerScale > 0f && paintedLayerScale == PrototypeHud.Scale
                 && paintedLayerScreenWidth == Screen.width && paintedLayerScreenHeight == Screen.height;
             bool restFresh = samePaint && restRow.width > 0f && restRow == paintedRestLayerRow && restRow.Contains(point);
             bool waterFresh = samePaint && waterRow.width > 0f && waterRow == paintedWaterLayerRow && waterRow.Contains(point);
-            if (restFresh && !onWater) restLayerVisible = !restLayerVisible;
-            else if (waterFresh && !onRest) waterLayerVisible = !waterLayerVisible;
+            bool surveyFresh = samePaint && surveyRow.width > 0f && surveyRow == paintedSurveyGuideRow && surveyRow.Contains(point)
+                && paintedSurveyGuideHidden == surveyGuideHidden && paintedSurveyGuideMission == surveyGuideMission
+                && paintedSurveyObjective == SurveyObjectivePosition;
+            if (restFresh && !onWater && !onSurvey) restLayerVisible = !restLayerVisible;
+            else if (waterFresh && !onRest && !onSurvey) waterLayerVisible = !waterLayerVisible;
+            else if (surveyFresh && !onRest && !onWater) surveyGuideHidden = !surveyGuideHidden;
             return true;
         }
 
@@ -894,6 +937,7 @@ namespace TrekkingOnline.Prototype
             FullMapRestLegendRect = Rect.zero;
             FullMapCanvasRect = Rect.zero;
             FullMapWaterLegendRect = Rect.zero;
+            FullMapSurveyLegendRect = Rect.zero;
             waterMarkerRects.Clear();
             waterAnchorScreen.Clear();
             waterCallouts.Clear();
@@ -927,7 +971,11 @@ namespace TrekkingOnline.Prototype
             float width = layout.Map.width;
             float height = layout.Map.height;
             FullMapPanelRect = panel;
-            GetLayerLegendRows(layout, restSpot.HasValue, waterPoints.Count > 0, out paintedRestLayerRow, out paintedWaterLayerRow);
+            GetLayerLegendRows(layout, restSpot.HasValue, waterPoints.Count > 0, SurveyObjectivePosition.HasValue,
+                out paintedRestLayerRow, out paintedWaterLayerRow, out paintedSurveyGuideRow);
+            paintedSurveyGuideHidden = surveyGuideHidden;
+            paintedSurveyGuideMission = surveyGuideMission;
+            paintedSurveyObjective = SurveyObjectivePosition;
             paintedLayerScale = scale;
             paintedLayerScreenWidth = Screen.width;
             paintedLayerScreenHeight = Screen.height;
@@ -997,8 +1045,9 @@ namespace TrekkingOnline.Prototype
                 PrototypeHud.DrawDiamond(new Vector2(cx, cy), size * .72f, SurveyPinColor);
                 Rect legend = new(panel.x + pad + size + Mathf.Round(5f * scale), footer + row,
                     panelWidth - pad * 2f - size - Mathf.Round(5f * scale), Mathf.Round(18f * scale));
-                const string text = "VT-01 · Điểm khảo sát / báo việc";
+                string text = surveyGuideHidden ? SurveyGuideShowText : SurveyGuideHideText;
                 GUI.Label(legend, text, fullFooterStyle);
+                FullMapSurveyLegendRect = new Rect(panel.x + pad, legend.y, legend.xMax - panel.x - pad, legend.height);
                 clipped |= PrototypeHud.IsTextClipped(text, fullFooterStyle, legend.width);
                 footer += row;
             }
@@ -1539,7 +1588,7 @@ namespace TrekkingOnline.Prototype
                 PrototypeHud.DrawIcon(HudIcon.Flag, flagRect, PrototypeHud.Cream, PrototypeHud.FlagRed);
             }
 
-            if (SurveyObjectivePosition.HasValue)
+            if (SurveyObjectivePosition.HasValue && !surveyGuideHidden)
             {
                 var pin = Project(ToGroundPoint(SurveyObjectivePosition.Value), map, mapBounds);
                 PrototypeHud.DrawDisc(pin, 15f, MarkerHalo);
