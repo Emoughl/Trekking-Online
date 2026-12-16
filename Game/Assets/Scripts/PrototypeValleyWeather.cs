@@ -55,6 +55,8 @@ namespace TrekkingOnline.Prototype
         };
 
         public bool IsSheltered { get; private set; }
+        // False after continuing a trip saved without weather (schema 1/2): current weather is real, history unknown.
+        public bool HistoryKnown { get; private set; } = true;
         public bool RainParticlesActive => rain != null;
         // 0..1 outer-layer wetness, drawn as the thin bar in the clock row. 0 also when dry by display threshold.
         public float OuterWetnessForDisplay =>
@@ -92,6 +94,7 @@ namespace TrekkingOnline.Prototype
         // R: a new hike. Dry layer, the shower is available again at the junction.
         private void HandleRespawned()
         {
+            HistoryKnown = true;
             Model.ResetForNewHike();
             lastPhase = Model.CurrentPhase;
             lastWetnessBand = 0;
@@ -107,11 +110,33 @@ namespace TrekkingOnline.Prototype
         public bool TryRestore(ValleyRainModel.Snapshot snapshot)
         {
             if (!Model.TryRestore(snapshot)) return false;
-            lastPhase = Model.CurrentPhase;
-            lastWetnessBand = ValleyRainModel.WetnessBand(Model.OuterWetness01);
-            ResyncClock();
+            AfterRestore(historyKnown: true);
             return true;
         }
+
+        // Continuing a trip saved before weather existed: dry and not raining now, shower not marked as fired (it could
+        // not have fired then). Nothing is invented about the earlier part of the hike; HistoryKnown reports that.
+        public void RestoreUnknownHistory()
+        {
+            Model.ResetForNewHike();
+            AfterRestore(historyKnown: false);
+        }
+
+        // No transition notices for the restored state (no replayed "rain starts"/"stopped"/band), no offline time.
+        private void AfterRestore(bool historyKnown)
+        {
+            HistoryKnown = historyKnown;
+            lastPhase = Model.CurrentPhase;
+            lastWetnessBand = ValleyRainModel.WetnessBand(Model.OuterWetness01);
+            // Seeded from the restored pose and rest state (both applied before weather), so a hiker restored under
+            // the roof or seated in the tent gets no spurious "đang trú mưa" notice on the first frame.
+            lastSheltered = IsSheltered = initialized && IsCoveredNow();
+            if (rain != null && !Model.IsRaining) rain.Clear();
+            ResyncClock();
+        }
+
+        private bool IsCoveredNow() =>
+            shelterArea != null && walker != null && shelterArea(walker.transform.position, survival != null && survival.IsResting);
 
         public void ResyncClock() => lastWorldSeconds = worldClock != null ? worldClock.Clock.TotalWorldSeconds : double.NaN;
 
@@ -129,7 +154,7 @@ namespace TrekkingOnline.Prototype
                 Notice(rainStartNotice);
             }
 
-            IsSheltered = shelterArea != null && shelterArea(p, survival != null && survival.IsResting);
+            IsSheltered = IsCoveredNow();
             ValleyRainModel.Exposure exposure = IsSheltered ? ValleyRainModel.Exposure.Sheltered : ValleyRainModel.Exposure.Exposed;
             // Refused steps (clock restored backwards, or a jump larger than one frame can produce) change nothing.
             if (step > 0d) Model.Advance(step, exposure);

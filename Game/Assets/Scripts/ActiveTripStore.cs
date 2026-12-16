@@ -42,7 +42,9 @@ namespace TrekkingOnline.Prototype
         }
 
         internal const int LegacySchemaVersion = 1;
-        public const int SchemaVersion = 2;
+        internal const int SurveySchemaVersion = 2;
+        // Schema 3 adds the optional weather block (ActiveTripWeather). Schema 1/2 files stay readable and unchanged.
+        public const int SchemaVersion = 3;
         public const string FolderName = "ActiveTrip";
         public const string FileName = "active-trip.json";
         public const int MaxFileBytes = 16 * 1024;
@@ -76,7 +78,8 @@ namespace TrekkingOnline.Prototype
 
         public WriteState Save(ActiveTripSnapshot snapshot)
         {
-            if (!ActiveTripSnapshot.IsValid(snapshot) || !snapshot.HasValidSurvey()) return WriteState.InvalidSnapshot;
+            if (!ActiveTripSnapshot.IsValid(snapshot) || !snapshot.HasValidSurvey() || !IsWritableWeather(snapshot.WeatherKind))
+                return WriteState.InvalidSnapshot;
 
             string temp = null;
             try
@@ -386,7 +389,8 @@ namespace TrekkingOnline.Prototype
                 if (!IsJsonObject(json)) return new ReadResult(ReadState.Corrupt);
                 Header header = JsonUtility.FromJson<Header>(json);
                 if (header == null || header.schemaVersion <= 0) return new ReadResult(ReadState.Corrupt);
-                if (header.schemaVersion != LegacySchemaVersion && header.schemaVersion != SchemaVersion)
+                if (header.schemaVersion != LegacySchemaVersion && header.schemaVersion != SurveySchemaVersion
+                    && header.schemaVersion != SchemaVersion)
                     return new ReadResult(ReadState.UnsupportedVersion, detectedVersion: header.schemaVersion);
 
                 Envelope envelope = JsonUtility.FromJson<Envelope>(json);
@@ -394,6 +398,12 @@ namespace TrekkingOnline.Prototype
                 // wrapper fields or trailing objects rather than accepting a forgiving partial JSON parse.
                 if (envelope == null || !IsJsonObject(envelope.payload) || envelope.sha256 != Hash(envelope.payload)
                     || json != JsonUtility.ToJson(envelope))
+                    return new ReadResult(ReadState.Corrupt);
+
+                // Weather keys by schema: none before 3; all four exactly once, well-typed, in 3.
+                ActiveTripWeather.Keys weatherKeys = ActiveTripWeather.ScanKeys(envelope.payload);
+                if (weatherKeys == ActiveTripWeather.Keys.Bad
+                    || weatherKeys != (header.schemaVersion < SchemaVersion ? ActiveTripWeather.Keys.None : ActiveTripWeather.Keys.AllOnce))
                     return new ReadResult(ReadState.Corrupt);
 
                 // FromJsonOverwrite retains deliberately invalid sentinels for missing fields. FromJson by itself
@@ -407,6 +417,14 @@ namespace TrekkingOnline.Prototype
                     snapshot.surveyStage = TripSurveyStage.None; // legacy files remain byte-identical until explicit F5
                 }
                 if (!snapshot.HasValidSurvey()) return new ReadResult(ReadState.Corrupt);
+                ActiveTripWeather.Kind weather = snapshot.WeatherKind;
+                // Weather did not exist before schema 3: any weather field in an older file is tampering, not data.
+                if (header.schemaVersion < SchemaVersion && weather != ActiveTripWeather.Kind.Absent)
+                    return new ReadResult(ReadState.Corrupt);
+                // A newer weather block is reported like a newer file: no fallback to an older backup.
+                if (weather == ActiveTripWeather.Kind.Unsupported)
+                    return new ReadResult(ReadState.UnsupportedVersion, detectedVersion: header.schemaVersion);
+                if (weather == ActiveTripWeather.Kind.Malformed) return new ReadResult(ReadState.Corrupt);
                 return new ReadResult(ReadState.Loaded, snapshot, header.schemaVersion);
             }
             catch (ArgumentException)
@@ -414,6 +432,9 @@ namespace TrekkingOnline.Prototype
                 return new ReadResult(ReadState.Corrupt); // invalid UTF-8 / malformed JSON
             }
         }
+
+        private static bool IsWritableWeather(ActiveTripWeather.Kind kind) =>
+            kind == ActiveTripWeather.Kind.Absent || kind == ActiveTripWeather.Kind.Valid;
 
         private static bool IsJsonObject(string text) =>
             !string.IsNullOrEmpty(text) && text[0] == '{' && text[text.Length - 1] == '}';

@@ -29,6 +29,9 @@ namespace TrekkingOnline.Prototype
         private Terrain terrain;
         private ActiveTripStore store;
         private PrototypeTrailSurvey survey;
+        private PrototypeValleyWeather weather;
+        // Optional: scenes without weather save the block as absent and restore nothing.
+        internal void SetWeather(PrototypeValleyWeather valleyWeather) => weather = valleyWeather;
         internal void SetTrailSurvey(PrototypeTrailSurvey quest)
         {
             survey = quest;
@@ -122,7 +125,10 @@ namespace TrekkingOnline.Prototype
             route.CaptureProgress(trip);
             trip.surveyStage = TripSurveyStage.None;
             survey?.CaptureInto(trip);
-            if (!ActiveTripSnapshot.IsValid(trip) || !trip.HasValidSurvey() || !TryResolveStandingPoint(trip, out _, out _))
+            if (weather != null) trip.SetWeather(weather.Capture());
+            if (!ActiveTripSnapshot.IsValid(trip) || !trip.HasValidSurvey()
+                || (trip.WeatherKind != ActiveTripWeather.Kind.Absent && trip.WeatherKind != ActiveTripWeather.Kind.Valid)
+                || !TryResolveStandingPoint(trip, out _, out _))
             {
                 Notice("Vị trí này chưa an toàn để lưu chuyến.");
                 return;
@@ -183,8 +189,17 @@ namespace TrekkingOnline.Prototype
                 Notice("Không xác minh được tiến độ VT-01.");
                 return;
             }
+            // The store already refused malformed or newer weather; re-checked here before anything is applied.
+            ActiveTripWeather.Kind weatherKind = trip.WeatherKind;
+            if (weatherKind != ActiveTripWeather.Kind.Absent
+                && (weatherKind != ActiveTripWeather.Kind.Valid || !ValleyRainModel.IsValid(trip.WeatherSnapshot)))
+            {
+                Notice("Không xác minh được thời tiết đã lưu.");
+                return;
+            }
             if (retired || journal.Entry?.tripId == trip.tripId)
             {
+                // Weather belongs to the retired hike: never applied from this branch.
                 // A hike can finish at the station before F6 reports VT-01. Recover just that still-pending
                 // mission at the station; never resurrect the retired route, body, clock or position.
                 if (survey != null && mission.IsPending)
@@ -205,6 +220,13 @@ namespace TrekkingOnline.Prototype
                 }
                 return;
             }
+            // Recorded weather with nowhere to apply it: refuse the live restore, still before any mutation. The finished
+            // trip branch above stays available (it never reads or writes weather).
+            if (weatherKind == ActiveTripWeather.Kind.Valid && weather == null)
+            {
+                Notice("Không xác minh được thời tiết đã lưu.");
+                return;
+            }
             if (!TryResolveStandingPoint(trip, out Vector3 stand, out bool relocated))
             {
                 Notice("Không tìm được chỗ đứng an toàn gần điểm lưu.");
@@ -217,6 +239,12 @@ namespace TrekkingOnline.Prototype
             route.ApplyRestoredProgress(trip, stand);
             survival.ApplyRestoredCondition(trip);
             clock.Clock.ApplyValidatedRestore(trip.worldSeconds, trip.worldClockRate);
+            // After the clock: the weather re-anchors to the restored time, so the jump is not counted as rain or drying.
+            if (weather != null)
+            {
+                if (weatherKind == ActiveTripWeather.Kind.Valid) weather.TryRestore(trip.WeatherSnapshot);
+                else weather.RestoreUnknownHistory();
+            }
             map.ResetTrace(); // no drawn line from the station to the saved point; trail history itself isn't serialized.
             cameraRig.RestoreView(trip.cameraView == TripCameraView.FirstPerson, trip.cameraYaw, trip.cameraPitch);
             survey?.ApplyRestore(mission);

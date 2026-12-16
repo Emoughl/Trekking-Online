@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Giữ thời tiết ValleyTrail khi tắt và mở lại
+
+- **F5** ghi trạng thái mưa và độ ướt cùng chuyến đi. **F9** ở trạm khôi phục đúng đồng hồ và cơn đang dở, không tính thời gian đã đóng game hay phát lại thông báo mưa bắt đầu. Chuyến đã báo hoặc kết thúc không lấy lại thời tiết khi chỉ khôi phục VT-01 còn dở.
+- Bản lưu v1/v2 tiếp tục đọc mà không tự ghi; F5 mới nâng lên v3, giữ nguyên bản sao lưu hợp lệ. Dữ liệu thời tiết sai bị từ chối hoặc dùng bản sao hợp lệ theo luật cũ; phiên bản mới hơn được giữ nguyên, không tải bản sao để thay thế.
+- **Kiểm thử:** 18/18 qua tiến trình Unity lưu và 78/78 qua tiến trình Unity riêng mở lại. Đi thật qua ngã rẽ, khảo sát VT-01, chọn lối thoải, uống nước và nghỉ tại trại trong mưa, lưu hai lần. F9 khôi phục đúng vị trí, đồng hồ, cơn mưa/áo ướt, đường đã chọn, 1/3 mốc, hai ngụm và trạng thái nhiệm vụ. Đã kiểm bản cũ, lỗi, bản sao, phiên bản mới và chuyến đã kết thúc. Chưa nghiệm thu trọn §28.
+
 ### 2026-12-16 — Đá gặp mưa làm chậm bước chân (ValleyTrail)
 
 - Khi thực sự đứng trên nền đá gặp mưa, tốc độ ngang giảm tối đa 20% theo cường độ mưa. Bảng C hiện “Đá ướt”. Đường đất, sỏi, tuyết, lòng suối và vật thể trên mặt đá không chịu hệ số này. Chưa thêm trượt ngã hay độ ướt tồn lại trên đá sau khi tạnh.

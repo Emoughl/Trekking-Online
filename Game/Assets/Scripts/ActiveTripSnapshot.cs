@@ -63,6 +63,27 @@ namespace TrekkingOnline.Prototype
         public string surveyObserverId;
         public double surveyObservedSeconds = -1d;
 
+        // Schema 3: the one-shower ValleyTrail weather (ValleyRainModel.Snapshot). All four at -1 = not recorded
+        // (schema 1/2 files, scenes without weather). Phase != BeforeRain is the "shower already fired" flag.
+        public int weatherVersion = ActiveTripWeather.AbsentInt;
+        public int weatherPhase = ActiveTripWeather.AbsentInt;
+        public double weatherRainElapsedSeconds = ActiveTripWeather.AbsentDouble;
+        public double weatherOuterWetness = ActiveTripWeather.AbsentDouble;
+
+        internal ActiveTripWeather.Kind WeatherKind =>
+            ActiveTripWeather.Classify(weatherVersion, weatherPhase, weatherRainElapsedSeconds, weatherOuterWetness);
+
+        internal ValleyRainModel.Snapshot WeatherSnapshot =>
+            ActiveTripWeather.ToModel(weatherVersion, weatherPhase, weatherRainElapsedSeconds, weatherOuterWetness);
+
+        internal void SetWeather(ValleyRainModel.Snapshot weather)
+        {
+            weatherVersion = weather.version;
+            weatherPhase = weather.phase;
+            weatherRainElapsedSeconds = weather.rainElapsedWorldSeconds;
+            weatherOuterWetness = weather.outerWetness01;
+        }
+
         internal bool HasNoSurveyData => string.IsNullOrEmpty(surveyMissionId) && string.IsNullOrEmpty(surveyInstanceId)
             && HasNoSurveyEvidence;
 

@@ -226,6 +226,7 @@ namespace TrekkingOnline.Prototype
             PrototypeValleyWeather weather = gameObject.AddComponent<PrototypeValleyWeather>();
             weather.Initialize(player, route, survival, worldClock, junction,
                 trailheadShelter != null || camp ? IsCoveredFromRain : null, shelterHint, orbitCamera.transform, rainParticlesEnabled);
+            activeTrip.SetWeather(weather);
             if (valleyTerrain != null && meadowMaterial != null)
             {
                 // Grass only where it is seen up close: within reach of the trails and clearings, below the grass line.
