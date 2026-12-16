@@ -32,6 +32,38 @@ namespace TrekkingOnline.Prototype
         private const int MaxTracePoints = 2048;
 
         private readonly Queue<Vector2> trace = new();
+        // Where the current trace began (3D, as the walker stood at ResetTrace), whether the 2048-point queue has ever dropped
+        // its oldest point since, and a version bumped on every trace change so the full validation runs once per change.
+        private Vector3 traceOrigin = new(float.NaN, float.NaN, float.NaN);
+        private bool traceTruncated;
+        private int traceVersion;
+        private int validatedTraceVersion = -1;
+        private bool validatedTraceOk;
+
+        // Optional full-map retrace advice: one frozen copy of the real walked trace, taken on an accepted click. Never a
+        // route, a target or progress; the native objective, GPS, wrist, minimap and route card do not read it.
+        public enum ReturnTraceState { Hidden, NoStationTrace, Unavailable, Available, Active }
+        internal const string ReturnTraceOnText = "Theo dấu về trạm";
+        internal const string ReturnTraceOffText = "Tắt dấu về";
+        internal const string ReturnTraceMissingText = "Chưa có dấu từ trạm";
+        private const float ReturnTraceStationarySpeed = .15f;
+        private const float ReturnTraceLatestReachMeters = 1f;
+        // A sample is taken once the hiker is traceSampleDistance from the previous one, so a real walked step lands just past
+        // it. Anything longer than one sample plus this slack (a teleport, a hitch) is treated as a gap: no retrace.
+        private const float ReturnTraceGapSlackMeters = 1f;
+        private const float ReturnTraceMinimumArrowSpacingMeters = 18f;
+        private const int MaxReturnTraceArrows = 28;
+        private static readonly Color ReturnTraceArrowColor = new(.99f, .99f, .91f, 1f);
+        private Vector2[] frozenReturnTrace;
+        private int frozenReturnTraceEpoch;
+        private readonly List<Vector2> returnTraceArrowPoints = new(MaxReturnTraceArrows);
+        private readonly List<Vector2> returnTraceArrowDirections = new(MaxReturnTraceArrows);
+        public bool IsReturnTraceActive => frozenReturnTrace != null;
+        public int ReturnTraceFrozenPointCount => frozenReturnTrace?.Length ?? 0;
+        public int ReturnTraceArrowCount => returnTraceArrowPoints.Count;
+        public bool TraceTruncated => traceTruncated;
+        // Last repaint (Rect.zero when the row is not drawn), for layout checks only. Input uses TryGetFullMapLayout.
+        public Rect FullMapReturnTraceRowRect { get; private set; }
         private Rect mapBounds = DefaultMapBounds;
         private Func<float, float, float> heightSampler = PrototypeLandscape.GroundHeight;
         private Func<float, float, bool> waterSampler = DefaultWaterSampler;
@@ -485,11 +517,230 @@ namespace TrekkingOnline.Prototype
             return dx * dx + dy * dy <= rad * rad;
         }
 
+        // Full map (M) geometry from current state only. OnGUI draws with it on Repaint and HandleReturnTraceClick hit-tests
+        // with it, so a click never relies on a rectangle remembered from an earlier frame. Identical to the previous inline
+        // layout when the retrace row is absent; the row adds 4 + 22 px (scaled) under the goal line only in its window.
+        public readonly struct FullMapLayout
+        {
+            public readonly Rect Panel, Map, ReturnTraceRow, ReturnTraceButton;
+            public readonly float Pad, HeaderH, Row;
+            public readonly int LegendRows;
+            public bool HasReturnTraceRow => ReturnTraceRow.width > 0f;
+
+            public FullMapLayout(Rect panel, Rect map, Rect returnTraceRow, Rect returnTraceButton, float pad, float headerH,
+                float row, int legendRows)
+            {
+                Panel = panel;
+                Map = map;
+                ReturnTraceRow = returnTraceRow;
+                ReturnTraceButton = returnTraceButton;
+                Pad = pad;
+                HeaderH = headerH;
+                Row = row;
+                LegendRows = legendRows;
+            }
+        }
+
+        public bool TryGetFullMapLayout(out FullMapLayout layout)
+        {
+            layout = default;
+            if (!IsOpen || walker == null || route == null || PrototypeHud.NormalHudSuppressed) return false;
+            float scale = PrototypeHud.Scale;
+            float gutter = PrototypeHud.Margin;
+            float aspect = mapBounds.height / Mathf.Max(1f, mapBounds.width);
+            float pad = Mathf.Round(10f * scale);
+            float headerH = Mathf.Round(28f * scale);
+            int legendRows = (restSpot.HasValue ? 1 : 0) + (waterPoints.Count > 0 ? 1 : 0)
+                + (SurveyObjectivePosition.HasValue ? 1 : 0);
+            bool retraceRow = CurrentReturnTraceState != ReturnTraceState.Hidden;
+            float retraceGap = Mathf.Round(4f * scale);
+            float retraceH = Mathf.Round(22f * scale);
+            float footerH = Mathf.Round((44f + 20f * legendRows) * scale) + (retraceRow ? retraceGap + retraceH : 0f);
+            float maxHeight = PrototypeHud.DockTop - gutter * 2f - headerH - footerH - pad * 2f;
+            float compassLeft = (Screen.width - PrototypeHud.CompassWidth) * 0.5f;
+            float maxWidth = Mathf.Min(
+                Screen.width - PrototypeHud.RightRailWidth - gutter * 3f - pad * 2f,
+                compassLeft - gutter * 2f - pad * 2f);
+            float width = Mathf.Min(Mathf.Round(420f * scale), maxWidth, maxHeight / Mathf.Max(0.25f, aspect));
+            if (width < 140f) return false;
+            width = Mathf.Floor(width);
+            float height = Mathf.Floor(width * aspect);
+            float panelWidth = Mathf.Max(220f, width + pad * 2f);
+            float panelHeight = headerH + height + footerH + pad * 2f;
+            Rect panel = new(gutter, gutter, panelWidth, panelHeight);
+            Rect map = new(panel.x + (panelWidth - width) * 0.5f, panel.y + pad + headerH, width, height);
+            float row = Mathf.Round(20f * scale);
+            Rect retrace = Rect.zero, button = Rect.zero;
+            if (retraceRow)
+            {
+                // Under the goal line, which sits one row below the last legend row.
+                float goalTop = map.yMax + Mathf.Round(6f * scale) + row * (legendRows + 1);
+                retrace = new Rect(panel.x + pad, goalTop + row + retraceGap, panelWidth - pad * 2f, retraceH);
+                button = new Rect(retrace.x, retrace.y, Mathf.Min(retrace.width, Mathf.Round(168f * scale)), retraceH);
+            }
+            layout = new FullMapLayout(panel, map, retrace, button, pad, headerH, row, legendRows);
+            return true;
+        }
+
+        // Shown on the full map only between a native fork credit (1/3) and the lookout. Missing, truncated or gapped trace,
+        // or a trace not begun inside the real station box (F9 restores from the saved point), never offers a retrace.
+        public ReturnTraceState CurrentReturnTraceState
+        {
+            get
+            {
+                if (walker == null || route == null || !route.InReturnTraceWindow) return ReturnTraceState.Hidden;
+                if (frozenReturnTrace != null) return ReturnTraceState.Active;
+                Vector3 position = walker.transform.position;
+                if (!StationTraceValid() || !LatestTraceNear(position)) return ReturnTraceState.NoStationTrace;
+                float speed = walker.CurrentSpeed;
+                if (route.IsInsideRealTrailhead(position) || !walker.IsGrounded || walker.IsWetRockSkidding
+                    || !(speed >= 0f && speed <= ReturnTraceStationarySpeed))
+                    return ReturnTraceState.Unavailable;
+                return ReturnTraceState.Available;
+            }
+        }
+
+        // Click in GUI space (top-left origin) on the live full map's retrace button. Off always drops the frozen copy; on
+        // freezes exactly one copy, only when Available. True only when the click did one of these.
+        internal bool HandleReturnTraceClick(Vector2 point)
+        {
+            if (!TryGetFullMapLayout(out FullMapLayout layout) || !layout.HasReturnTraceRow
+                || !layout.ReturnTraceButton.Contains(point)) return false;
+            ReturnTraceState state = CurrentReturnTraceState;
+            if (state == ReturnTraceState.Active)
+            {
+                ClearReturnTrace();
+                return true;
+            }
+            if (state != ReturnTraceState.Available) return false;
+            frozenReturnTrace = trace.ToArray();
+            frozenReturnTraceEpoch = route.ProgressEpoch;
+            BuildReturnTraceArrows();
+            return true;
+        }
+
+        private void ClearReturnTrace()
+        {
+            frozenReturnTrace = null;
+            returnTraceArrowPoints.Clear();
+            returnTraceArrowDirections.Clear();
+        }
+
+        private bool ReturnTraceDrawable => frozenReturnTrace != null && route != null && walker != null
+            && route.InReturnTraceWindow && frozenReturnTraceEpoch == route.ProgressEpoch
+            && !route.IsInsideRealTrailhead(walker.transform.position);
+
+        private bool StationTraceValid()
+        {
+            if (validatedTraceVersion != traceVersion)
+            {
+                validatedTraceVersion = traceVersion;
+                validatedTraceOk = ValidateStationTrace();
+            }
+            return validatedTraceOk;
+        }
+
+        // Whole chronological trace, fail closed: never truncated, begun inside the exact station box, every point finite and
+        // inside the map, and no step between consecutive samples longer than one sample plus slack.
+        private bool ValidateStationTrace()
+        {
+            if (traceTruncated || trace.Count < 2 || route == null || !IsFinite(traceOrigin)
+                || !route.IsInsideRealTrailhead(traceOrigin)) return false;
+            if ((trace.Peek() - ToGroundPoint(traceOrigin)).sqrMagnitude > 1e-6f) return false;
+            float maxGap = traceSampleDistance + ReturnTraceGapSlackMeters;
+            float maxGapSqr = maxGap * maxGap;
+            bool first = true;
+            Vector2 previous = default;
+            foreach (Vector2 point in trace)
+            {
+                if (!float.IsFinite(point.x) || !float.IsFinite(point.y) || !mapBounds.Contains(point)) return false;
+                if (!first && (point - previous).sqrMagnitude > maxGapSqr) return false;
+                previous = point;
+                first = false;
+            }
+            return true;
+        }
+
+        private bool LatestTraceNear(Vector3 position)
+        {
+            Vector2 current = ToGroundPoint(position);
+            return float.IsFinite(current.x) && float.IsFinite(current.y)
+                && (current - lastTracePoint).sqrMagnitude <= ReturnTraceLatestReachMeters * ReturnTraceLatestReachMeters;
+        }
+
+        private static bool IsFinite(Vector3 v) => float.IsFinite(v.x) && float.IsFinite(v.y) && float.IsFinite(v.z);
+
+        // Chevrons along the frozen trace from the latest point back toward its station start, by walked arc length. Each
+        // points from a later sample to the earlier one, so they only ever follow segments the hiker actually walked.
+        private void BuildReturnTraceArrows()
+        {
+            returnTraceArrowPoints.Clear();
+            returnTraceArrowDirections.Clear();
+            float total = 0f;
+            for (int i = 1; i < frozenReturnTrace.Length; i++)
+                total += Vector2.Distance(frozenReturnTrace[i - 1], frozenReturnTrace[i]);
+            // Keep chevrons sparse on a narrow map and distribute them over the entire frozen walk.
+            float spacing = Mathf.Max(ReturnTraceMinimumArrowSpacingMeters, total / (MaxReturnTraceArrows - 1));
+            float next = Mathf.Min(spacing * .5f, total * .5f);
+            float walked = 0f;
+            for (int i = frozenReturnTrace.Length - 1; i > 0 && returnTraceArrowPoints.Count < MaxReturnTraceArrows; i--)
+            {
+                Vector2 later = frozenReturnTrace[i];
+                Vector2 earlier = frozenReturnTrace[i - 1];
+                float segment = Vector2.Distance(later, earlier);
+                if (segment < 1e-4f) continue;
+                Vector2 direction = (earlier - later) / segment;
+                while (next <= walked + segment && returnTraceArrowPoints.Count < MaxReturnTraceArrows)
+                {
+                    returnTraceArrowPoints.Add(Vector2.Lerp(later, earlier, (next - walked) / segment));
+                    returnTraceArrowDirections.Add(direction);
+                    next += spacing;
+                }
+                walked += segment;
+            }
+        }
+
+        private void DrawReturnTrace(Rect map)
+        {
+            if (!ReturnTraceDrawable || frozenReturnTrace.Length < 2) return;
+            Vector2 previous = Project(frozenReturnTrace[0], map, mapBounds);
+            for (int i = 1; i < frozenReturnTrace.Length; i++)
+            {
+                Vector2 next = Project(frozenReturnTrace[i], map, mapBounds);
+                PrototypeHud.DrawLine(previous, next, 1.8f, WalkedTrail);
+                previous = next;
+            }
+            float size = Mathf.Max(4f, Mathf.Round(6f * PrototypeHud.Scale));
+            for (int i = 0; i < returnTraceArrowPoints.Count; i++)
+            {
+                Vector2 at = Project(returnTraceArrowPoints[i], map, mapBounds);
+                Vector2 ahead = Project(returnTraceArrowPoints[i] + returnTraceArrowDirections[i], map, mapBounds) - at;
+                if (ahead.sqrMagnitude < 1e-6f) continue;
+                ahead.Normalize();
+                Vector2 side = new(-ahead.y, ahead.x);
+                Vector2 tip = at + ahead * (size * .5f);
+                Vector2 left = tip - ahead * size + side * (size * .6f);
+                Vector2 right = tip - ahead * size - side * (size * .6f);
+                PrototypeHud.DrawLine(left, tip, 3f, TrailShadow);
+                PrototypeHud.DrawLine(right, tip, 3f, TrailShadow);
+                PrototypeHud.DrawLine(left, tip, 1.6f, ReturnTraceArrowColor);
+                PrototypeHud.DrawLine(right, tip, 1.6f, ReturnTraceArrowColor);
+            }
+        }
+
         private void LateUpdate()
         {
             if (walker == null)
             {
                 return;
+            }
+
+            // Retrace advice ends on Reset or restore (epoch), at 2/3 or any other end of the window, and on arrival in the
+            // exact station box.
+            if (frozenReturnTrace != null && (route == null || frozenReturnTraceEpoch != route.ProgressEpoch
+                || !route.InReturnTraceWindow || route.IsInsideRealTrailhead(walker.transform.position)))
+            {
+                ClearReturnTrace();
             }
 
             Vector2 current = ToGroundPoint(walker.transform.position);
@@ -500,9 +751,11 @@ namespace TrekkingOnline.Prototype
 
             lastTracePoint = current;
             trace.Enqueue(current);
+            traceVersion++;
             if (trace.Count > MaxTracePoints)
             {
                 trace.Dequeue();
+                traceTruncated = true;
             }
         }
 
@@ -527,6 +780,7 @@ namespace TrekkingOnline.Prototype
             waterMarkerRects.Clear();
             waterAnchorScreen.Clear();
             waterCallouts.Clear();
+            FullMapReturnTraceRowRect = Rect.zero;
             if (!IsOpen)
             {
                 FullMapPanelRect = Rect.zero;
@@ -544,29 +798,17 @@ namespace TrekkingOnline.Prototype
             EnsureMinimapStyles();
 
             float scale = PrototypeHud.Scale;
-            float gutter = PrototypeHud.Margin;
-            float aspect = mapBounds.height / Mathf.Max(1f, mapBounds.width);
-            float pad = Mathf.Round(10f * scale);
-            float headerH = Mathf.Round(28f * scale);
-            int legendRows = (restSpot.HasValue ? 1 : 0) + (waterPoints.Count > 0 ? 1 : 0)
-                + (SurveyObjectivePosition.HasValue ? 1 : 0);
-            float footerH = Mathf.Round((44f + 20f * legendRows) * scale);
-            float maxHeight = PrototypeHud.DockTop - gutter * 2f - headerH - footerH - pad * 2f;
-            float compassLeft = (Screen.width - PrototypeHud.CompassWidth) * 0.5f;
-            float maxWidth = Mathf.Min(
-                Screen.width - PrototypeHud.RightRailWidth - gutter * 3f - pad * 2f,
-                compassLeft - gutter * 2f - pad * 2f);
-            float width = Mathf.Min(Mathf.Round(420f * scale), maxWidth, maxHeight / Mathf.Max(0.25f, aspect));
-            if (width < 140f)
+            if (!TryGetFullMapLayout(out FullMapLayout layout))
             {
                 FullMapPanelRect = Rect.zero;
                 return;
             }
-            width = Mathf.Floor(width);
-            float height = Mathf.Floor(width * aspect);
-            float panelWidth = Mathf.Max(220f, width + pad * 2f);
-            float panelHeight = headerH + height + footerH + pad * 2f;
-            Rect panel = new(gutter, gutter, panelWidth, panelHeight);
+            float pad = layout.Pad;
+            float headerH = layout.HeaderH;
+            Rect panel = layout.Panel;
+            float panelWidth = panel.width;
+            float width = layout.Map.width;
+            float height = layout.Map.height;
             FullMapPanelRect = panel;
 
             int previousDepth = GUI.depth;
@@ -578,7 +820,7 @@ namespace TrekkingOnline.Prototype
             PrototypeHud.DrawShadowLabel(hdrRect, FullMapTitle, titleStyle);
             GUI.Label(closeRect, "[M] Đóng", fullCloseStyle);
 
-            Rect map = new(panel.x + (panelWidth - width) * 0.5f, panel.y + pad + headerH, width, height);
+            Rect map = layout.Map;
             FullMapCanvasRect = map;
             GUI.DrawTexture(map, reliefMap);
             PrototypeHud.DrawRoundedBorder(map, PrototypeHud.WarmBorder, Mathf.Round(4f * scale), 1.15f);
@@ -641,8 +883,43 @@ namespace TrekkingOnline.Prototype
                 ? $"Mốc {route.CompletedCheckpoints}/{route.TotalCheckpoints} · {route.CurrentObjective}"
                 : (route.ReturnedToTrailhead ? "Đã về trạm" : route.ReachedDestination ? "Về trạm nghỉ" : "Đến đài ngắm cảnh");
             GUI.Label(new Rect(panel.x + pad, footer + row, panelWidth - pad * 2f, Mathf.Round(20f * scale)), goal, fullFooterStyle);
-            LastFullMapTextClipped = clipped || PrototypeHud.IsTextClipped(goal, fullFooterStyle, panelWidth - pad * 2f);
+            clipped |= PrototypeHud.IsTextClipped(goal, fullFooterStyle, panelWidth - pad * 2f);
+            if (layout.HasReturnTraceRow)
+            {
+                clipped |= DrawReturnTraceRow(layout, scale);
+            }
+            LastFullMapTextClipped = clipped;
             GUI.depth = previousDepth;
+        }
+
+        private bool DrawReturnTraceRow(FullMapLayout layout, float scale)
+        {
+            FullMapReturnTraceRowRect = layout.ReturnTraceRow;
+            ReturnTraceState state = CurrentReturnTraceState;
+            if (state == ReturnTraceState.Hidden) return false;
+            if (state == ReturnTraceState.NoStationTrace)
+            {
+                Color normal = fullFooterStyle.normal.textColor;
+                fullFooterStyle.normal.textColor = PrototypeHud.CreamMuted;
+                GUI.Label(layout.ReturnTraceRow, ReturnTraceMissingText, fullFooterStyle);
+                fullFooterStyle.normal.textColor = normal;
+                return PrototypeHud.IsTextClipped(ReturnTraceMissingText, fullFooterStyle, layout.ReturnTraceRow.width);
+            }
+            bool enabled = state != ReturnTraceState.Unavailable;
+            Rect button = layout.ReturnTraceButton;
+            float radius = Mathf.Round(5f * scale);
+            if (enabled) PrototypeHud.DrawRoundedPanel(button, PrototypeHud.ActionFill, PrototypeHud.WarmBorder, radius, 1f);
+            else PrototypeHud.DrawRoundedPanel(button, PrototypeHud.ActionDisabledFill, PrototypeHud.ActionDisabledBorder, radius, 1f);
+            string text = state == ReturnTraceState.Active ? ReturnTraceOffText : ReturnTraceOnText;
+            TextAnchor anchor = fullFooterStyle.alignment;
+            Color color = fullFooterStyle.normal.textColor;
+            fullFooterStyle.alignment = TextAnchor.MiddleCenter;
+            fullFooterStyle.normal.textColor = enabled ? PrototypeHud.Cream : PrototypeHud.CreamMuted;
+            GUI.Label(button, text, fullFooterStyle);
+            bool clipped = PrototypeHud.IsTextClipped(text, fullFooterStyle, button.width - Mathf.Round(8f * scale));
+            fullFooterStyle.alignment = anchor;
+            fullFooterStyle.normal.textColor = color;
+            return clipped;
         }
 
         private void DrawMinimap()
@@ -1070,6 +1347,7 @@ namespace TrekkingOnline.Prototype
                     previous = next;
                 }
             }
+            DrawReturnTrace(map);
 
             // Usable campsite bench (same point as the E rest check), drawn under checkpoints, flag and player.
             if (restSpot.HasValue)
@@ -1541,8 +1819,12 @@ namespace TrekkingOnline.Prototype
         internal void ResetTrace()
         {
             trace.Clear();
-            lastTracePoint = ToGroundPoint(walker.transform.position);
+            traceOrigin = walker.transform.position;
+            traceTruncated = false;
+            traceVersion++;
+            lastTracePoint = ToGroundPoint(traceOrigin);
             trace.Enqueue(lastTracePoint);
+            ClearReturnTrace();
         }
 
         private void OnDestroy()

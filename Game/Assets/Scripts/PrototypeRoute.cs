@@ -122,6 +122,14 @@ namespace TrekkingOnline.Prototype
 
         internal void ConfigureCompletionGate(Func<double, bool> gate) => completionGate = gate;
 
+        // Read-only seams for the optional full-map walked-trace retrace. The exact station box (the same one completion and
+        // F9 use), a counter bumped by every Reset and restore, and the one window it may be offered in: a natively credited
+        // fork (1/3), before the lookout. None of these change progress.
+        internal bool IsInsideRealTrailhead(Vector3 position) => walker != null && trailhead.Contains(position);
+        internal int ProgressEpoch { get; private set; }
+        internal bool InReturnTraceWindow => hasJunctionCheckpoint && HasActiveTrip && ReachedJunction && !ReachedDestination
+            && CompletedCheckpoints == 1;
+
         internal void CaptureProgress(ActiveTripSnapshot trip)
         {
             double elapsed = Time.timeAsDouble - startedAt.GetValueOrDefault(Time.timeAsDouble);
@@ -149,6 +157,7 @@ namespace TrekkingOnline.Prototype
         // Applies a validated active route without invoking completion or counting the station-to-save teleport.
         internal void ApplyRestoredProgress(ActiveTripSnapshot trip, Vector3 position)
         {
+            ProgressEpoch++;
             startedAt = Time.timeAsDouble - trip.elapsedSeconds;
             ElapsedSeconds = trip.outboundElapsedSeconds;
             PlannedTrail = FromSavedTrail(trip.plannedTrail);
@@ -1301,6 +1310,7 @@ namespace TrekkingOnline.Prototype
 
         private void ResetRoute()
         {
+            ProgressEpoch++;
             if (ReachedDestination)
             {
                 previousResult = $"Lượt đi trước   {FormatResult(ElapsedSeconds, HorizontalDistance)}";

@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Theo dấu đường đã đi để về trạm
+
+- Sau mốc đầu tiên, dừng ngoài trạm và mở M, chọn «Theo dấu về trạm» để hiện mũi tên ngược trên đường đã đi. Nếu đã đi qua hai cầu, chỉ dẫn giữ đúng thứ tự ngược. Có thể tắt trong bản đồ; về trạm hoặc đến đài cũng tự tắt.
+- Chỉ hướng dẫn trên bản đồ, không tự dẫn nhân vật, không đổi mục tiêu hay tính là hoàn thành chuyến. Nếu không đủ dấu đường từ trạm, chẳng hạn sau khi tải F9, bản đồ báo thiếu dấu thay vì vẽ một lối mới.
+- **Kiểm thử:** 79/79 kiểm tra bản đồ, chuột và đi qua hai cầu trong Unity Game View 720p; 18/18 kiểm tra F5/R/F9 bằng dữ liệu tạm riêng. Không thay định dạng lưu chuyến.
+
 ### 2026-12-16 — Gợn nước nhẹ khi lội ở bờ tây nam hồ ValleyTrail
 
 - Bước thật trong vùng nông ở bờ tây nam tạo một vệt gợn ngắn và nhẹ cạnh chân. Dừng, lên bờ hoặc về trạm không sinh thêm vệt; hiệu ứng không lan sang suối hoặc mặt cầu.

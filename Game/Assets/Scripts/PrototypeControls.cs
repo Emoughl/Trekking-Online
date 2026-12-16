@@ -265,6 +265,14 @@ namespace TrekkingOnline.Prototype
                 clicked = false;
             }
 
+            // Optional full-map retrace row (M open): a fresh left click on the button the map lays out right now, with no
+            // movement, modifier or other key edge this frame and no condition/journal/HUD/watch panel owning the screen. Only a
+            // click the map actually used is swallowed; anything else continues to the stock guide and hotbar handling.
+            if (clicked && ReturnTraceClickAllowed(keyboard, mouse) && fieldMap.HandleReturnTraceClick(pointer))
+            {
+                clicked = false;
+            }
+
             // H folds the guide whenever the guide is meant to be shown (same rule as GuideGeometry), even before its first
             // repaint; a click needs the header actually drawn and still unclaimed by the HUD panel or minimap above.
             // Each fold or unfold the player makes is saved once, with the other HUD choices unchanged.
@@ -626,6 +634,26 @@ namespace TrekkingOnline.Prototype
                 hudPanelGuardUntil = Time.unscaledTime + HudPanelMoveGuardSeconds;
             }
             lastHudPanelRect = now;
+        }
+
+        private bool ReturnTraceClickAllowed(Keyboard keyboard, Mouse mouse)
+        {
+            if (!extendedControls || fieldMap == null || !fieldMap.IsOpen || PrototypeHud.NormalHudSuppressed || IsHudPanelOpen
+                || (survival != null && survival.IsConditionPanelOpen) || (journal != null && journal.IsOpen)
+                || (watch != null && watch.IsVisible) || mouse == null
+                || mouse.rightButton.isPressed || mouse.middleButton.isPressed) return false;
+            if (keyboard == null) return true;
+            if (keyboard.shiftKey.isPressed || keyboard.ctrlKey.isPressed || keyboard.altKey.isPressed
+                || keyboard.leftMetaKey.isPressed || keyboard.rightMetaKey.isPressed) return false;
+            if (keyboard.wKey.isPressed || keyboard.aKey.isPressed || keyboard.sKey.isPressed || keyboard.dKey.isPressed
+                || keyboard.upArrowKey.isPressed || keyboard.downArrowKey.isPressed
+                || keyboard.leftArrowKey.isPressed || keyboard.rightArrowKey.isPressed
+                || (forwardKey?.isPressed ?? false) || (backwardKey?.isPressed ?? false)
+                || (leftKey?.isPressed ?? false) || (rightKey?.isPressed ?? false)) return false;
+            // Any same-frame key edge (M, Tab, C, J, U, R, Backspace, Esc, an action key or chord) wins over this click.
+            foreach (KeyControl key in keyboard.allKeys)
+                if (key.wasPressedThisFrame) return false;
+            return true;
         }
 
         private bool OtherOverlayOpen => PrototypeHud.NormalHudSuppressed || fieldMap.IsOpen || (survival != null && survival.IsConditionPanelOpen)
