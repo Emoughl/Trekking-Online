@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Nhắc tìm chỗ trú khi ở ngoài trời lạnh và ướt lâu
+
+- ValleyTrail hiện nhắc «Lạnh và ướt lâu. Nên tìm chỗ trú.» nếu quần áo đủ ướt và người chơi tiếp tục ở ngoài trời lạnh. Đây là tín hiệu để cân nhắc tìm mái trú, chưa mô phỏng thân nhiệt hoặc thay đổi thể lực.
+- Dưới mái trú, lời nhắc ẩn và mức phơi lạnh giảm. Khát, kiệt sức và các cảnh báo đường đi vẫn được ưu tiên. Không thêm phím, đồng hồ hay trường lưu; bắt đầu chuyến mới hoặc tải chuyến đặt lại cảnh báo của phiên trước.
+- **Kiểm thử:** 39/39 công thức, 40/40 trong Unity Play Mode trên Mac Intel, gồm cảnh báo theo thời gian, ưu tiên khát, F5/F9, trú dưới mái bạt và bắt đầu chuyến mới.
+
 ### 2026-12-16 — Cụm đá mốc phía tây trên đường lên đài ngắm cảnh
 
 - Thêm hai tảng đá tự nhiên nằm lệch hẳn khỏi hai lối trekking, nhìn được từ lúc lên và xuống. Dùng lại hình và vật liệu đá của ValleyTrail; mỗi tảng có va chạm nằm trong hình đá, không tạo tường vô hình trên đường.

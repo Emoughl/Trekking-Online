@@ -273,6 +273,9 @@ namespace TrekkingOnline.Prototype
             activeTrip.SetWeather(weather);
             // Same coat state and the same roof/tent cover the weather uses, so recovery and wetting never disagree.
             survival.SetWetCoatRecovery(() => weather.Model.OuterWetness01, rainCover);
+            // Cold-and-wet warning: live air estimate from the GPS watch's relative elevation; hint only.
+            weather.SetColdExposureGps(gpsWatch);
+            survival.SetColdExposureWarning(() => weather.ColdExposureWarning);
             if (valleyTerrain != null && meadowMaterial != null)
             {
                 // Grass only where it is seen up close: within reach of the trails and clearings, below the grass line.

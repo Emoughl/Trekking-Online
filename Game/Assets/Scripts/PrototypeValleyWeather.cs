@@ -38,6 +38,8 @@ namespace TrekkingOnline.Prototype
         private Transform viewTransform;
         private bool initialized;
         private ValleyRainShellVisual rainShell;
+        // Optional: without the GPS watch (relative elevation) the cold-exposure warning is off and has no effect.
+        private PrototypeGpsWatch coldExposureGps;
 
         public bool RainShellAvailable => initialized && isActiveAndEnabled && rainShell != null && rainShell.HasFittingMesh;
         // The fitted renderer alone carries state. Normal first-person hides the whole hiker, not the equipment choice.
@@ -50,7 +52,17 @@ namespace TrekkingOnline.Prototype
             if (rainShell != null) rainShell.SetWorn(false);
         }
 
-        private void OnDisable() => StowRainShell();
+        private void OnDisable()
+        {
+            StowRainShell();
+            ColdExposure.Reset();
+        }
+
+        // Session-only cold-and-wet warning (ValleyColdExposure). Advanced only by the weather's own accepted clock step,
+        // after wetness; never saved. Reset on R, accepted F9 (legacy included) and disable.
+        public ValleyColdExposure ColdExposure { get; } = new();
+        public bool ColdExposureWarning => coldExposureGps != null && ColdExposure.Warning;
+        internal void SetColdExposureGps(PrototypeGpsWatch gps) => coldExposureGps = gps;
 
         private double lastWorldSeconds = double.NaN;
         private ValleyRainModel.Phase lastPhase;
@@ -95,6 +107,8 @@ namespace TrekkingOnline.Prototype
             Model.ResetForNewHike();
             lastPhase = Model.CurrentPhase;
             if (walker != null) walker.Respawned += HandleRespawned;
+            // Any committed reset/accepted restore, even one whose weather snapshot is then refused.
+            if (survival != null) survival.ExpeditionRepositioned += ColdExposure.Reset;
             if (rainParticles && viewTransform != null) CreateRainParticles();
             initialized = walker != null && route != null && worldClock != null;
         }
@@ -102,6 +116,7 @@ namespace TrekkingOnline.Prototype
         private void OnDestroy()
         {
             if (walker != null) walker.Respawned -= HandleRespawned;
+            if (survival != null) survival.ExpeditionRepositioned -= ColdExposure.Reset;
             if (rainMaterial != null) Destroy(rainMaterial);
         }
 
@@ -114,6 +129,7 @@ namespace TrekkingOnline.Prototype
             lastPhase = Model.CurrentPhase;
             lastWetnessBand = 0;
             lastSheltered = IsSheltered = false;
+            ColdExposure.Reset();
             if (rain != null) rain.Clear();
         }
 
@@ -145,6 +161,7 @@ namespace TrekkingOnline.Prototype
             // Seeded from the restored pose and rest state (both applied before weather), so a hiker restored under
             // the roof or seated in the tent gets no spurious "đang trú mưa" notice on the first frame.
             lastSheltered = IsSheltered = initialized && IsCoveredNow();
+            ColdExposure.Reset();
             if (rain != null && !Model.IsRaining) rain.Clear();
             ResyncClock();
         }
@@ -171,7 +188,9 @@ namespace TrekkingOnline.Prototype
             IsSheltered = IsCoveredNow();
             ValleyRainModel.Exposure exposure = IsSheltered ? ValleyRainModel.Exposure.Sheltered : ValleyRainModel.Exposure.Exposed;
             // Refused steps (clock restored backwards, or a jump larger than one frame can produce) change nothing.
-            if (step > 0d) Model.Advance(step, exposure, IsRainShellWorn);
+            double previousWetness = Model.OuterWetness01;
+            if (step > 0d && Model.Advance(step, exposure, IsRainShellWorn))
+                AdvanceColdExposure(step, now - step, previousWetness);
 
             if (Model.CurrentPhase != lastPhase)
             {
@@ -197,6 +216,25 @@ namespace TrekkingOnline.Prototype
             }
 
             UpdateRainParticles();
+        }
+
+        // One accepted weather step. Credit exposure only when the start and end agree: a large developer-clock
+        // step across the wet/cold threshold must not retroactively count the prior dry/warm/covered segment.
+        private void AdvanceColdExposure(double step, double startWorldSeconds, double startWetness)
+        {
+            if (coldExposureGps == null) return;
+            float elevation = coldExposureGps.SampleRelativeElevationMeters();
+            if (!ValleyAirTemperature.TryEstimateCelsius(worldClock.Clock.MinuteOfDay, elevation, out double airCelsius)) return;
+            double wetness = Model.OuterWetness01;
+            if (!IsSheltered && airCelsius <= ValleyColdExposure.ColdAtOrBelowCelsius && wetness >= ValleyColdExposure.WetAtOrAbove)
+            {
+                int startMinute = (int)((Math.Max(0d, startWorldSeconds + WorldClock.BoundaryToleranceSeconds)
+                    % WorldClock.SecondsPerDay) / 60d);
+                if (lastSheltered || startWetness < ValleyColdExposure.WetAtOrAbove
+                    || !ValleyAirTemperature.TryEstimateCelsius(startMinute, elevation, out double beforeAir)
+                    || beforeAir > ValleyColdExposure.ColdAtOrBelowCelsius) return;
+            }
+            ColdExposure.Advance(step, IsSheltered, airCelsius, wetness);
         }
 
         internal bool IsNearJunction(Vector3 p)

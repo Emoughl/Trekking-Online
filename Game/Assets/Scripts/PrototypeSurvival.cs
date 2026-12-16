@@ -223,6 +223,10 @@ namespace TrekkingOnline.Prototype
         public const string WaterRefillPromptText = "Gần nguồn nước. Nhấn F để lấy thêm.";
         private Func<double> coatWetness;
         private Func<Vector3, bool, bool> rainCover;
+        private Func<bool> coldExposureWarning;
+
+        // Wired by the course with the weather's latched cold-and-wet warning (ValleyColdExposure). Hint only.
+        internal void SetColdExposureWarning(Func<bool> latched) => coldExposureWarning = latched;
 
         // Wired by the course that also wires the weather. Not called: this scene has no coat weather (always x1).
         internal void SetWetCoatRecovery(Func<double> outerWetness01, Func<Vector3, bool, bool> isCovered)
@@ -935,6 +939,9 @@ namespace TrekkingOnline.Prototype
             }
             if (walker.SprintRearmHintRequested && !IsResting && (fieldMap == null || !fieldMap.IsOpen))
                 return Stamina < SprintRearm.Restart ? "Chưa đủ sức chạy · Nghỉ (E)" : "Nhả rồi nhấn Shift để chạy";
+            // Keep urgent/action/risk prompts ahead of cold; don't bury it under a standing progress counter.
+            if (coldExposureWarning != null && coldExposureWarning() && !IsUnderRainCover)
+                return ValleyColdExposure.WarningHint;
             return survey != null ? survey.ProgressHint : null;
         }
 
