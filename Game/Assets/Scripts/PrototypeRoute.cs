@@ -477,16 +477,26 @@ namespace TrekkingOnline.Prototype
                 clipped |= DrawJourney(JourneyRect, scale);
             }
             float railX = Screen.width - margin - width;
-            float missionTop = margin;
+            // The round minimap and its clock row own the upper-right corner while shown; the route card (and everything
+            // that stacks under it) starts below them. With the full map open they are hidden and this is margin, as before.
+            float missionTop = fieldMap != null ? fieldMap.RightRailTop : margin;
+            bool cornerTaken = missionTop > margin;
 
-            // Upper-right elevation and slope card built strictly from cached real trail/terrain heights.
+            // Elevation and slope card built strictly from cached real trail/terrain heights. Upper right as before, unless the
+            // minimap block holds that corner: then it moves to the left column, under the journey card (the old minimap's side),
+            // so the right rail keeps room for the route card, G watch and H guide at 720p.
             if (elevationProfileBuilt && directRelHeights != null && hasJunctionCheckpoint)
             {
                 float elevH = Mathf.Round(172f * scale);
-                Rect elevRect = new(railX, margin, width, elevH);
+                Rect elevRect = cornerTaken
+                    ? new Rect(margin, JourneyRect.height > 0f ? JourneyRect.yMax + PrototypeHud.PanelGap : margin, width, elevH)
+                    : new Rect(railX, margin, width, elevH);
                 ElevationPanelRect = elevRect;
                 clipped |= DrawElevationProfileStrip(elevRect, scale);
-                missionTop = elevRect.yMax + PrototypeHud.PanelGap;
+                if (!cornerTaken)
+                {
+                    missionTop = elevRect.yMax + PrototypeHud.PanelGap;
+                }
             }
             else
             {

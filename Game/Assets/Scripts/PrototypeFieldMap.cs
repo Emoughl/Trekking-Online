@@ -6,7 +6,6 @@ namespace TrekkingOnline.Prototype
 {
     public sealed class PrototypeFieldMap : MonoBehaviour
     {
-        private const float TargetMinimapAspect = 1.70f;
         private static readonly Rect DefaultMapBounds = new(-18f, -17f, 52f, 48f);
         private static readonly Color MutedPoi = new(0.84f, 0.80f, 0.68f, 0.56f);
         private static readonly Color MarkerHalo = new(0.015f, 0.022f, 0.017f, 0.96f);
@@ -57,11 +56,17 @@ namespace TrekkingOnline.Prototype
         private GUIStyle titleStyle;
         private GUIStyle miniNorthStyle;
         private GUIStyle miniFooterStyle;
-        private GUIStyle miniMetricStyle;
-        private GUIStyle miniHintStyle;
         private GUIStyle fullCloseStyle;
         private GUIStyle fullFooterStyle;
         private int cachedScaleKey;
+        // Round minimap content clip (local canvas space), active only while the minimap contents are drawn.
+        private bool clipActive;
+        private Vector2 clipCenter;
+        private float clipRadius;
+        // Real world clock for the row under the minimap (null where the scene has none, e.g. MovementPrototype).
+        private PrototypeWorldClock worldClock;
+        private int cachedClockMinute = -1;
+        private string cachedClockText;
 
         public bool IsOpen { get; private set; }
         public bool IsMinimapVisible { get; private set; }
@@ -87,21 +92,28 @@ namespace TrekkingOnline.Prototype
         // Rects of the last repaint (Rect.zero while the minimap is hidden), for tests and layout checks.
         public Rect MinimapZoomInRect { get; private set; }
         public Rect MinimapZoomOutRect { get; private set; }
+        // Clock row under the round minimap (Rect.zero while hidden: full map open, no world clock, HUD suppressed).
+        public Rect MinimapClockRowRect { get; private set; }
 
+        // Canvas is the square bounding the round map (centre = Canvas.center, radius = Canvas.width / 2). Rail is the
+        // zoom column left of the circle. Panel bounds both.
         public readonly struct MinimapLayout
         {
-            public readonly Rect Panel, Canvas, ZoomIn, ZoomOut, View;
+            public readonly Rect Panel, Canvas, ZoomIn, ZoomOut, View, Rail;
             public readonly float ButtonRadius;
 
-            public MinimapLayout(Rect panel, Rect canvas, Rect zoomIn, Rect zoomOut, Rect view, float buttonRadius)
+            public MinimapLayout(Rect panel, Rect canvas, Rect zoomIn, Rect zoomOut, Rect view, Rect rail, float buttonRadius)
             {
                 Panel = panel;
                 Canvas = canvas;
                 ZoomIn = zoomIn;
                 ZoomOut = zoomOut;
                 View = view;
+                Rail = rail;
                 ButtonRadius = buttonRadius;
             }
+
+            public float Radius => Canvas.width * 0.5f;
         }
         public Vector2 MinimapPlayerScreenPos { get; private set; }
         public Vector2 MinimapPlayerHeading2D { get; private set; }
@@ -232,6 +244,11 @@ namespace TrekkingOnline.Prototype
             ResetTrace();
         }
 
+        private void Start()
+        {
+            worldClock = GetComponent<PrototypeWorldClock>();
+        }
+
         public void Toggle()
         {
             IsOpen = !IsOpen;
@@ -257,12 +274,18 @@ namespace TrekkingOnline.Prototype
             return true;
         }
 
-        // Left click in GUI space (top-left origin). True when it landed on the visible minimap panel: the click is used there
-        // and goes no further. Only the drawn (rounded) shape of an enabled button changes the zoom; a disabled end, the gap
-        // or the map itself does nothing. Lays out only when called, so idle frames cost nothing.
+        // Left click in GUI space (top-left origin). True when it landed on the visible round map or its zoom rail: the click
+        // is used there and goes no further. Only the drawn (rounded) shape of an enabled button changes the zoom; a disabled
+        // end, the gap or the map itself does nothing. The square corners outside the circle and the clock row pass through.
+        // Lays out only when called, so idle frames cost nothing.
         public bool HandleMinimapClick(Vector2 point)
         {
-            if (!TryGetMinimapLayout(out MinimapLayout layout) || !layout.Panel.Contains(point))
+            if (PrototypeHud.NormalHudSuppressed || !TryGetMinimapLayout(out MinimapLayout layout))
+            {
+                return false;
+            }
+            float r = layout.Radius;
+            if ((point - layout.Canvas.center).sqrMagnitude > r * r && !layout.Rail.Contains(point))
             {
                 return false;
             }
@@ -284,53 +307,95 @@ namespace TrekkingOnline.Prototype
             layout = default;
             if (IsOpen || !MinimapEnabled || walker == null || route == null || directTrail == null || directTrail.Length == 0
                 || gentleTrail == null || gentleTrail.Length == 0
-                || !ComputeMinimapFrame(out Rect panel, out Rect canvas, out Rect zoomIn, out Rect zoomOut, out float radius))
+                || !ComputeMinimapFrame(out Rect panel, out Rect canvas, out Rect zoomIn, out Rect zoomOut, out Rect rail, out float radius))
             {
                 return false;
             }
-            layout = new MinimapLayout(panel, canvas, zoomIn, zoomOut, ComputeMinimapView(canvas), radius);
+            layout = new MinimapLayout(panel, canvas, zoomIn, zoomOut, ComputeMinimapView(canvas), rail, radius);
             return true;
         }
 
-        // The canvas, panel height and footer keep their original geometry; the zoom rail only widens the panel to the right,
-        // so it never covers map data.
-        private static bool ComputeMinimapFrame(out Rect panel, out Rect canvas, out Rect zoomIn, out Rect zoomOut, out float radius)
+        // Round minimap in the upper-right corner: 208 px diameter and 32 px from the top and right edges at 1080p default
+        // size, both following PrototypeHud.Scale. Adaptive: the diameter is also capped at 20% of the screen height (and
+        // 16% of the width), so 720p gets 144 px and the right rail keeps room for its tallest stack (re-plan route card
+        // with previous trips over the C panel); 1080p default stays exactly 208. Hidden below 96 px. The +/− rail sits just
+        // left of the circle, centred on it, so it never covers map data.
+        public static float MinimapEdgeInset => Mathf.Round(32f * PrototypeHud.Scale);
+        public static float MinimapDiameter => Mathf.Min(Mathf.Round(208f * PrototypeHud.Scale),
+            Mathf.Min(Mathf.Floor(PrototypeHud.ScreenHeight * .20f), Mathf.Floor(PrototypeHud.ScreenWidth * .16f)));
+
+        private static bool ComputeMinimapFrame(out Rect panel, out Rect canvas, out Rect zoomIn, out Rect zoomOut, out Rect rail, out float radius)
         {
-            panel = canvas = zoomIn = zoomOut = Rect.zero;
+            panel = canvas = zoomIn = zoomOut = rail = Rect.zero;
             radius = 0f;
             float scale = PrototypeHud.Scale;
-            float margin = PrototypeHud.Margin;
-            float pad = Mathf.Round(5f * scale);
-            float footerH = Mathf.Round(32f * scale);
-            float canvasW = Mathf.Min(Mathf.Round(360f * scale), Mathf.Floor(PrototypeHud.ScreenWidth * .30f)) - pad * 2f;
-            float canvasH = Mathf.Floor(canvasW / TargetMinimapAspect);
-            if (canvasW < 150f || canvasH < 88f)
+            float edge = MinimapEdgeInset;
+            float diameter = MinimapDiameter;
+            if (diameter < 96f)
             {
                 return false;
             }
+            canvas = new Rect(PrototypeHud.ScreenWidth - edge - diameter, edge, diameter, diameter);
 
+            // + on top, − below, level pips between them, on a small backing panel centred on the circle's height.
             float button = Mathf.Max(20f, Mathf.Round(26f * scale));
-            float panelWidth = canvasW + pad * 2f + button + pad;
-            float panelHeight = pad + canvasH + footerH + Mathf.Round(4f * scale);
-            float centerY = Mathf.Min(PrototypeHud.ScreenHeight * .57f, PrototypeHud.DockTop - margin - panelHeight * .5f);
-            panel = new Rect(margin, Mathf.Round(centerY - panelHeight * .5f), panelWidth, panelHeight);
-            canvas = new Rect(panel.x + pad, panel.y + pad, canvasW, canvasH);
-
-            // + on top, − below, level pips between them; the group is centred on the canvas height.
+            float pad = Mathf.Round(5f * scale);
             float gap = Mathf.Round(4f * scale);
             float group = button * 2f + gap * 2f + PipColumnHeight(scale);
-            float top = Mathf.Round(canvas.y + (canvasH - group) * .5f);
-            zoomIn = new Rect(canvas.xMax + pad, top, button, button);
-            zoomOut = new Rect(zoomIn.x, top + group - button, button, button);
+            float railW = button + pad * 2f;
+            float railH = group + pad * 2f;
+            rail = new Rect(canvas.x - Mathf.Round(8f * scale) - railW, Mathf.Round(canvas.center.y - railH * .5f), railW, railH);
+            zoomIn = new Rect(rail.x + pad, rail.y + pad, button, button);
+            zoomOut = new Rect(zoomIn.x, zoomIn.y + group - button, button, button);
+            panel = Rect.MinMaxRect(rail.xMin, canvas.yMin, canvas.xMax, Mathf.Max(canvas.yMax, rail.yMax));
             radius = Mathf.Round(5f * scale);
             return true;
+        }
+
+        // Clock row under the round minimap; it moves up into the corner when N hides the minimap, so the time stays
+        // visible. Shows only the real world clock: no weather, temperature or altitude (the prototype has none to show).
+        internal bool TryGetClockRow(out Rect row)
+        {
+            row = Rect.zero;
+            if (IsOpen || worldClock == null || walker == null || route == null)
+            {
+                return false;
+            }
+            float scale = PrototypeHud.Scale;
+            float edge = MinimapEdgeInset;
+            float width = Mathf.Max(96f, MinimapDiameter);
+            float height = Mathf.Round(26f * scale);
+            float top = TryGetMinimapLayout(out MinimapLayout layout) ? layout.Canvas.yMax + Mathf.Round(8f * scale) : edge;
+            row = new Rect(PrototypeHud.ScreenWidth - edge - width, top, width, height);
+            return true;
+        }
+
+        // Where the upper-right rail (route card, then G watch / H guide / journal that stack under it) begins: under the
+        // minimap and clock row while they are shown, otherwise PrototypeHud.Margin as before (full map open, N off with no
+        // world clock). Allocation-free; safe to call before this component's first repaint.
+        public float RightRailTop
+        {
+            get
+            {
+                float bottom = 0f;
+                if (TryGetClockRow(out Rect row))
+                {
+                    bottom = row.yMax;
+                }
+                else if (TryGetMinimapLayout(out MinimapLayout layout))
+                {
+                    bottom = layout.Panel.yMax;
+                }
+                return bottom > 0f ? Mathf.Round(bottom + PrototypeHud.PanelGap) : PrototypeHud.Margin;
+            }
         }
 
         private static float PipSize(float scale) => Mathf.Max(4f, Mathf.Round(6f * scale));
         private static float PipColumnHeight(float scale) => PipSize(scale) * MinimapZoomLevelCount + Mathf.Round(4f * scale) * (MinimapZoomLevelCount - 1);
 
-        // Strictly uniform-scale north-up world window inside mapBounds (zero geometry distortion). Level 0 is the original
-        // framing (player plus a lean toward the next checkpoint); closer levels keep the player at the centre. Both clamp to mapBounds.
+        // Strictly uniform-scale, square, north-up world window (zero geometry distortion). Level 0 is the original framing
+        // (player plus a lean toward the next checkpoint); closer levels keep the player at the centre. Both clamp to mapBounds,
+        // then stay within 0.28 view widths of the player so the player is always well inside the round map.
         private Rect ComputeMinimapView(Rect canvas)
         {
             float actualAspect = canvas.width / canvas.height;
@@ -343,12 +408,14 @@ namespace TrekkingOnline.Prototype
             Vector3? activeObj = ActiveObjectivePoint;
             if (MinimapZoomLevel == 0 && activeObj.HasValue)
             {
-                targetX = Mathf.Lerp(playerXZ.x, activeObj.Value.x, 0.30f);
-                // Leave room for the pennant above the next checkpoint without pushing the player off the map.
-                float playerInset = viewH * .12f;
-                float desiredZ = Mathf.Lerp(playerXZ.y, activeObj.Value.z, .50f) + viewH * .05f;
-                targetZ = Mathf.Clamp(desiredZ, playerXZ.y - viewH * .5f + playerInset,
-                    playerXZ.y + viewH * .5f - playerInset);
+                // Same lean toward the next checkpoint as before (room for its pennant), but the offset from the player is
+                // capped radially so the player stays well inside the round window instead of a square corner.
+                Vector2 lean = new(
+                    Mathf.Lerp(playerXZ.x, activeObj.Value.x, 0.30f) - playerXZ.x,
+                    Mathf.Lerp(playerXZ.y, activeObj.Value.z, .50f) + viewH * .05f - playerXZ.y);
+                lean = Vector2.ClampMagnitude(lean, viewW * .28f);
+                targetX = playerXZ.x + lean.x;
+                targetZ = playerXZ.y + lean.y;
             }
 
             float minCX = mapBounds.xMin + viewW * 0.5f;
@@ -357,6 +424,12 @@ namespace TrekkingOnline.Prototype
             float maxCZ = mapBounds.yMax - viewH * 0.5f;
             float centerX = minCX <= maxCX ? Mathf.Clamp(targetX, minCX, maxCX) : mapBounds.center.x;
             float centerZ = minCZ <= maxCZ ? Mathf.Clamp(targetZ, minCZ, maxCZ) : mapBounds.center.y;
+            // Round window: near a map edge or corner the clamp above would leave the player in a square corner outside the
+            // circle. Pull the centre back so the player stays within 0.28 of the view width; the window may then extend past
+            // the map, where DrawReliefDisc leaves the dark backing showing.
+            Vector2 fromPlayer = Vector2.ClampMagnitude(new Vector2(centerX, centerZ) - playerXZ, viewW * .28f);
+            centerX = playerXZ.x + fromPlayer.x;
+            centerZ = playerXZ.y + fromPlayer.y;
             return new Rect(centerX - viewW * 0.5f, centerZ - viewH * 0.5f, viewW, viewH);
         }
 
@@ -416,10 +489,12 @@ namespace TrekkingOnline.Prototype
             {
                 FullMapPanelRect = Rect.zero;
                 DrawMinimap();
+                DrawClockRow();
                 return;
             }
 
             IsMinimapVisible = false;
+            MinimapClockRowRect = Rect.zero;
             MinimapPanelRect = Rect.zero;
             MinimapCanvasRect = Rect.zero;
             MinimapZoomInRect = MinimapZoomOutRect = Rect.zero;
@@ -536,8 +611,6 @@ namespace TrekkingOnline.Prototype
             EnsureMinimapStyles();
 
             float scale = PrototypeHud.Scale;
-            float pad = Mathf.Round(5f * scale);
-            float footerH = Mathf.Round(32f * scale);
             if (!TryGetMinimapLayout(out MinimapLayout layout))
             {
                 IsMinimapVisible = false;
@@ -549,7 +622,6 @@ namespace TrekkingOnline.Prototype
 
             Rect panel = layout.Panel;
             Rect canvas = layout.Canvas;
-            Vector3? activeObj = ActiveObjectivePoint;
             Rect viewBounds = layout.View;
             MinimapViewBounds = viewBounds;
             MinimapScaleUniformityError = Mathf.Abs((canvas.width / viewBounds.width) - (canvas.height / viewBounds.height));
@@ -561,64 +633,175 @@ namespace TrekkingOnline.Prototype
             int previousDepth = GUI.depth;
             GUI.depth = -5;
 
-            PrototypeHud.DrawRoundedPanel(panel, PrototypeHud.BackgroundDeep, PrototypeHud.WarmBorderStrong, PrototypeHud.CornerRadius, 1.4f);
+            float radius = layout.Radius;
+            float rim = Mathf.Max(3f, Mathf.Round(3f * scale));
+            // Dark halo just outside the circle, then the relief, content, and the rim on top (the rim also hides the
+            // stepped edge of the relief strips).
+            Rect halo = new(canvas.x - 2f, canvas.y - 2f, canvas.width + 4f, canvas.height + 4f);
+            PrototypeHud.DrawRoundedRect(halo, PrototypeHud.BackgroundDeep, radius + 2f);
+            DrawReliefDisc(canvas, viewBounds);
 
-            // Sample sub-UV of the single cached relief texture with zero per-frame allocation.
-            Rect uvRect = new(
-                (viewBounds.xMin - mapBounds.xMin) / mapBounds.width,
-                (viewBounds.yMin - mapBounds.yMin) / mapBounds.height,
-                viewBounds.width / mapBounds.width,
-                viewBounds.height / mapBounds.height);
-            GUI.DrawTextureWithTexCoords(canvas, reliefMap, uvRect, false);
-            PrototypeHud.DrawRoundedBorder(canvas, PrototypeHud.WarmBorderStrong, Mathf.Round(4f * scale), 1f);
-
+            clipActive = true;
+            clipCenter = new Vector2(radius, radius);
+            clipRadius = radius - rim;
             GUI.BeginGroup(canvas);
             Rect localMap = new(0f, 0f, canvas.width, canvas.height);
             DrawMinimapContents(localMap, canvas.position, viewBounds);
             GUI.EndGroup();
+            clipActive = false;
+
+            PrototypeHud.DrawRoundedBorder(canvas, PrototypeHud.BackgroundDeep, radius, rim);
+            PrototypeHud.DrawRoundedBorder(canvas, PrototypeHud.WarmBorderStrong, radius, 1.4f);
 
             DrawMinimapZoomRail(layout);
-
-            // Sleek lower telemetry strip: active next checkpoint, real straight-line distance, and [M] hint.
-            // Spans the canvas width only, exactly as before the zoom rail widened the panel.
-            float footerY = canvas.yMax + Mathf.Round(2f * scale);
-            PrototypeHud.Fill(new Rect(panel.x + pad, footerY, canvas.width, 1f), PrototypeHud.Divider);
-            float stripY = footerY + Mathf.Round(2f * scale);
-
-            string objectiveText = MinimapObjectiveLabel;
-            string metricText = BuildMinimapMetricText(activeObj);
-            const string hintText = "[M]";
-
-            float hintW = Mathf.Round(30f * scale);
-            float metricW = Mathf.Round(66f * scale);
-            float iconSize = Mathf.Round(18f * scale);
-            float textLeft = panel.x + pad + iconSize + Mathf.Round(5f * scale);
-
-            Rect iconRect = new(panel.x + pad, stripY + (footerH - iconSize) * 0.5f, iconSize, iconSize);
-            if (activeObj.HasValue)
-            {
-                PrototypeHud.DrawIcon(HudIcon.Flag, iconRect, PrototypeHud.Cream, PrototypeHud.FlagRed);
-            }
-            else
-            {
-                PrototypeHud.DrawDiamond(iconRect.center, 7f * scale, PrototypeHud.CompleteGreen);
-            }
-
-            float footerRight = canvas.xMax;
-            Rect objRect = new(textLeft, stripY, footerRight - hintW - metricW - textLeft - 4f, footerH);
-            Rect metricRect = new(footerRight - hintW - metricW, stripY, metricW, footerH);
-            Rect hintRect = new(footerRight - hintW, stripY, hintW, footerH);
-
-            PrototypeHud.DrawShadowLabel(objRect, objectiveText, miniFooterStyle);
-            GUI.Label(metricRect, metricText, miniMetricStyle);
-            GUI.Label(hintRect, hintText, miniHintStyle);
-
-            LastMinimapTextClipped =
-                PrototypeHud.IsTextClipped(objectiveText, miniFooterStyle, objRect.width)
-                || PrototypeHud.IsTextClipped(metricText, miniMetricStyle, metricRect.width)
-                || PrototypeHud.IsTextClipped(hintText, miniHintStyle, hintRect.width);
-
             GUI.depth = previousDepth;
+        }
+
+        // The cached relief texture drawn as a disc: horizontal 2 px strips, each as wide as the circle's chord at the strip
+        // edge farther from the centre (then cut to the map bounds), so nothing lands outside the circle. The uncovered sliver (under ~2.1 px, at the
+        // edge) sits beneath the rim. Sub-UV per strip, no allocation.
+        private void DrawReliefDisc(Rect canvas, Rect view)
+        {
+            const float strip = 2f;
+            float r = canvas.width * 0.5f;
+            float size = canvas.height;
+            for (float top = 0f; top < size; top += strip)
+            {
+                float bottom = Mathf.Min(size, top + strip);
+                float far = Mathf.Max(Mathf.Abs(top - r), Mathf.Abs(bottom - r));
+                float halfSq = r * r - far * far;
+                if (halfSq <= 0f)
+                {
+                    continue;
+                }
+                float half = Mathf.Sqrt(halfSq);
+                float left = r - half;
+                // World span of this strip, cut to the map (outside it the dark backing shows instead of stretched edge texels).
+                float wx0 = Mathf.Max(mapBounds.xMin, view.xMin + left / canvas.width * view.width);
+                float wx1 = Mathf.Min(mapBounds.xMax, view.xMin + (left + half * 2f) / canvas.width * view.width);
+                float zTop = Mathf.Min(mapBounds.yMax, view.yMax - top / size * view.height);
+                float zBottom = Mathf.Max(mapBounds.yMin, view.yMax - bottom / size * view.height);
+                if (wx1 <= wx0 || zTop <= zBottom)
+                {
+                    continue;
+                }
+                Rect uv = new(
+                    (wx0 - mapBounds.xMin) / mapBounds.width,
+                    (zBottom - mapBounds.yMin) / mapBounds.height,
+                    (wx1 - wx0) / mapBounds.width,
+                    (zTop - zBottom) / mapBounds.height);
+                Rect dst = new(
+                    canvas.x + (wx0 - view.xMin) / view.width * canvas.width,
+                    canvas.y + (view.yMax - zTop) / view.height * size,
+                    (wx1 - wx0) / view.width * canvas.width,
+                    (zTop - zBottom) / view.height * size);
+                GUI.DrawTextureWithTexCoords(dst, reliefMap, uv, false);
+            }
+        }
+
+        // Real world-clock time under the minimap, with a small drawn clock face whose hands follow the same time.
+        // The text is rebuilt once per world minute.
+        private void DrawClockRow()
+        {
+            MinimapClockRowRect = Rect.zero;
+            if (!TryGetClockRow(out Rect row))
+            {
+                return;
+            }
+            EnsureMinimapStyles();
+            int minute = worldClock.Clock.MinuteOfDay;
+            if (minute != cachedClockMinute || cachedClockText == null)
+            {
+                cachedClockMinute = minute;
+                cachedClockText = WorldClock.FormatHhMm(minute);
+            }
+            MinimapClockRowRect = row;
+
+            int previousDepth = GUI.depth;
+            GUI.depth = -5;
+            float scale = PrototypeHud.Scale;
+            PrototypeHud.DrawRoundedPanel(row, PrototypeHud.BackgroundDeep, PrototypeHud.WarmBorderStrong, row.height * .5f, 1.2f);
+
+            float face = Mathf.Round(15f * scale);
+            float padX = Mathf.Round(10f * scale);
+            Rect faceRect = new(row.x + padX, Mathf.Round(row.center.y - face * .5f), face, face);
+            Vector2 c = faceRect.center;
+            PrototypeHud.DrawRoundedBorder(faceRect, PrototypeHud.Cream, face * .5f, 1.4f);
+            float hourAngle = (minute % 720) / 720f * Mathf.PI * 2f;
+            float minuteAngle = (minute % 60) / 60f * Mathf.PI * 2f;
+            PrototypeHud.DrawLine(c, c + new Vector2(Mathf.Sin(hourAngle), -Mathf.Cos(hourAngle)) * face * .24f, 1.6f, PrototypeHud.Cream);
+            PrototypeHud.DrawLine(c, c + new Vector2(Mathf.Sin(minuteAngle), -Mathf.Cos(minuteAngle)) * face * .36f, 1.3f, PrototypeHud.Accent);
+
+            float textLeft = faceRect.xMax + Mathf.Round(7f * scale);
+            Rect textRect = new(textLeft, row.y, row.xMax - padX - textLeft, row.height);
+            PrototypeHud.DrawShadowLabel(textRect, cachedClockText, miniFooterStyle);
+            LastMinimapTextClipped = PrototypeHud.IsTextClipped(cachedClockText, miniFooterStyle, textRect.width);
+            GUI.depth = previousDepth;
+        }
+
+        // Lines inside the round minimap are cut to the circle (less half their width, so a thick line's sides stay inside);
+        // elsewhere this is PrototypeHud.DrawLine.
+        private void ClippedLine(Vector2 a, Vector2 b, float width, Color color)
+        {
+            if (clipActive && !ClipSegmentToCircle(ref a, ref b, clipCenter, clipRadius - width * .5f))
+            {
+                return;
+            }
+            PrototypeHud.DrawLine(a, b, width, color);
+        }
+
+        // Cuts segment a-b to the part inside the circle; false when no part is inside.
+        internal static bool ClipSegmentToCircle(ref Vector2 a, ref Vector2 b, Vector2 center, float radius)
+        {
+            if (radius <= 0f)
+            {
+                return false;
+            }
+            Vector2 d = b - a;
+            Vector2 f = a - center;
+            float qa = Vector2.Dot(d, d);
+            float qc = Vector2.Dot(f, f) - radius * radius;
+            if (qa < 1e-6f)
+            {
+                return qc <= 0f;
+            }
+            float qb = 2f * Vector2.Dot(f, d);
+            float disc = qb * qb - 4f * qa * qc;
+            if (disc < 0f)
+            {
+                return false;
+            }
+            float sq = Mathf.Sqrt(disc);
+            float t0 = Mathf.Max(0f, (-qb - sq) / (2f * qa));
+            float t1 = Mathf.Min(1f, (-qb + sq) / (2f * qa));
+            if (t0 >= t1)
+            {
+                return false;
+            }
+            Vector2 start = a;
+            a = start + d * t0;
+            b = start + d * t1;
+            return true;
+        }
+
+        // True when a disc drawn by PrototypeHud.DrawDisc at p with this diameter is fully inside the minimap clip (its
+        // texture's visible radius is 0.44 of the diameter). Always true outside the minimap.
+        private bool DiscInsideClip(Vector2 p, float diameter)
+        {
+            if (!clipActive)
+            {
+                return true;
+            }
+            float limit = clipRadius - diameter * .44f;
+            return limit > 0f && (p - clipCenter).sqrMagnitude <= limit * limit;
+        }
+
+        // Moves p toward the clip centre until it is at most maxDistance away.
+        private Vector2 ClampIntoClip(Vector2 p, float maxDistance)
+        {
+            Vector2 offset = p - clipCenter;
+            float limit = Mathf.Max(0f, maxDistance);
+            return offset.sqrMagnitude > limit * limit ? clipCenter + offset.normalized * limit : p;
         }
 
         // Compact +/− rail with one pip per level (lit up to the current one). Hover follows the IMGUI mouse like the other HUD
@@ -629,6 +812,8 @@ namespace TrekkingOnline.Prototype
             Vector2 mouse = Event.current.mousePosition;
             MinimapZoomInRect = layout.ZoomIn;
             MinimapZoomOutRect = layout.ZoomOut;
+            PrototypeHud.DrawRoundedPanel(layout.Rail, PrototypeHud.BackgroundDeep, PrototypeHud.WarmBorderStrong,
+                Mathf.Round(8f * scale), 1.2f);
             DrawZoomButton(layout.ZoomIn, layout.ButtonRadius, true, mouse, scale);
             DrawZoomButton(layout.ZoomOut, layout.ButtonRadius, false, mouse, scale);
 
@@ -667,21 +852,6 @@ namespace TrekkingOnline.Prototype
             }
         }
 
-        private string BuildMinimapMetricText(Vector3? activeObj)
-        {
-            if (route != null && route.ReturnedToTrailhead)
-            {
-                return $"{route.CompletedCheckpoints}/{route.TotalCheckpoints}";
-            }
-            if (activeObj.HasValue && walker != null)
-            {
-                Vector3 pos = walker.transform.position;
-                float dist = Vector2.Distance(new Vector2(pos.x, pos.z), new Vector2(activeObj.Value.x, activeObj.Value.z));
-                return $"{dist:F0} m";
-            }
-            return route != null && route.HasJunctionCheckpoint ? $"{route.CompletedCheckpoints}/{route.TotalCheckpoints}" : string.Empty;
-        }
-
         private void DrawMinimapContents(Rect localMap, Vector2 canvasOrigin, Rect viewBounds)
         {
             float scale = PrototypeHud.Scale;
@@ -699,7 +869,7 @@ namespace TrekkingOnline.Prototype
                 foreach (Vector2 point in trace)
                 {
                     Vector2 next = Project(point, localMap, viewBounds);
-                    PrototypeHud.DrawLine(previous, next, 1.3f, WalkedTrail);
+                    ClippedLine(previous, next, 1.3f, WalkedTrail);
                     previous = next;
                 }
             }
@@ -708,51 +878,47 @@ namespace TrekkingOnline.Prototype
             DrawTrailSolid(localMap, activeTrail, viewBounds, TrailShadow, 6f * scale);
             DrawDottedAmberTrail(localMap, activeTrail, viewBounds, 8.5f * scale, 6f * scale);
 
-            // Subtle reference dots for Trailhead, Junction, Lookout.
-            DrawDot(Project(ToGroundPoint(directTrail[0]), localMap, viewBounds), 4.5f, MutedPoi);
+            // Subtle reference dots for Trailhead, Junction, Lookout (only where they fall inside the circle).
+            DrawClippedDot(Project(ToGroundPoint(directTrail[0]), localMap, viewBounds), 4.5f, MutedPoi);
             if (junctionPoint.HasValue)
             {
-                DrawDot(Project(ToGroundPoint(junctionPoint.Value), localMap, viewBounds), 4.5f, MutedPoi);
+                DrawClippedDot(Project(ToGroundPoint(junctionPoint.Value), localMap, viewBounds), 4.5f, MutedPoi);
             }
-            DrawDot(Project(ToGroundPoint(directTrail[^1]), localMap, viewBounds), 4.5f, MutedPoi);
+            DrawClippedDot(Project(ToGroundPoint(directTrail[^1]), localMap, viewBounds), 4.5f, MutedPoi);
 
-            // Red/amber flag icon on the actual next checkpoint (clamped neatly inside edges if outside cropped window).
+            // Red/amber flag icon on the actual next checkpoint. Off-window it sits on the rim toward the checkpoint, as the
+            // square minimap clamped it to its edge; near the rim it is nudged in just enough for the pennant to stay inside.
             Vector3? activePoint = ActiveObjectivePoint;
             if (activePoint.HasValue)
             {
                 Vector2 targetLocal = Project(ToGroundPoint(activePoint.Value), localMap, viewBounds);
-                float flagSize = Mathf.Round(35f * scale);
-                float edgePad = Mathf.Round(12f * scale);
-                Vector2 clamped = new(
-                    Mathf.Clamp(targetLocal.x, edgePad, localMap.width - flagSize),
-                    Mathf.Clamp(targetLocal.y, flagSize, localMap.height - edgePad));
+                float flagSize = Mathf.Round(30f * scale);
+                Vector2 anchor = AnchorFlagInsideClip(targetLocal, flagSize, 15f * scale);
                 // Anchor flag pole base cleanly on the target point.
-                Rect flagRect = new(clamped.x - flagSize * 0.28f, clamped.y - flagSize * 0.92f, flagSize, flagSize);
-                PrototypeHud.DrawDisc(clamped, 15f * scale, MarkerHalo);
-                PrototypeHud.DrawDisc(clamped, 11f * scale, PrototypeHud.Cream);
-                PrototypeHud.DrawDisc(clamped, 8f * scale, PrototypeHud.FlagRed);
+                Rect flagRect = new(anchor.x - flagSize * 0.28f, anchor.y - flagSize * 0.92f, flagSize, flagSize);
+                PrototypeHud.DrawDisc(anchor, 15f * scale, MarkerHalo);
+                PrototypeHud.DrawDisc(anchor, 11f * scale, PrototypeHud.Cream);
+                PrototypeHud.DrawDisc(anchor, 8f * scale, PrototypeHud.FlagRed);
                 PrototypeHud.DrawIcon(HudIcon.Flag, flagRect, PrototypeHud.Cream, PrototypeHud.FlagRed);
-                MinimapObjectiveScreenPos = canvasOrigin + clamped;
+                MinimapObjectiveScreenPos = canvasOrigin + anchor;
             }
             else
             {
                 MinimapObjectiveScreenPos = null;
             }
 
-            // Understated North indicator (^ B) in top-left corner matching reference style.
-            float nx = Mathf.Round(21f * scale);
-            float ny = Mathf.Round(14f * scale);
+            // Understated North indicator (^ B) at the top of the circle, just inside the rim (map stays north-up).
+            float nx = Mathf.Round(clipCenter.x);
+            float ny = Mathf.Round(localMap.height * .5f - clipRadius + 5f * scale);
             PrototypeHud.DrawDisc(new Vector2(nx, ny + 10f * scale), 33f * scale, TrailShadow);
             PrototypeHud.DrawLine(new Vector2(nx - 4f * scale, ny + 4f * scale), new Vector2(nx, ny), 1.6f, PrototypeHud.Cream);
             PrototypeHud.DrawLine(new Vector2(nx, ny), new Vector2(nx + 4f * scale, ny + 4f * scale), 1.6f, PrototypeHud.Cream);
             PrototypeHud.DrawShadowLabel(new Rect(nx - 10f * scale, ny + 4f * scale, 20f * scale, 16f * scale), "B", miniNorthStyle);
 
-            // Live player position and terrain-facing arrow (strictly walker.FacingForward, not TPS camera yaw).
+            // Live player position and terrain-facing arrow (strictly walker.FacingForward, not TPS camera yaw); kept inside
+            // the circle like the square minimap kept it inside its edges.
             Vector2 worldXZ = ToGroundPoint(walker.transform.position);
-            Vector2 center = Project(worldXZ, localMap, viewBounds);
-            float inset = 20f * scale;
-            center.x = Mathf.Clamp(center.x, inset, localMap.width - inset);
-            center.y = Mathf.Clamp(center.y, inset, localMap.height - inset);
+            Vector2 center = ClampIntoClip(Project(worldXZ, localMap, viewBounds), clipRadius - 20f * scale);
             Vector3 facing = walker.FacingForward;
             Vector2 forward = new Vector2(facing.x, -facing.z).normalized;
             if (forward.sqrMagnitude < 0.001f) forward = Vector2.down;
@@ -761,6 +927,42 @@ namespace TrekkingOnline.Prototype
             DrawPlayerArrow(center, forward, side, 18f * scale, 11f * scale);
             MinimapPlayerScreenPos = canvasOrigin + center;
             MinimapPlayerHeading2D = forward;
+        }
+
+        private void DrawClippedDot(Vector2 center, float size, Color color)
+        {
+            if (DiscInsideClip(center, size))
+            {
+                DrawDot(center, size, color);
+            }
+        }
+
+        // Checkpoint flag anchor inside the round clip: an off-window target goes to the rim toward it (halo disc inside), and
+        // an anchor whose pennant would cross the rim is pulled in radially just enough. Up to 4 steps (each step moves by the
+        // current excess, which can only overshoot inward); exposed for the batch layout checks.
+        internal Vector2 AnchorFlagInsideClip(Vector2 target, float flagSize, float haloDiameter)
+        {
+            Vector2 anchor = ClampIntoClip(target, clipRadius - haloDiameter * .44f);
+            for (int i = 0; i < 4; i++)
+            {
+                float excess = FlagReach(anchor, flagSize) - clipRadius;
+                if (excess <= 0f) break;
+                Vector2 offset = anchor - clipCenter;
+                float length = offset.magnitude;
+                if (length < 0.01f) break;
+                anchor = clipCenter + offset / length * Mathf.Max(0f, length - excess - 0.5f);
+            }
+            return anchor;
+        }
+
+        // Farthest corner of the flag icon rect (pole base at anchor) from the clip centre.
+        internal float FlagReach(Vector2 anchor, float flagSize)
+        {
+            float x0 = anchor.x - flagSize * 0.28f - clipCenter.x, x1 = x0 + flagSize;
+            float y0 = anchor.y - flagSize * 0.92f - clipCenter.y, y1 = y0 + flagSize;
+            float dx = Mathf.Max(Mathf.Abs(x0), Mathf.Abs(x1));
+            float dy = Mathf.Max(Mathf.Abs(y0), Mathf.Abs(y1));
+            return Mathf.Sqrt(dx * dx + dy * dy);
         }
 
         private void DrawFullMapContents(Rect map)
@@ -846,7 +1048,8 @@ namespace TrekkingOnline.Prototype
                 while (dist <= len)
                 {
                     Vector2 p = a + dir * dist;
-                    if (p.x >= -dotSize && p.x <= localMap.width + dotSize && p.y >= -dotSize && p.y <= localMap.height + dotSize)
+                    if (clipActive ? DiscInsideClip(p, dotSize + 2f)
+                        : p.x >= -dotSize && p.x <= localMap.width + dotSize && p.y >= -dotSize && p.y <= localMap.height + dotSize)
                     {
                         PrototypeHud.DrawDisc(p, dotSize + 2f, MarkerHalo);
                         PrototypeHud.DrawDisc(p, dotSize, TrailGold);
@@ -868,7 +1071,7 @@ namespace TrekkingOnline.Prototype
             for (int i = 1; i < points.Length; i++)
             {
                 Vector2 next = Project(ToGroundPoint(points[i]), map, bounds);
-                PrototypeHud.DrawLine(previous, next, width, color);
+                ClippedLine(previous, next, width, color);
                 previous = next;
             }
         }
@@ -916,20 +1119,6 @@ namespace TrekkingOnline.Prototype
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleLeft,
                 normal = { textColor = PrototypeHud.Cream }
-            };
-            miniMetricStyle = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = PrototypeHud.FontSize(15),
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleRight,
-                normal = { textColor = PrototypeHud.CreamMuted }
-            };
-            miniHintStyle = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = PrototypeHud.FontSize(14),
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleRight,
-                normal = { textColor = PrototypeHud.Accent }
             };
         }
 

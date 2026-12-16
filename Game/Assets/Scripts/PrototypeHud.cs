@@ -144,7 +144,10 @@ namespace TrekkingOnline.Prototype
         // bottom cluster + right rail still fit side by side. Below 0.76 the C panel text clips, so Small
         // stops there; at 720p (default 0.76) Small therefore equals the default.
         public const float RailWidthBudget = 1400f;
-        public const float RailHeightBudget = 864f;
+        // +84 per unit scale for the round minimap block (32 inset + 208 circle + 8 + 26 clock row + 12 gap = 286) that now
+        // heads the right rail in place of the elevation card (18 + 172 + 12 = 202), which moved to the left column.
+        // Computed from the layout constants, not yet re-measured in Play Mode.
+        public const float RailHeightBudget = 948f;
         public const float MinReadableScale = .76f;
 
         public static float FitMaxScale => Mathf.Min(ScreenWidth / RailWidthBudget, ScreenHeight / RailHeightBudget);
