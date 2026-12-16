@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Smoke check WorldClock và gán lối ValleyTrail trong Editor
+
+Thêm `Game/Assets/Editor/PrototypeSmokeChecks.cs` (chỉ Editor, không đổi code game, không thêm package hay CI): 36 kiểm tra trong bộ nhớ cho `WorldClock` (12x, qua nửa đêm, từ chối tràn số mà không đổi trạng thái) và cách `PrototypeRoute` gán Lối dốc/Lối thoải (hành lang chồng nhau, cách đều thì không tính, ngã rẽ/đài ngắm cảnh, cổng chênh cao 3,5 m, hình hộp cũ). Chạy qua menu **Tools › Trekking › Run Smoke Checks** hoặc `-executeMethod TrekkingOnline.Prototype.PrototypeSmokeChecks.RunBatch`; mã thoát và giới hạn ghi trong [Chiến lược kiểm thử](../08-QA/TESTING_STRATEGY.md#smoke-check-trong-editor).
+
+Unity 6000.6.10f1 batch trên bản sao cô lập: code hiện tại 36/36, mã thoát 0. Đối chứng âm (chỉ trong bản sao: nới cổng chênh cao lên 5 m và bỏ chặn mốc thời gian tối đa) cho mã thoát 1 với đúng `WC-11, RT-13, RT-19, RT-20`. Không build lại ứng dụng.
+
 
 ### 2026-12-16 — ValleyTrail, phân biệt biểu đồ độ cao xem trước với tuyến đã chọn
 
