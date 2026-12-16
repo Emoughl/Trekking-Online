@@ -52,12 +52,19 @@ namespace TrekkingOnline.Prototype
         private PrototypeCompass compass;
         public bool CompassPreference => compassPreference;
 
-        // Loads the remembered HUD size, background opacity, minimap, compass and guide fold choices before the first HUD frame is drawn.
+        // "Chuyển động" choice (GDD §26, wrist GPS only): false "Thường" (default, the stock rise), true "Giảm" (the watch is
+        // shown already raised). Remembered on disk and written back with every save. Mouse-only, no key. Handed to the
+        // wrist GPS view in Start, before the first frame that can read T; the view reads it each time the wrist opens.
+        private bool reducedMotionPreference;
+        private PrototypeWristGpsView wristView;
+        public bool ReducedMotionPreference => reducedMotionPreference;
+
+        // Loads the remembered HUD size, background opacity, minimap, compass, guide fold and motion choices before the first HUD frame is drawn.
         private void Awake()
         {
             hudPreferences = new HudPreferencesStore(HudPreferencesStore.DefaultRoot);
             hudPreferences.Load(PrototypeHud.SizePresets, PrototypeHud.OpacityPresets, out int size, out int opacity, out minimapPreference,
-                out compassPreference, out guideFolded);
+                out compassPreference, out guideFolded, out reducedMotionPreference);
             PrototypeHud.ApplySavedPresets(size, opacity);
             if (hudPreferences.LastLoadStatus == "unreadable" || hudPreferences.LastLoadStatus == "invalid"
                 || hudPreferences.LastLoadStatus == "partial")
@@ -75,7 +82,7 @@ namespace TrekkingOnline.Prototype
             }
             if (hudPreferences.TrySave(PrototypeHud.SizePresets[PrototypeHud.SizeIndex],
                     PrototypeHud.OpacityPresets[PrototypeHud.OpacityIndex], minimapPreference, compassPreference, guideFolded,
-                    out string error))
+                    reducedMotionPreference, out string error))
             {
                 HudPreferencesSaveCount++;
                 LastHudPreferencesError = null;
@@ -95,6 +102,8 @@ namespace TrekkingOnline.Prototype
             compass = GetComponent<PrototypeCompass>();
             compass?.SetStripEnabled(compassPreference);
             wrist = GetComponent<PrototypeWristGps>();
+            wristView = GetComponent<PrototypeWristGpsView>();
+            if (wristView != null) wristView.ReducedMotion = reducedMotionPreference;
             activeTrip = GetComponent<PrototypeActiveTrip>();
             trailSurvey = GetComponent<PrototypeTrailSurvey>();
             lookoutPhoto = GetComponent<PrototypeLookoutPhoto>();
@@ -150,7 +159,7 @@ namespace TrekkingOnline.Prototype
         private int campMealKeyFrame = -1;
         private float stationWaterConfirmUntil;
 
-        // "Tùy chỉnh HUD": small mouse panel for the size, background, minimap and compass-strip choices, plus "Về mặc định". Closed by default;
+        // "Tùy chỉnh HUD": small mouse panel for the size, background, minimap, compass-strip and wrist GPS motion choices, plus "Về mặc định". Closed by default;
         // U or the U cap in the H guide header opens it; U, Esc or × closes it. Never open together with M, C, G or J.
         public bool IsHudPanelOpen { get; private set; }
         public bool HudPanelKeyBound => hudPanelKey != null;
@@ -660,13 +669,23 @@ namespace TrekkingOnline.Prototype
             SaveHudPreferences();
         }
 
-        // True when size, background, minimap and compass are all at their defaults (Mặc định, Đậm, Bật, Bật).
-        public bool HudChoicesAtDefaults => PrototypeHud.IsDefaultSize && PrototypeHud.IsDefaultOpacity && minimapPreference
-            && (fieldMap == null || fieldMap.MinimapEnabled) && compassPreference;
+        // Panel-only: "Thường" / "Giảm" for the wrist GPS rise. The U panel is closed whenever the wrist is raised (it sets
+        // NormalHudSuppressed), so the change applies from the next T; the view also latches it per raise.
+        private void SetReducedMotionChoice(bool reduced)
+        {
+            reducedMotionPreference = reduced;
+            if (wristView == null) wristView = GetComponent<PrototypeWristGpsView>();
+            if (wristView != null) wristView.ReducedMotion = reduced;
+            SaveHudPreferences();
+        }
 
-        // "Về mặc định": puts size, background, minimap and compass back to their defaults with one save. Nothing else
+        // True when size, background, minimap, compass and motion are all at their defaults (Mặc định, Đậm, Bật, Bật, Thường).
+        public bool HudChoicesAtDefaults => PrototypeHud.IsDefaultSize && PrototypeHud.IsDefaultOpacity && minimapPreference
+            && (fieldMap == null || fieldMap.MinimapEnabled) && compassPreference && !reducedMotionPreference;
+
+        // "Về mặc định": puts size, background, minimap, compass and motion back to their defaults with one save. Nothing else
         // (H guide fold, GPS watch, map, route, journal) changes: the H guide's remembered fold is a separate choice that
-        // this button neither resets nor counts, and its save writes that fold back unchanged. Writes nothing when the four
+        // this button neither resets nor counts, and its save writes that fold back unchanged. Writes nothing when the five
         // choices are already default.
         private bool ResetHudChoices()
         {
@@ -683,6 +702,13 @@ namespace TrekkingOnline.Prototype
                 compassPreference = true;
                 if (compass == null) compass = GetComponent<PrototypeCompass>();
                 compass?.SetStripEnabled(true);
+                changed = true;
+            }
+            if (reducedMotionPreference)
+            {
+                reducedMotionPreference = false;
+                if (wristView == null) wristView = GetComponent<PrototypeWristGpsView>();
+                if (wristView != null) wristView.ReducedMotion = false;
                 changed = true;
             }
             if (changed)
@@ -919,6 +945,13 @@ namespace TrekkingOnline.Prototype
                     ToggleCompassChoice();
                 }
             }
+            for (int i = 0; i < layout.Motion.Length; i++)
+            {
+                if (layout.Motion[i].Contains(pointer) && reducedMotionPreference != (i == 1))
+                {
+                    SetReducedMotionChoice(i == 1);
+                }
+            }
             if (layout.Reset.Contains(pointer))
             {
                 bool changed = ResetHudChoices();
@@ -930,17 +963,22 @@ namespace TrekkingOnline.Prototype
 
         public sealed class HudPanelLayout
         {
-            // Reset is the "Về mặc định" button, on the footer row under the right-hand Bật/Tắt column.
+            // Reset is the "Về mặc định" button, on the footer row under the right-hand Bật/Tắt/Giảm column.
             public Rect Panel, Header, Close, Footer, Reset;
-            public Rect[] Size, Opacity, Minimap, Compass;
+            public Rect[] Size, Opacity, Minimap, Compass, Motion;
             // Non-button text: (rect, text, font size at 1080p). Buttons use 14 bold, the title 18 bold.
             public readonly List<(Rect rect, string text, int fontAt1080)> Texts = new();
         }
 
         public static readonly string[] MinimapChoiceNames = { "Bật", "Tắt" };
         public static readonly string[] CompassChoiceNames = { "Bật", "Tắt" };
+        // Index 0 "Thường" (default, stock rise), 1 "Giảm" (reduced motion).
+        public static readonly string[] MotionChoiceNames = { "Thường", "Giảm" };
         public const string ResetLabel = "Về mặc định";
-        private const int HudPanelRows = 4;
+        private const int HudPanelRows = 5;
+        // Rows of the panel before "Chuyển động" was added. The panel top is still placed for this height, so the first
+        // four rows (and the header and ×) keep their exact screen positions; the new row and the footer extend downward.
+        private const int AnchorHudPanelRows = 4;
 
         // Outer panel rect only, allocation-free: used every Update for the move guard and hit test, and by CurrentHudPanelLayout.
         // Centred above the bottom cluster and its warning banner, clear of the minimap and the right rail.
@@ -950,8 +988,10 @@ namespace TrekkingOnline.Prototype
             float w = Mathf.Round(392f * s), headerH = Mathf.Round(44f * s), rowH = Mathf.Round(50f * s), gap = Mathf.Round(6f * s);
             // The footer row is as tall as a choice row so "Về mặc định" gets the same button height as Bật/Tắt.
             float h = headerH + rowH * HudPanelRows + rowH + gap;
+            float anchorH = h - rowH * (HudPanelRows - AnchorHudPanelRows);
             float lowest = PrototypeHud.DockTop - Mathf.Round(36f * s) - PrototypeHud.PanelGap * 3f;
-            float y = Mathf.Round(Mathf.Max(PrototypeHud.Margin, Mathf.Min((PrototypeHud.ScreenHeight - h) * .5f, lowest - h)));
+            // Centred as the four-row panel was; lifted only as far as the full panel must to stay clear of the dock banner.
+            float y = Mathf.Round(Mathf.Max(PrototypeHud.Margin, Mathf.Min((PrototypeHud.ScreenHeight - anchorH) * .5f, lowest - h)));
             return new Rect(Mathf.Round((PrototypeHud.ScreenWidth - w) * .5f), y, w, h);
         }
 
@@ -976,8 +1016,9 @@ namespace TrekkingOnline.Prototype
             layout.Opacity = Row(1, "Nền HUD", opacityValue, PrototypeHud.OpacityNames.Length);
             layout.Minimap = Row(2, "Bản đồ nhỏ", minimapValue, MinimapChoiceNames.Length);
             layout.Compass = Row(3, "La bàn", "dải trên cùng", CompassChoiceNames.Length);
+            layout.Motion = Row(4, "Chuyển động", "đồng hồ GPS", MotionChoiceNames.Length);
             float footerTop = p.y + headerH + rowH * HudPanelRows;
-            Rect right = layout.Compass[layout.Compass.Length - 1];
+            Rect right = layout.Motion[layout.Motion.Length - 1];
             layout.Reset = new Rect(right.x, Mathf.Round(footerTop + (footerH - buttonH) * .5f), right.width, buttonH);
             layout.Footer = new Rect(p.x + pad, footerTop, layout.Reset.x - gap - p.x - pad, footerH);
             layout.Texts.Add((layout.Footer, hudPanelKey != null ? "U hoặc Esc: đóng · tự lưu" : "Esc: đóng · tự lưu", 12));
@@ -1044,6 +1085,7 @@ namespace TrekkingOnline.Prototype
             clipped |= Buttons(layout.Opacity, PrototypeHud.OpacityNames, PrototypeHud.OpacityIndex);
             clipped |= Buttons(layout.Minimap, MinimapChoiceNames, fieldMap.MinimapEnabled ? 0 : 1);
             clipped |= Buttons(layout.Compass, CompassChoiceNames, compassPreference ? 0 : 1);
+            clipped |= Buttons(layout.Motion, MotionChoiceNames, reducedMotionPreference ? 1 : 0);
 
             // "Về mặc định" is an action, not a choice: never drawn as selected. Uses the shared recessed disabled visual when already default.
             PrototypeHud.ActionButtonVisual resetVisual = ResolveResetButtonVisual(layout.Reset, mouse);

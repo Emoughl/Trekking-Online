@@ -190,6 +190,12 @@ namespace TrekkingOnline.Prototype
         public int WatchInstancesCreated { get; private set; }
         // 0 → 1 over RiseSeconds after opening (eased); 0 while closed.
         public float RiseProgress { get; private set; }
+        // GDD §26 reduced motion, opt-in (off by default, which keeps the stock RiseSeconds rise exactly). When on, the 3D
+        // watch appears already at RaisedLocalPosition with its face fully opaque from the first frame it is shown. The
+        // choice is latched when the wrist opens, so changing it never moves a watch that is already up; the flat fallback,
+        // close hint, urgent warnings, controls and camera are the same either way. Set by the HUD preferences owner.
+        public bool ReducedMotion { get; set; }
+        private bool reducedMotionThisRaise;
         public int RepaintCount { get; private set; }
         public bool LastTextClipped { get; private set; }
         public Vector2 LastFaceCentre { get; private set; }
@@ -253,6 +259,7 @@ namespace TrekkingOnline.Prototype
         private void HandleOpenChanged(bool open)
         {
             RiseProgress = 0f;
+            reducedMotionThisRaise = open && ReducedMotion;
             if (watchInstance == null)
             {
                 return;
@@ -260,7 +267,15 @@ namespace TrekkingOnline.Prototype
             if (open)
             {
                 riseStartTime = Time.unscaledTime;
-                watchInstance.transform.localPosition = LoweredLocalPosition;
+                if (reducedMotionThisRaise)
+                {
+                    RiseProgress = 1f;
+                    watchInstance.transform.localPosition = RaisedLocalPosition;
+                }
+                else
+                {
+                    watchInstance.transform.localPosition = LoweredLocalPosition;
+                }
                 watchInstance.SetActive(true);
             }
             else
@@ -274,6 +289,12 @@ namespace TrekkingOnline.Prototype
         {
             if (wrist == null || !wrist.IsOpen)
             {
+                return;
+            }
+            if (reducedMotionThisRaise && Uses3DWatch)
+            {
+                RiseProgress = 1f;
+                watchInstance.transform.localPosition = RaisedLocalPosition;
                 return;
             }
             float linear = Mathf.Clamp01((Time.unscaledTime - riseStartTime) / RiseSeconds);
