@@ -452,6 +452,12 @@ namespace TrekkingOnline.Prototype
             Vector3 previousSample = previousPosition;
             Vector3 step = position - previousSample;
             previousPosition = position;
+            if (walker.IsSurfaceSwimMotorFrame)
+            {
+                // Re-anchor without giving float/transfer a checkpoint, walked distance, summit/return or ascent.
+                walkedAscent.BreakSupport();
+                return;
+            }
             step.y = 0f;
             float distance = step.magnitude;
 

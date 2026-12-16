@@ -60,6 +60,10 @@ namespace TrekkingOnline.Prototype
         [Header("Weather (prototype, developer config)")]
         [SerializeField] private bool rainParticlesEnabled = true;
 
+        // Internal staging only: the authored scene does not enable this while water, pose and Continue
+        // acceptance are outstanding. No menu, auto-enable, scene or asset change.
+        [SerializeField] private bool enableTarnSwimPilot = false;
+
         private Vector3 resolvedTrailhead;
         private Vector3 resolvedLookout;
         private Vector3[] resolvedDirectTrail;
@@ -347,6 +351,8 @@ namespace TrekkingOnline.Prototype
                 Transform tarn = scenery != null ? scenery.Find("Cirque Tarn") : null;
                 ValleyTarnWading tarnWading = ValleyTarnWading.FromScene(walkableTerrain, tarn);
                 player.SetTarnWading(tarnWading);
+                if (enableTarnSwimPilot)
+                    player.EnableTarnSurfaceSwimPilot(tarnWading);
                 ValleyTarnWake.Attach(tarn, tarnWading, player, controls, survival);
                 if (ValleyCreekBankWayfinding.TryBuild(scenery, signs, walkableTerrain, resolvedGentleTrail, creekGuide,
                     SampleGroundHeight, IsCreekRefillZone, IsDryCreekBankPoint, timberMaterial, sceneryMeshes, out Vector3 bankPin))

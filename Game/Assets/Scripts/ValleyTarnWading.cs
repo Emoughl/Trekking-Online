@@ -68,22 +68,51 @@ namespace TrekkingOnline.Prototype
             return new ValleyTarnWading(floor, filter, view, mesh, matrix, rim, bounds);
         }
 
+        internal TerrainCollider PhysicalFloor => floor;
+        internal float AuthoredWaterY => waterBounds.center.y;
+        internal bool HasExactLakeMaterial
+        {
+            get
+            {
+                Material material = renderer != null ? renderer.sharedMaterial : null;
+                return material != null && material.shader != null && material.shader.isSupported && material.shader.name == "Trekking/Creek"
+                    && material.HasProperty("_Lake") && material.GetFloat("_Lake") >= .99f;
+            }
+        }
+
+        private bool InRimBounds(float x, float z)
+        {
+            Vector3 lo = waterBounds.min, hi = waterBounds.max;
+            return x >= lo.x && x <= hi.x && z >= lo.z && z <= hi.z;
+        }
+
+        // The pinned original rim can protect historical standing snapshots even if its render is temporarily hidden.
+        internal bool ContainsAuthoredFootprint(float x, float z) => InRimBounds(x, z) && Contains(rim, x, z);
+
+        internal bool TryGetRenderedSurface(float x, float z, out float waterY)
+        {
+            waterY = float.NaN;
+            if (!InRimBounds(x, z)
+                || renderer == null || !renderer.enabled || renderer.forceRenderingOff || !renderer.gameObject.activeInHierarchy
+                || meshFilter == null || meshFilter.sharedMesh != mesh || !meshFilter.transform.localToWorldMatrix.Equals(meshToWorld)
+                || floor == null || !floor.enabled || !Contains(rim, x, z)) return false;
+            waterY = AuthoredWaterY;
+            return true;
+        }
+
         internal bool TrySampleDepth(Vector3 sole, out float depth)
         {
             depth = 0f;
             // Leave dry trails and other courses at their stock cost; no extra physics query outside the tarn.
-            Vector3 lo = waterBounds.min, hi = waterBounds.max;
-            if (!(sole.x >= lo.x && sole.x <= hi.x && sole.z >= lo.z && sole.z <= hi.z && sole.y < hi.y + .36f)
-                || renderer == null || !renderer.enabled || renderer.forceRenderingOff || !renderer.gameObject.activeInHierarchy
-                || meshFilter == null || meshFilter.sharedMesh != mesh || !meshFilter.transform.localToWorldMatrix.Equals(meshToWorld)
-                || floor == null || !floor.enabled || !Contains(rim, sole.x, sole.z)) return false;
+            if (!(sole.y < AuthoredWaterY + .36f) || !TryGetRenderedSurface(sole.x, sole.z, out float waterY))
+                return false;
 
             // Current groundedness is required by the caller. This short downward ray additionally rejects another
             // nearer floor/deck, a steep wall and distant ground while the hiker is above/overhanging the tarn.
             if (!Physics.Raycast(sole + Vector3.up * .35f, Vector3.down, out RaycastHit hit, .71f,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || hit.collider != floor
                 || !AcceptNearSupport(sole.y, hit.point.y, hit.normal.y)) return false;
-            float waterDepth = waterBounds.center.y - hit.point.y;
+            float waterDepth = waterY - hit.point.y;
             if (!(waterDepth > 0f)) return false;
             depth = waterDepth;
             return true;

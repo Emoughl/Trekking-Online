@@ -85,6 +85,11 @@ namespace TrekkingOnline.Prototype
                 Notice("Hãy đứng dậy trước.");
                 return;
             }
+            if (save && (walker.SurfaceSwimBlocksGroundActions || walker.UnsafeSurfaceSwimSnapshot(walker.transform.position)))
+            {
+                Notice("Lên chỗ cạn rồi lưu chuyến.");
+                return;
+            }
             if (save) SaveTrip();
             else if (load) ContinueTrip();
         }
@@ -236,6 +241,11 @@ namespace TrekkingOnline.Prototype
                 Notice("Không xác minh được thời tiết đã lưu.");
                 return;
             }
+            if (walker.UnsafeSurfaceSwimSnapshot(trip.WorldPosition))
+            {
+                Notice("Bản lưu ở nước sâu; giữ nguyên tệp.");
+                return;
+            }
             if (!TryResolveStandingPoint(trip, out Vector3 stand, out bool relocated))
             {
                 Notice("Không tìm được chỗ đứng an toàn gần điểm lưu.");
@@ -315,7 +325,8 @@ namespace TrekkingOnline.Prototype
 
             // A solid creek-bed ray is not necessarily a safe footing. Check the actual support before either
             // exact-pose acceptance or nearby relocation; a built bridge still supplies an above-water hit.
-            if (ValleyTrailLayout.IsSubmergedCreekSupport(hit.point)
+            if (walker.UnsafeSurfaceSwimSnapshot(hit.point)
+                || ValleyTrailLayout.IsSubmergedCreekSupport(hit.point)
                 || (requireDryCreekShelf && ValleyTrailLayout.IsBelowCreekRecoveryShelf(hit.point))) return false;
 
             Vector3 floorPose = hit.point + Vector3.up * (SpawnClearance - feetOffset);

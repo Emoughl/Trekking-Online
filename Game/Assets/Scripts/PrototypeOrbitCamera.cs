@@ -10,6 +10,12 @@ namespace TrekkingOnline.Prototype
         private const float FirstPersonEyeHeight = 1.62f;
         private const float CrouchedEyeHeight = 1.27f;
         private const float EyeShiftSpeed = 3f; // ~0.12 s for the .35 m change; zero while paused
+        private const float SurfaceEyeClearance = .215f;
+        private const float SurfaceEyeBlendSpeed = 4.8f;
+        private PrototypeWalker surfaceWalker;
+        private float surfaceEyeBlend;
+        private float recentWaterY;
+        private Vector3 recentSwimTarget;
         private float eyeHeight = FirstPersonEyeHeight;
         private float eyeTarget = FirstPersonEyeHeight;
         private float orbitDistance = 9f;
@@ -50,6 +56,8 @@ namespace TrekkingOnline.Prototype
         public void Initialize(Transform followTarget)
         {
             target = followTarget;
+            surfaceWalker = target != null ? target.GetComponent<PrototypeWalker>() : null;
+            surfaceEyeBlend = 0f;
             SnapFollowState();
             FollowTarget(snap: true);
         }
@@ -101,7 +109,7 @@ namespace TrekkingOnline.Prototype
         // Align the initial view with the path. Subsequent mouse input remains unrestricted.
         private float EyePitch()
         {
-            if (terrain == null || target == null) return 4f;
+            if (TrySurfaceWater(out _) || terrain == null || target == null) return 4f;
             const float lookAhead = 3f;
             Vector3 ahead = target.position + Heading * Vector3.forward * lookAhead;
             float rise = terrain.SampleHeight(ahead) - terrain.SampleHeight(target.position);
@@ -147,6 +155,33 @@ namespace TrekkingOnline.Prototype
             }
         }
 
+        private bool TrySurfaceWater(out float waterY)
+        {
+            waterY = surfaceWalker != null && surfaceWalker.IsSurfaceSwimming
+                ? surfaceWalker.SurfaceSwimWaterY : float.NaN;
+            return float.IsFinite(waterY);
+        }
+
+        private void UpdateSurfaceEyeBlend(bool active, float waterY, bool snap)
+        {
+            // Only the previously wet camera gets a short exit handoff. Ordinary land, new
+            // scenes, explicit snap/restore or any positional jump are exactly stock.
+            float dt = Time.deltaTime;
+            if (!(dt > 0f) || !float.IsFinite(dt)) dt = 0f;
+            if (active)
+            {
+                recentWaterY = waterY;
+                recentSwimTarget = target.position;
+                surfaceEyeBlend = snap ? 1f : Mathf.MoveTowards(surfaceEyeBlend, 1f, dt * SurfaceEyeBlendSpeed);
+            }
+            else if (surfaceEyeBlend > 0f)
+            {
+                surfaceEyeBlend = snap || (target.position - recentSwimTarget).sqrMagnitude > 1.45f * 1.45f
+                    ? 0f : Mathf.MoveTowards(surfaceEyeBlend, 0f, dt * SurfaceEyeBlendSpeed);
+                recentSwimTarget = target.position;
+            }
+        }
+
         private void FollowTarget(bool snap)
         {
             if (target == null)
@@ -155,11 +190,17 @@ namespace TrekkingOnline.Prototype
             }
 
             Quaternion rotation = Quaternion.Euler(pitch, yaw, 0f);
+            bool inSurfaceSwim = TrySurfaceWater(out float waterY);
+            UpdateSurfaceEyeBlend(inSurfaceSwim, waterY, snap);
             if (IsFirstPerson)
             {
                 if (eyeHeight != eyeTarget)
                     eyeHeight = snap ? eyeTarget : Mathf.MoveTowards(eyeHeight, eyeTarget, EyeShiftSpeed * Time.deltaTime);
                 Vector3 eyePosition = target.position + Vector3.up * eyeHeight;
+                if (surfaceEyeBlend > 0f)
+                    eyePosition.y = Mathf.Lerp(eyePosition.y, recentWaterY + SurfaceEyeClearance,
+                        Mathf.SmoothStep(0f, 1f, surfaceEyeBlend));
+                if (inSurfaceSwim) eyePosition.y = Mathf.Max(eyePosition.y, waterY + SurfaceEyeClearance);
                 transform.SetPositionAndRotation(eyePosition, rotation);
                 return;
             }
@@ -182,6 +223,10 @@ namespace TrekkingOnline.Prototype
                 pivot += Heading * Vector3.right * 0.56f + Vector3.up * 0.08f;
             }
             Vector3 backwards = rotation * Vector3.back;
+            // A negative third-person look angle can pull a full orbit beneath the lake.
+            // Keep the same cast path and collision logic; only lift the water-optical pivot.
+            if (inSurfaceSwim)
+                pivot.y = Mathf.Max(pivot.y, waterY + .15f - Mathf.Min(0f, backwards.y) * orbitDistance);
             float targetDistance = orbitDistance;
             if (Physics.SphereCast(pivot, ObstructionRadius, backwards, out RaycastHit hit,
                     orbitDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))

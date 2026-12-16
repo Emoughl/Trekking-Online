@@ -321,7 +321,8 @@ namespace TrekkingOnline.Prototype
                 }
 
                 bool restShortcut = keyboard != null && restKey != null && restKey.wasPressedThisFrame;
-                if (survival != null && (restShortcut || (clicked && ButtonRect(3).Contains(pointer))))
+                if (survival != null && (restShortcut || (clicked && ButtonRect(3).Contains(pointer)))
+                    && !walker.SurfaceSwimBlocksGroundActions)
                 {
                     Flash(3);
                     // The rest/tent pose and the crouch pose do not coexist; ending an existing rest stays stock.
@@ -330,7 +331,8 @@ namespace TrekkingOnline.Prototype
                 }
 
                 bool drinkShortcut = keyboard != null && drinkKey != null && drinkKey.wasPressedThisFrame;
-                if (survival != null && (drinkShortcut || (clicked && ButtonRect(4).Contains(pointer))))
+                if (survival != null && (drinkShortcut || (clicked && ButtonRect(4).Contains(pointer)))
+                    && !walker.SurfaceSwimBlocksGroundActions)
                 {
                     Flash(4);
                     // Repeat F/click is inert even on a frame that also cancels an existing treatment.
@@ -369,6 +371,12 @@ namespace TrekkingOnline.Prototype
 
         private void LateUpdate()
         {
+            // Keep the ordinary map/view/reset/input path in Update, but never queue a land action in water.
+            if (walker != null && walker.SurfaceSwimBlocksGroundActions)
+            {
+                CancelStationaryUse();
+                return;
+            }
             Keyboard keyboard = Keyboard.current;
             bool wasFiltering = survival != null && survival.IsFilteringCreekWater;
             bool wasEating = survival != null && survival.IsEatingTrailRation;
@@ -402,6 +410,7 @@ namespace TrekkingOnline.Prototype
         private bool StationaryInputAvailable(Keyboard keyboard)
         {
             if (fieldMap == null || stationWaterOverlayAtFrameStart || OtherOverlayOpen || IsHudPanelOpen
+                || (walker != null && walker.SurfaceSwimBlocksGroundActions)
                 || !(Time.timeScale > 0f) || !(Time.deltaTime > 0f)) return false;
             // Raw axes, including opposing keys whose net locomotion would be zero. Never defer a canceled fill.
             return keyboard == null || (!AxisPressed(forwardKey, keyboard.upArrowKey)

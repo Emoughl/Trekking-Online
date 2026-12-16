@@ -12,7 +12,8 @@ namespace TrekkingOnline.Prototype
             Resting,
             SlowWalk,
             Walk,
-            Run
+            Run,
+            Swimming
         }
 
         public readonly struct SurfaceInfo
@@ -54,6 +55,10 @@ namespace TrekkingOnline.Prototype
         private ValleyWetRockScrape scrapeVoice;
         private ValleyTrailFootfalls footfalls;
         private ValleyTarnWading tarnWading;
+        private ValleyTarnSurfaceSwim surfaceSwim;
+        private int surfaceSwimMotorFrame = -1;
+        private int swimEntryProbeFrame = -1;
+        private bool swimEntryPossible;
         private bool scrapePending;
         // One native wet-rock slip, at most one fatigue charge. Armed only at a native skid onset, decided once on
         // that episode's first moving skid frame, cleared by R/F9 and an airborne cut. Session-only, never saved.
@@ -102,6 +107,13 @@ namespace TrekkingOnline.Prototype
         // Last moving input's local terrain-water sample, not a swimming or save state.
         public float CurrentTarnDepthMeters { get; private set; }
         public float CurrentTarnSpeedFactor { get; private set; } = 1f;
+        public bool IsSurfaceSwimming => surfaceSwim != null && surfaceSwim.IsAfloat;
+        public float SurfaceSwimWaterY => surfaceSwim != null ? surfaceSwim.WaterY : float.NaN;
+        public float SurfaceSwimStroke01 => surfaceSwim != null ? surfaceSwim.Stroke01 : 0f;
+        // Includes the last native compact move at a bank (or the open-mouth handoff), not a land sample.
+        public bool IsSurfaceSwimMotorFrame => surfaceSwimMotorFrame == Time.frameCount;
+        internal bool SurfaceSwimBlocksGroundActions => surfaceSwim != null
+            && (surfaceSwim.OwnsMotor || IsSurfaceSwimMotorFrame || CanEnterSurfaceSwim());
         public string CurrentSurface { get; private set; } = "Đường mòn";
         public bool IsOffTrail { get; private set; }
         public float CurrentSurfaceExertion { get; private set; } = 1f;
@@ -163,6 +175,81 @@ namespace TrekkingOnline.Prototype
             ClearTarnSample();
         }
 
+        internal void EnableTarnSurfaceSwimPilot(ValleyTarnWading source) =>
+            surfaceSwim = ValleyTarnSurfaceSwim.Create(source, controller);
+
+        internal bool UnsafeSurfaceSwimSnapshot(Vector3 standingRoot) =>
+            surfaceSwim != null && surfaceSwim.UnsafeSnapshot(standingRoot);
+
+        private Vector3 CurrentSole => transform.position + Vector3.up * (controller.center.y - controller.height * .5f);
+
+        private bool CanEnterSurfaceSwim()
+        {
+            if (swimEntryProbeFrame == Time.frameCount) return swimEntryPossible;
+            swimEntryProbeFrame = Time.frameCount;
+            swimEntryPossible = surfaceSwim != null && resetFrame != Time.frameCount
+                && IsGrounded && AirborneSeconds <= 0f && !wetRockFooting.IsSkidding
+                && (survival == null || !survival.IsResting) && surfaceSwim.CanEnter(CurrentSole);
+            return swimEntryPossible;
+        }
+
+        private bool RunSurfaceSwimMotor(Vector3 input, float dt)
+        {
+            if (surfaceSwim == null) return false;
+            if (!surfaceSwim.OwnsMotor)
+            {
+                if (!(dt > 0f) || !CanEnterSurfaceSwim() || !surfaceSwim.TryBegin(CurrentSole)) return false;
+                if (IsCrouched)
+                {
+                    IsCrouched = false; // the motor just took ownership of the compact capsule
+                    visual?.SetCrouchPose(false);
+                    orbitCamera?.SetCrouchEye(false);
+                }
+                survival?.StopResting();
+                survival?.CancelCreekFilter();
+                survival?.CancelTrailRation();
+                survival?.CancelCampMeal();
+                trekkingPole?.ClearUse();
+                footfalls?.Stop();
+                ClearWetRockContact();
+                ClearTarnSample();
+                CurrentSlopeDegrees = SignedTravelGrade = 0f;
+                CurrentSlopeSpeedFactor = CurrentSurfaceExertion = 1f;
+                verticalVelocity = 0f;
+            }
+
+            surfaceSwimMotorFrame = Time.frameCount;
+            Vector3 moved = surfaceSwim.Step(input, dt, out bool settledOnLand);
+            CurrentSpeed = dt > .0001f ? new Vector2(moved.x, moved.z).magnitude / dt : 0f;
+            // Even if the compact body brushed the bank, only the next *standing* stock Move may publish
+            // ground motion; the float/egress itself never counts as accepted land.
+            IsGrounded = false;
+            AirborneSeconds = settledOnLand || surfaceSwim.IsAfloat ? 0f : AirborneSeconds + dt;
+            CurrentPace = surfaceSwim.IsAfloat ? MovementPace.Swimming : MovementPace.Idle;
+            CurrentSurface = surfaceSwim.IsAfloat ? "Mặt hồ" : "Địa hình";
+            IsOffTrail = false;
+            if (settledOnLand)
+            {
+                verticalVelocity = 0f;
+                // Never turn a Shift held through water directly into a post-egress sprint.
+                runHeldSinceStand = controls != null && controls.PhysicalRunHeld;
+            }
+            if (visual != null)
+            {
+                if (survival != null) visual.SetExertion(survival.Fatigue / 100f, survival.Stamina / 100f, false, false);
+                visual.SetPoleGripPose(false, dt);
+                visual.ApplyMotion(moved, false, dt, 0f);
+            }
+            return true;
+        }
+
+        private void ResetSurfaceSwim()
+        {
+            surfaceSwim?.CancelAndRestoreShape();
+            swimEntryProbeFrame = surfaceSwimMotorFrame = -1;
+            swimEntryPossible = false;
+        }
+
         private void ClearTarnSample()
         {
             CurrentTarnDepthMeters = 0f;
@@ -212,6 +299,11 @@ namespace TrekkingOnline.Prototype
         // the existing downward ground sample; a separate floor mesh or a terrain side contact isn't enough.
         private void OnControllerColliderHit(ControllerColliderHit hit)
         {
+            if (surfaceSwim != null && surfaceSwim.OwnsMotor)
+            {
+                surfaceSwim.ObserveContact(hit);
+                return;
+            }
             if (wetRockTerrain != null && hit.collider == wetRockTerrain && hit.normal.y > 0f)
                 terrainContactThisMove = true;
         }
@@ -332,6 +424,8 @@ namespace TrekkingOnline.Prototype
 
             Quaternion heading = orbitCamera != null ? orbitCamera.Heading : Quaternion.identity;
             Vector3 desiredDir = heading * new Vector3(input.x, 0f, input.y);
+
+            if (RunSurfaceSwimMotor(desiredDir, deltaTime)) return;
 
             float targetSpeed = walkSpeed;
             float surfaceSpeedFactor = 1f;
@@ -709,6 +803,7 @@ namespace TrekkingOnline.Prototype
             resetFrame = Time.frameCount;
             controller.enabled = false;
             ClearCrouchWhileDisabled(); // unreachable while F5/F9 refuse a crouched hiker; kept as a guard
+            ResetSurfaceSwim();
             transform.position = position;
             verticalVelocity = 0f;
             CurrentSpeed = 0f;
@@ -739,6 +834,7 @@ namespace TrekkingOnline.Prototype
             resetFrame = Time.frameCount;
             controller.enabled = false;
             ClearCrouchWhileDisabled();
+            ResetSurfaceSwim();
             transform.position = spawnPosition;
             verticalVelocity = 0f;
             CurrentSpeed = 0f;

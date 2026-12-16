@@ -15,6 +15,19 @@ namespace TrekkingOnline.Prototype
         private static readonly Color Skin = new(0.76f, 0.52f, 0.35f);
         private static readonly Color Pack = new(0.17f, 0.46f, 0.43f);
 
+        private const float SwimMouthAboveWater = .143f;
+        private const int SwimLeftArm = 5, SwimRightArm = 7, SwimLeftLeg = 9, SwimRightLeg = 12;
+        private PrototypeWalker swimWalker;
+        private bool swimOwnerRead, triedSwimStockRig;
+        private SkinnedMeshRenderer swimStockRenderer;
+        private Mesh swimStockMesh;
+        private Transform[] swimBones;
+        private Quaternion[] swimBind, swimEntryRotation;
+        private Vector3 swimEntryHips;
+        private float swimBlend, swimDrive, swimPhase;
+
+        internal bool SurfaceSwimPoseActive { get; private set; }
+
         private Transform upperBody;
         private Transform leftArm;
         private Transform rightArm;
@@ -218,6 +231,8 @@ namespace TrekkingOnline.Prototype
 
         public void ApplyMotion(Vector3 displacement, bool grounded, float deltaTime, float signedGrade = 0f)
         {
+            if (ApplySurfaceSwim(displacement, deltaTime)) return; // no world support IK or foot phase in water
+            ClearSurfacePose();
             displacement.y = 0f;
             float distance = displacement.magnitude;
             bool walking = grounded && distance > 0.001f;
@@ -261,6 +276,166 @@ namespace TrekkingOnline.Prototype
             }
         }
 
+        // CharacterController exists before the first movement call, but PrototypeRig instantiates
+        // the visual BEFORE it adds the walker. Also resolve while its body is hidden in 1P.
+        private bool ApplySurfaceSwim(Vector3 displacement, float deltaTime)
+        {
+            if (!swimOwnerRead)
+            {
+                swimWalker = GetComponentInParent<PrototypeWalker>(true);
+                swimOwnerRead = true;
+            }
+            if (swimWalker == null) return false;
+            if (!swimWalker.IsSurfaceSwimming || !float.IsFinite(swimWalker.SurfaceSwimWaterY))
+            {
+                // During the real mouth/last egress tick the compact mover can still own
+                // the actor without a rendered surface. Hold the last compact local pose,
+                // but claim no water height and never ray-plant feet until ordinary Move.
+                if (!swimWalker.IsSurfaceSwimMotorFrame) return false;
+                FootfallDue = false;
+                return true;
+            }
+
+            FootfallDue = false;
+            // Unsupported rigs get no new pose or ground snapping during the real float.
+            if (!TryBindSurfaceSwimRig())
+            {
+                ClearSurfacePose();
+                return true;
+            }
+            float dt = float.IsFinite(deltaTime) ? Mathf.Clamp(deltaTime, 0f, .060f) : 0f;
+            if (!SurfaceSwimPoseActive)
+            {
+                swimEntryHips = rigHips.localPosition;
+                for (int i = 0; i < swimBones.Length; i++) swimEntryRotation[i] = swimBones[i].localRotation;
+                SurfaceSwimPoseActive = true;
+            }
+            walkBlend = restBlend = tentSitBlend = crouchBlend = poleGripBlend = 0f;
+            float reported = swimWalker.SurfaceSwimStroke01;
+            float desired = float.IsFinite(reported) ? Mathf.Clamp01(reported) : 0f;
+            swimDrive = Mathf.Lerp(swimDrive, desired, 1f - Mathf.Exp(-7f * dt));
+            swimBlend = Mathf.MoveTowards(swimBlend, 1f, dt * 4.5f);
+            swimPhase = Mathf.Repeat(swimPhase + dt * Mathf.Lerp(.66f, 1.08f, swimDrive), 1f);
+            float arc = swimPhase * (2f * Mathf.PI);
+            float wave = Mathf.Sin(arc);
+            displacement.y = 0f;
+            if (displacement.sqrMagnitude > .000012f && float.IsFinite(displacement.sqrMagnitude))
+                transform.rotation = Quaternion.RotateTowards(transform.rotation,
+                    Quaternion.LookRotation(displacement, Vector3.up), 420f * dt);
+
+            // Head-up survival paddle/tread, not a full racing stroke. A visual-only pelvis drop
+            // keeps the torso at the surface of the existing hull without moving the actor collider.
+            float waterY = swimWalker.SurfaceSwimWaterY;
+            rigHips.localPosition = new Vector3(restHipsPos.x + .012f * wave,
+                waterY - transform.position.y - Mathf.Lerp(.33f, .25f, swimDrive),
+                restHipsPos.z + Mathf.Lerp(0f, .045f, swimDrive));
+            SwimRotation(0, Mathf.Lerp(48f, 55f, swimDrive), 2.5f * wave, 2.7f * wave);
+            SwimRotation(1, 5f, -1.5f * wave, -1.5f * wave);
+            SwimRotation(2, -2.5f, -2.5f * wave, -1.3f * wave);
+            SwimRotation(3, Mathf.Lerp(-30f, -34f, swimDrive), 0f, 0f);
+            SwimRotation(4, Mathf.Lerp(-15f, -17f, swimDrive), 0f, 0f);
+            SurfaceArm(SwimLeftArm, arc);
+            SurfaceArm(SwimRightArm, arc + Mathf.PI);
+            SurfaceLeg(SwimLeftLeg, arc + Mathf.PI);
+            SurfaceLeg(SwimRightLeg, arc);
+
+            // Stock geometry-matched breathing reference, not a second physics float or camera.
+            // Short bounded lean compensation preserves the real tilted head and mounted lamp.
+            Vector3 face = swimBones[4].TransformPoint(new Vector3(0f, .024f, .12f));
+            float clearance = waterY + SwimMouthAboveWater + .013f * Mathf.Cos(arc * 2f);
+            rigHips.position += Vector3.up * Mathf.Clamp(clearance - face.y, -.23f, .23f);
+            float blend = Mathf.SmoothStep(0f, 1f, swimBlend);
+            rigHips.localPosition = Vector3.Lerp(swimEntryHips, rigHips.localPosition, blend);
+            if (blend < 1f)
+            {
+                // Fold boots before the torso lowers during entry; otherwise an unsupported
+                // straight standing leg can briefly sweep down through the shallow shelf.
+                float tuck = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(swimBlend * 1.8f));
+                for (int i = 0; i < swimBones.Length; i++)
+                    swimBones[i].localRotation = Quaternion.Slerp(swimEntryRotation[i], swimBones[i].localRotation,
+                        i >= SwimLeftLeg ? tuck : blend);
+            }
+            if (pack != null)
+            {
+                // Keep the rigid pack on the jacket and out of the forward stroke.
+                pack.localPosition = Vector3.zero;
+                pack.localRotation = Quaternion.identity;
+            }
+            return true;
+        }
+
+        private bool TryBindSurfaceSwimRig()
+        {
+            if (swimBones != null) return swimStockRenderer != null && swimStockMesh != null
+                && swimStockRenderer.sharedMesh == swimStockMesh && swimBones[3] != null && swimBones[4] != null;
+            if (triedSwimStockRig) return false;
+            triedSwimStockRig = true;
+            Transform model = transform.Find("Custom Hiker Model");
+            if (model == null || !crouchRigFits || rigLeftUpperArm == null || rigLeftLowerArm == null
+                || rigRightUpperArm == null || rigRightLowerArm == null) return false;
+            Transform neck = FindBone(model, "Neck");
+            Transform head = FindBone(model, "Head");
+            Transform upperChest = FindBone(model, "UpperChest");
+            if (neck == null || head == null || upperChest == null || head.parent != neck
+                || neck.parent != upperChest || upperChest.parent != rigChest
+                || (head.localPosition - new Vector3(0f, .097092246f, .009358289f)).sqrMagnitude > .00000016f
+                || Quaternion.Angle(head.localRotation, Quaternion.identity) > .15f) return false;
+
+            // Exact old stock mesh. This bounded one-time qualification does not install, require,
+            // or change the optional lamp; reuse its checked stock digest only. Never fit new faces.
+            foreach (var renderer in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                Mesh mesh = renderer.sharedMesh;
+                if (mesh == null || !mesh.isReadable || mesh.vertexCount != 6290 || mesh.subMeshCount != 1
+                    || mesh.GetTopology(0) != MeshTopology.Triangles || mesh.GetIndexCount(0) != 35388
+                    || ValleyHeadlampWear.PositionKey(mesh.vertices) != ValleyHeadlampWear.StockPositionKey
+                    || ValleyHeadlampWear.TriangleKey(mesh.GetIndices(0)) != ValleyHeadlampWear.StockTriangleKey) continue;
+                if (swimStockRenderer != null) return false;
+                swimStockRenderer = renderer;
+                swimStockMesh = mesh;
+            }
+            if (swimStockRenderer == null) return false;
+            swimBones = new[] { rigHips, rigSpine, rigChest, neck, head,
+                rigLeftUpperArm, rigLeftLowerArm, rigRightUpperArm, rigRightLowerArm,
+                rigLeftUpperLeg, rigLeftLowerLeg, leftFoot, rigRightUpperLeg, rigRightLowerLeg, rightFoot };
+            swimBind = new[] { restHipsRot, restSpineRot, restChestRot, neck.localRotation, head.localRotation,
+                restLeftUpperArmRot, restLeftLowerArmRot, restRightUpperArmRot, restRightLowerArmRot,
+                restLeftUpperLegRot, restLeftLowerLegRot, leftAnkleRest, restRightUpperLegRot, restRightLowerLegRot, rightAnkleRest };
+            swimEntryRotation = new Quaternion[swimBones.Length];
+            return true;
+        }
+
+        private void SwimRotation(int i, float x, float y, float z) =>
+            swimBones[i].localRotation = swimBind[i] * Quaternion.Euler(x, y, z);
+
+        private void SurfaceArm(int i, float angle)
+        {
+            float side = Mathf.Sign(swimBones[i].localPosition.x);
+            float stroke = Mathf.Cos(angle);
+            float sweep = Mathf.Sin(angle);
+            SwimRotation(i, Mathf.Lerp(-88f, -106f, swimDrive) + Mathf.Lerp(23f, 27f, swimDrive) * stroke,
+                side * (3f + 9f * sweep), -side * (5f + 9f * sweep));
+            SwimRotation(i + 1, -39f - 12f * stroke, side * 4f * sweep, 0f);
+        }
+
+        private void SurfaceLeg(int i, float angle)
+        {
+            float stroke = Mathf.Cos(angle);
+            SwimRotation(i, Mathf.Lerp(21f, 18f, swimDrive) + Mathf.Lerp(5f, 8f, swimDrive) * stroke, 0f, 0f);
+            SwimRotation(i + 1, Mathf.Lerp(62f, 48f, swimDrive) - 6f * stroke, 0f, 0f);
+            SwimRotation(i + 2, Mathf.Lerp(-35f, -31f, swimDrive) + 8f * stroke, 0f, 0f);
+        }
+
+        private void ClearSurfacePose()
+        {
+            if (!SurfaceSwimPoseActive) return;
+            SurfaceSwimPoseActive = false;
+            swimBlend = swimDrive = swimPhase = 0f;
+            // Existing dry ApplyRigPose owns every other bone as before. Only these two were added.
+            if (swimBones[3] != null) swimBones[3].localRotation = swimBind[3];
+            if (swimBones[4] != null) swimBones[4].localRotation = swimBind[4];
+        }
+
         // Authored stance starts at phase zero for each boot (the other boot is a half-cycle out of phase).
         // Coalesce a very long frame into one current footfall; do not queue old contact sounds.
         internal static bool CrossesFootfall(float phase, float after) =>
@@ -268,6 +443,7 @@ namespace TrekkingOnline.Prototype
 
         public void ResetPose()
         {
+            ClearSurfacePose();
             transform.localRotation = Quaternion.identity;
             walkBlend = 0f;
             idleTime = 0f;

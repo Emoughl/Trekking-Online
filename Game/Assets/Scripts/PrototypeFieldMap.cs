@@ -87,6 +87,7 @@ namespace TrekkingOnline.Prototype
         private PrototypeOrbitCamera orbitCamera;
         private PrototypeRoute route;
         private Vector2 lastTracePoint;
+        private bool swimTraceGap;
         private Texture2D reliefMap;
         private GUIStyle titleStyle;
         private GUIStyle miniNorthStyle;
@@ -764,8 +765,27 @@ namespace TrekkingOnline.Prototype
                 ClearReturnTrace();
             }
 
+            if (walker.IsSurfaceSwimMotorFrame)
+            {
+                if (!swimTraceGap)
+                {
+                    swimTraceGap = true;
+                    trace.Clear();
+                    traceOrigin = new Vector3(float.NaN, float.NaN, float.NaN);
+                    traceVersion++;
+                    ClearReturnTrace();
+                }
+                return;
+            }
+
             Vector2 current = ToGroundPoint(walker.transform.position);
-            if ((current - lastTracePoint).sqrMagnitude < traceSampleDistance * traceSampleDistance)
+            if (swimTraceGap)
+            {
+                // First actual ground segment after water can draw locally, but it never claims a station origin.
+                if (!walker.IsGrounded) return;
+                swimTraceGap = false;
+            }
+            else if ((current - lastTracePoint).sqrMagnitude < traceSampleDistance * traceSampleDistance)
             {
                 return;
             }
@@ -1879,6 +1899,7 @@ namespace TrekkingOnline.Prototype
         internal void ResetTrace()
         {
             trace.Clear();
+            swimTraceGap = false;
             traceOrigin = walker.transform.position;
             traceTruncated = false;
             traceVersion++;

@@ -634,6 +634,10 @@ namespace TrekkingOnline.Prototype
             RefreshRestPlace(pos);
             RefreshWaterSource(pos);
 
+            // Swim and its compact handoff are separate from the standing idle/rest/travel formulas.
+            // Earliest eligibility is sampled even if this component's Update happens before Walker's.
+            if (walker.SurfaceSwimBlocksGroundActions) return;
+
             float uphillDeg = walker.SignedTravelGrade > 0.02f
                 ? Mathf.Asin(Mathf.Clamp01(walker.SignedTravelGrade)) * Mathf.Rad2Deg
                 : 0f;
@@ -981,6 +985,7 @@ namespace TrekkingOnline.Prototype
             string pace = walker.CurrentPace switch
             {
                 PrototypeWalker.MovementPace.Run => "Chạy",
+                PrototypeWalker.MovementPace.Swimming => "Bơi",
                 PrototypeWalker.MovementPace.SlowWalk => "Đi chậm",
                 PrototypeWalker.MovementPace.Walk => "Đi bộ",
                 PrototypeWalker.MovementPace.Resting => "Nghỉ",
