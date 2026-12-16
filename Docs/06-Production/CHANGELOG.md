@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Đèn đội đầu chiếu sáng đường tại ValleyTrail
+
+- Bấm Q để bật/tắt đèn trong lúc đi ngoài đường. Đèn mặc định tắt, tự tắt khi bắt đầu chuyến mới hoặc tải chuyến thành công. Đèn chiếu vào địa hình gần và bị vật cản che; mở bản đồ, GPS, đồng hồ cổ tay hoặc đóng/mở khung chụp ảnh không làm đổi trạng thái đèn.
+- Chưa thêm mẫu đèn gắn vào mũ, pin hay mục trang bị. Không thay đổi nhân vật, ánh sáng chung, giao diện hoặc dữ liệu lưu.
+- **Kiểm thử:** 86/86 trong Unity Play Mode trên Mac Intel. Đối chiếu tắt/bật/tắt ở cùng góc camera, kiểm tra giới hạn chùm chiếu và bóng do tảng đá chắn, thao tác Q, hai góc nhìn, cúi, cổ tay, ảnh và F5/R/F9. Không có đo FPS của bản phát hành.
+
 ### 2026-12-16 — Tiếng gió nền quanh đài ngắm cảnh ValleyTrail
 
 - Tiếng gió nền tăng nhẹ khi người chơi đến gần đài từ một trong hai tuyến và tắt khi rời vùng; không phụ thuộc góc camera. Không thay đổi lộ trình, thời tiết, thể lực, mốc chuyến hay lưu trữ.

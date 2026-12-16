@@ -26,6 +26,7 @@ namespace TrekkingOnline.Prototype
         private ValleyTrekkingPole trekkingPole;
         private ValleyPortableShelter portableShelter;
         private PrototypeValleyWeather rainShellWeather;
+        private ValleyHeadlamp headlamp;
         private Rect guideHeader;
         // The player's own fold choice (H or a header click), remembered on disk. The forced collapse of a short window
         // (GuideGeometry) and the hiding behind M/C/J/G never change it.
@@ -140,6 +141,7 @@ namespace TrekkingOnline.Prototype
         private KeyControl rationKey;
         private KeyControl rainShellKey;
         private KeyControl crouchKey;
+        private KeyControl headlampKey;
         private int rainShellInterruptedFrame = -1;
         private bool stationWaterOverlayAtFrameStart;
         private float stationWaterConfirmUntil;
@@ -161,6 +163,7 @@ namespace TrekkingOnline.Prototype
 
         internal void SetPortableShelter(ValleyPortableShelter shelter) => portableShelter = shelter;
         internal void SetRainShellWeather(PrototypeValleyWeather weather) => rainShellWeather = weather;
+        internal void SetHeadlamp(ValleyHeadlamp lamp) => headlamp = lamp;
 
         // Normal held sprint is unchanged. Only a rearm needs this raw Shift-group edge in an unclaimed input frame.
         // Some overlays clear motion, or handle G/J later in Update; neither can turn a held key into a new sprint.
@@ -362,11 +365,13 @@ namespace TrekkingOnline.Prototype
         {
             Keyboard keyboard = Keyboard.current;
             bool wasFiltering = survival != null && survival.IsFilteringCreekWater;
+            bool wasEating = survival != null && survival.IsEatingTrailRation;
             TryToggleRainShell(keyboard);
             if (wasFiltering) survival.AdvanceCreekFilter(StationaryInputAvailable(keyboard), Time.unscaledDeltaTime);
             else TryToggleShelter(keyboard);
             UpdateTrailRation(keyboard, wasFiltering);
             TryTogglePole(keyboard);
+            TryToggleHeadlamp(keyboard, wasFiltering || wasEating);
             if (stationWaterKey == null || !stationWaterKey.wasPressedThisFrame || !CanChooseStationWater(keyboard)
                 || keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed
                 || keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed
@@ -508,6 +513,23 @@ namespace TrekkingOnline.Prototype
             foreach (KeyControl other in keyboard.allKeys)
                 if (other != poleKey && other.wasPressedThisFrame) return;
             trekkingPole.TryToggle();
+        }
+
+        // Q: one fresh, unmodified edge with no other key or click this frame, after every Update overlay change, while no
+        // map/condition/journal/watch/HUD panel, raised wrist or lookout photo owns input (nor did at frame start). Walking
+        // and looking are fine; a timed filter or ration in progress keeps its own key handling. Never repeated or queued.
+        private void TryToggleHeadlamp(Keyboard keyboard, bool timedUseInProgress)
+        {
+            if (headlamp == null || !extendedControls || fieldMap == null || keyboard == null || keyboard != activeKeyboard
+                || headlampKey == null || !headlampKey.wasPressedThisFrame || timedUseInProgress
+                || stationWaterOverlayAtFrameStart || OtherOverlayOpen || IsHudPanelOpen
+                || !(Time.timeScale > 0f) || !(Time.deltaTime > 0f)
+                || keyboard.shiftKey.isPressed || keyboard.ctrlKey.isPressed || keyboard.altKey.isPressed
+                || keyboard.leftMetaKey.isPressed || keyboard.rightMetaKey.isPressed
+                || (Mouse.current?.leftButton.wasPressedThisFrame ?? false)) return;
+            foreach (KeyControl other in keyboard.allKeys)
+                if (other != headlampKey && other.wasPressedThisFrame) return;
+            headlamp.Toggle();
         }
 
         internal string StationWaterCueText
@@ -903,6 +925,7 @@ namespace TrekkingOnline.Prototype
             rationKey = ResolveTrailRationKey(keyboard);
             rainShellKey = rainShellWeather != null ? ResolveRainShellKey(keyboard) : null;
             crouchKey = ResolveCrouchKey(keyboard);
+            headlampKey = ResolveHeadlampKey(keyboard);
             if (keyboard == null)
             {
                 return;
@@ -1011,6 +1034,22 @@ namespace TrekkingOnline.Prototype
             KeyControl candidate = keyboard.FindKeyOnCurrentKeyboardLayout("z") ?? keyboard.zKey;
             if (candidate == null || candidate.keyCode < Key.A || candidate.keyCode > Key.Z) return null;
             const string reserved = "wasdmrvefcgjhnoutbpkxyl";
+            foreach (char letter in reserved)
+            {
+                KeyControl physical = keyboard[(Key)((int)Key.A + letter - 'a')];
+                if (candidate == physical || candidate == keyboard.FindKeyOnCurrentKeyboardLayout(letter.ToString())) return null;
+            }
+            return candidate;
+        }
+
+        // Q yields to the physical and displayed alias of every stock or optional letter action, so AZERTY (Q on the A key)
+        // gets no headlamp key rather than a shared one.
+        private static KeyControl ResolveHeadlampKey(Keyboard keyboard)
+        {
+            if (keyboard == null) return null;
+            KeyControl candidate = keyboard.FindKeyOnCurrentKeyboardLayout("q") ?? keyboard.qKey;
+            if (candidate == null || candidate.keyCode < Key.A || candidate.keyCode > Key.Z) return null;
+            const string reserved = "wasdmrvefcgjhnoutbpkxylz";
             foreach (char letter in reserved)
             {
                 KeyControl physical = keyboard[(Key)((int)Key.A + letter - 'a')];

@@ -193,6 +193,10 @@ namespace TrekkingOnline.Prototype
             PrototypeWristGps wristGps = gameObject.AddComponent<PrototypeWristGps>();
             wristGps.Initialize(player, orbitCamera, gpsWatch, fieldMap, survival);
             gameObject.AddComponent<PrototypeWristGpsView>();
+            // Q: session-only headlamp at the hiker's head; off at start and after every R new trip or F9 restore.
+            var headlamp = gameObject.AddComponent<ValleyHeadlamp>();
+            if (headlamp.Initialize(player, orbitCamera, wristGps, survival, hikerVisual)) controls.SetHeadlamp(headlamp);
+            else Destroy(headlamp);
             if (lookoutPoint != null && valleyTerrain != null)
                 gameObject.AddComponent<PrototypeLookoutPhoto>().Initialize(player, orbitCamera, survival, resolvedLookout);
 
