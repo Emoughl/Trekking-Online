@@ -64,6 +64,7 @@ namespace TrekkingOnline.Prototype
         private Material material;
         private readonly RaycastHit[] footHits = new RaycastHit[12];
         private float stridePhase;
+        internal bool FootfallDue { get; private set; }
         private float idleTime;
         private float walkBlend;
         private float exertionLevel;
@@ -207,6 +208,7 @@ namespace TrekkingOnline.Prototype
             paceBlend = Mathf.Lerp(paceBlend, Mathf.InverseLerp(2.2f, 5.8f, speed), response);
             grade = Mathf.Lerp(grade, walking ? Mathf.Clamp(signedGrade, -0.55f, 0.55f) : 0f, response);
             stride = Mathf.Lerp(1.48f, 3.05f, paceBlend) * (1f - Mathf.Abs(grade) * 0.27f);
+            FootfallDue = false;
             if (walking)
             {
                 Quaternion facing = Quaternion.LookRotation(displacement, Vector3.up);
@@ -214,7 +216,9 @@ namespace TrekkingOnline.Prototype
                     tentEntryHeading = Quaternion.RotateTowards(tentEntryHeading, facing, 900f * deltaTime);
                 else
                     transform.rotation = Quaternion.RotateTowards(transform.rotation, facing, 900f * deltaTime);
-                stridePhase = Mathf.Repeat(stridePhase + distance / (hasRigBones ? stride : StrideLength), 1f);
+                float phaseAfterAdvance = stridePhase + distance / (hasRigBones ? stride : StrideLength);
+                FootfallDue = CrossesFootfall(stridePhase, phaseAfterAdvance);
+                stridePhase = Mathf.Repeat(phaseAfterAdvance, 1f);
             }
 
             idleTime += deltaTime;
@@ -235,6 +239,11 @@ namespace TrekkingOnline.Prototype
             }
         }
 
+        // Authored stance starts at phase zero for each boot (the other boot is a half-cycle out of phase).
+        // Coalesce a very long frame into one current footfall; do not queue old contact sounds.
+        internal static bool CrossesFootfall(float phase, float after) =>
+            after >= .5f && (phase < .5f || after >= 1f);
+
         public void ResetPose()
         {
             transform.localRotation = Quaternion.identity;
@@ -243,6 +252,7 @@ namespace TrekkingOnline.Prototype
             grade = paceBlend = 0f;
             stride = StrideLength;
             stridePhase = 0f;
+            FootfallDue = false;
             exertionLevel = 0f;
             restBlend = 0f;
             poleGripBlend = 0f;

@@ -14,6 +14,7 @@ namespace TrekkingOnline.Prototype
         public int ConfirmedScrapeCount { get; private set; }
         public int ScheduledScrapeCount { get; private set; }
         public Vector3 LastConfirmedContact { get; private set; }
+        internal bool IsPlaying => source != null && source.isPlaying;
 
         internal static ValleyWetRockScrape Create(Transform owner, AudioListener sceneListener)
         {

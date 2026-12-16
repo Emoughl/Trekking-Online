@@ -52,6 +52,7 @@ namespace TrekkingOnline.Prototype
         private bool supportedByWetRockTerrain;
         private WetRockFooting wetRockFooting;
         private ValleyWetRockScrape scrapeVoice;
+        private ValleyTrailFootfalls footfalls;
         private bool scrapePending;
         private SprintRearm sprintRearm;
         private ValleyTrekkingPole trekkingPole;
@@ -115,6 +116,8 @@ namespace TrekkingOnline.Prototype
         }
 
         internal void SetTrekkingPole(ValleyTrekkingPole pole) => trekkingPole = pole;
+
+        internal void SetFootfalls(ValleyTrailFootfalls voice) => footfalls = voice;
 
         public void SetSurvival(PrototypeSurvival survivalSystem)
         {
@@ -291,6 +294,8 @@ namespace TrekkingOnline.Prototype
             CollisionFlags collisions = controller.Move(velocity * deltaTime);
             bool grounded = (collisions & CollisionFlags.Below) != 0;
             supportedByWetRockTerrain = grounded && terrainContactThisMove;
+            bool skiddingThisMove = skidSeconds > 0f || wetRockFooting.IsSkidding;
+            if (skiddingThisMove) footfalls?.Stop(); // cancel the preceding regular step before the skid voice plays
             ConfirmScrapeAfterMove(skidSeconds);
             if (!supportedByWetRockTerrain)
             {
@@ -319,6 +324,12 @@ namespace TrekkingOnline.Prototype
                 bool poleReady = trekkingPole != null && trekkingPole.PrepareUse(flatDisplacement.magnitude, deltaTime);
                 visual.SetPoleGripPose(poleReady, deltaTime);
                 visual.ApplyMotion(actualDisplacement, grounded, deltaTime, SignedTravelGrade);
+                if (footfalls != null && visual.FootfallDue && grounded && hasMoveInput && !skiddingThisMove
+                    && (survival == null || !survival.IsResting) && (scrapeVoice == null || !scrapeVoice.IsPlaying))
+                {
+                    Vector3 sole = transform.position + Vector3.up * (controller.center.y - controller.height * .5f);
+                    footfalls.Confirm(sole);
+                }
                 if (poleReady) trekkingPole.FollowGrip(actualDisplacement, deltaTime);
             }
         }
@@ -439,8 +450,11 @@ namespace TrekkingOnline.Prototype
         internal float VisualYaw => (visual != null ? visual.transform : transform).eulerAngles.y;
 
         // Only called after the restore coordinator has found a clear standing position. Do not raise Respawned.
+        private void OnDisable() => footfalls?.Stop();
+
         internal void ApplyRestoredPose(Vector3 position, float yaw)
         {
+            footfalls?.Stop();
             // F9 restores the body after moving the walker; seed from that validated stamina on the next real tick.
             sprintRearm.AfterReposition(controls != null && controls.PhysicalRunHeld);
             trekkingPole?.ClearUse(); // kit preference is session-local, never carry a physical tip across a relocation
@@ -469,6 +483,7 @@ namespace TrekkingOnline.Prototype
 
         public void ResetPosition()
         {
+            footfalls?.Stop();
             sprintRearm.AfterReposition(controls != null && controls.PhysicalRunHeld);
             trekkingPole?.ClearUse(); // kit preference is session-local, never carry a physical tip across a relocation
             ClearWetRockContact();

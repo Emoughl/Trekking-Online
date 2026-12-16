@@ -297,12 +297,18 @@ namespace TrekkingOnline.Prototype
                 }
             }
 
-            if (wetRockLayer >= 0 && valleyTerrain.TryGetComponent(out TerrainCollider walkableTerrain))
+            if (valleyTerrain != null && valleyTerrain.TryGetComponent(out TerrainCollider walkableTerrain))
             {
-                // PrototypeRig already supplies the one camera listener. Do not add or change a global listener.
-                ValleyWetRockScrape scrape = ValleyWetRockScrape.Create(transform, orbitCamera.GetComponent<AudioListener>());
-                player.ConfigureWetRock(walkableTerrain, IsExposedAuthoredRock,
-                    () => weather.IsSheltered ? 0d : weather.Model.Intensity01, scrape);
+                // Both cues use the one listener supplied by PrototypeRig and the existing exposed rain sample.
+                AudioListener listener = orbitCamera.GetComponent<AudioListener>();
+                Func<double> exposedRain = () => weather.IsSheltered ? 0d : weather.Model.Intensity01;
+                if (wetRockLayer >= 0)
+                {
+                    ValleyWetRockScrape scrape = ValleyWetRockScrape.Create(transform, listener);
+                    player.ConfigureWetRock(walkableTerrain, IsExposedAuthoredRock, exposedRain, scrape);
+                }
+                player.SetFootfalls(ValleyTrailFootfalls.Create(transform, listener, valleyTerrain, walkableTerrain,
+                    scenery, creekBridgeBuilt, creekReturnBridgeBuilt, surfaceWeights, IsExposedAuthoredRock, exposedRain));
             }
         }
 

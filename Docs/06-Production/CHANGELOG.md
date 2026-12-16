@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Tiếng bước trên đất, đá và cầu gỗ
+
+- Ở ValleyTrail, tiếng bước bám nhịp chân và đổi theo bề mặt thật dưới chân. Đất, đá và mặt ván của hai cầu có âm riêng; khi mưa xối vào đá, tiếng bước trên đá trầm hơn. Có hiệu lực ở cả góc nhìn thứ nhất và thứ ba.
+- Không phát thêm bước khi đứng yên, đang nghỉ, đang rơi hoặc bị chặn. Tiếng trượt đá ướt được ưu tiên, không phát chồng tiếng bước. Không đổi chuyển động, chỉ số sinh tồn hoặc bản lưu.
+- **Kiểm thử:** 83/83 Play Mode trên Mac Intel ở chế độ tắt tiếng, xác minh các tín hiệu phát âm và dữ liệu âm gốc, hai cầu, đá khô/ướt, nhịp ở 30/60/120 khung hình/giây, trượt, nghỉ, R và F9. Chưa nghe thử cân âm qua loa.
+
 ### 2026-12-16 — Sương sớm quanh đỉnh ValleyTrail
 
 - Sương xuất hiện dần quanh đỉnh vào buổi sáng, làm các sườn núi xa mờ hơn nhưng vẫn giữ rõ biển chỉ đường gần. Hết khung giờ hoặc xuống thấp, tầm nhìn trở lại như cũ.
