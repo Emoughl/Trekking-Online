@@ -53,6 +53,7 @@ namespace TrekkingOnline.Prototype
         private WetRockFooting wetRockFooting;
         private ValleyWetRockScrape scrapeVoice;
         private bool scrapePending;
+        private SprintRearm sprintRearm;
 
         private Vector3 spawnPosition;
         private float verticalVelocity;
@@ -69,6 +70,9 @@ namespace TrekkingOnline.Prototype
         public bool IsOffTrail { get; private set; }
         public float CurrentSurfaceExertion { get; private set; } = 1f;
         public MovementPace CurrentPace { get; private set; } = MovementPace.Idle;
+        public bool SprintRearmRequired => sprintRearm.NeedsFreshCommand;
+        internal bool SprintRearmHintRequested => SprintRearmRequired && controls != null && controls.RunHeld
+            && controls.Movement.sqrMagnitude > .001f;
         public bool IsGrounded { get; private set; }
         internal bool IsWetRockSkidding => wetRockFooting.IsSkidding;
         internal bool WetRockWarning => wetRockFooting.ShowWarning;
@@ -198,6 +202,10 @@ namespace TrekkingOnline.Prototype
                 UpdateTerrainAndSurface(desiredDir, hasMoveInput, out slopeSpeedFactor, out surfaceSpeedFactor,
                     out groundNormal, out double rockExposure);
                 CurrentSlopeSpeedFactor = slopeSpeedFactor;
+
+                if (survival != null)
+                    sprintRearm.Observe(survival.Stamina, deltaTime,
+                        hasMoveInput && !survival.IsResting && controls != null && controls.RunHeld && controls.FreshRunPress);
 
                 if (survival != null && survival.IsResting)
                 {
@@ -426,6 +434,8 @@ namespace TrekkingOnline.Prototype
         // Only called after the restore coordinator has found a clear standing position. Do not raise Respawned.
         internal void ApplyRestoredPose(Vector3 position, float yaw)
         {
+            // F9 restores the body after moving the walker; seed from that validated stamina on the next real tick.
+            sprintRearm.AfterReposition(controls != null && controls.PhysicalRunHeld);
             ClearWetRockContact();
             resetFrame = Time.frameCount;
             controller.enabled = false;
@@ -451,6 +461,7 @@ namespace TrekkingOnline.Prototype
 
         public void ResetPosition()
         {
+            sprintRearm.AfterReposition(controls != null && controls.PhysicalRunHeld);
             ClearWetRockContact();
             resetFrame = Time.frameCount;
             controller.enabled = false;
@@ -471,6 +482,34 @@ namespace TrekkingOnline.Prototype
                 orbitCamera.Recenter();
             }
             Respawned?.Invoke();
+        }
+    }
+
+    // A transient input latch, not a second stamina model and never part of an expedition save.
+    internal struct SprintRearm
+    {
+        internal const float Stop = 12f;
+        internal const float Restart = 25f;
+        private bool readRestoredStamina;
+        internal bool NeedsFreshCommand { get; private set; }
+
+        internal void AfterReposition(bool physicalShiftHeld)
+        {
+            readRestoredStamina = true;
+            NeedsFreshCommand = physicalShiftHeld;
+        }
+
+        internal void Observe(float stamina, float dt, bool freshRunningCommand)
+        {
+            if (!(dt > 0f) || !float.IsFinite(dt)) return;
+            if (readRestoredStamina)
+            {
+                readRestoredStamina = false;
+                if (!(stamina >= Restart)) NeedsFreshCommand = true;
+            }
+
+            if (!float.IsFinite(stamina) || stamina <= Stop) NeedsFreshCommand = true;
+            else if (NeedsFreshCommand && stamina >= Restart && freshRunningCommand) NeedsFreshCommand = false;
         }
     }
 

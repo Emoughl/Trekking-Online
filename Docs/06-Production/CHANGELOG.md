@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Không tự chạy lại ngay khi hồi thể lực
+
+- Chạy nhanh vẫn dừng khi thể lực còn 12 hoặc thấp hơn. Sau khi hụt sức, cần hồi lên ít nhất 25, nhả cả hai phím Shift nếu đang giữ, rồi nhấn lại Shift khi di chuyển. Giữ Shift hoặc đổi sang phím Shift bên kia trong lúc hồi không tự chuyển sang chạy.
+- Giữ nguyên tốc độ chạy, hồi sức, hiệu ứng đá ướt và định dạng bản lưu. Khi tải lại lúc thể lực thấp, phím đang giữ cũng không bị tính là lệnh chạy mới.
+- **Kiểm thử:** 39/39 Play Mode ở 30, 60 và 120 khung hình/giây, gồm leo dốc, đặt lại vị trí và trượt đá ướt. Thêm 29/29 trong hai tiến trình thật để lưu và tiếp tục với thể lực thấp.
+
 ### 2026-12-16 — Giữ ảnh chụp ở điểm ngắm cảnh
 
 - Bấm Enter khi đang xem thử để lưu đúng ảnh đó thành PNG trong thư mục dữ liệu game, mục Photos/VT-VIEW. Không tự lưu, không ghi đè ảnh cũ và không gửi ảnh đi. Bấm Enter nhiều lần trong cùng lượt xem không tạo bản trùng.

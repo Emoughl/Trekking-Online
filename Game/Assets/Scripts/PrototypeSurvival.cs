@@ -78,7 +78,7 @@ namespace TrekkingOnline.Prototype
         public const string ExhaustedAlertText = "Sắp kiệt sức. Đi chậm hoặc nghỉ (E).";
         public const string DehydratedAlertText = "Đang khát. Uống nước (F).";
         public string UrgentAlert => IsExhausted ? ExhaustedAlertText : IsDehydrated ? DehydratedAlertText : null;
-        public bool CanRun => Stamina > 12f && !IsResting;
+        public bool CanRun => Stamina > SprintRearm.Stop && !IsResting && (walker == null || !walker.SprintRearmRequired);
         public float MovementSpeedMultiplier => IsExhausted ? 0.65f : (Stamina < 32f ? 0.85f : 1f);
         public float HydrationRecoveryMultiplier => IsDehydrated ? 0.55f : 1f;
 
@@ -778,6 +778,8 @@ namespace TrekkingOnline.Prototype
             {
                 return rainCover != null ? WetCoatAdviceText : WetCoatNoShelterText;
             }
+            if (walker.SprintRearmHintRequested && !IsResting && (fieldMap == null || !fieldMap.IsOpen))
+                return Stamina < SprintRearm.Restart ? "Chưa đủ sức chạy · Nghỉ (E)" : "Nhả rồi nhấn Shift để chạy";
             return survey != null ? survey.ProgressHint : null;
         }
 

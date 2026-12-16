@@ -144,6 +144,24 @@ namespace TrekkingOnline.Prototype
         public Vector2 Movement { get; private set; }
         public bool RunHeld { get; private set; }
         public bool SlowWalkHeld { get; private set; }
+        internal bool PhysicalRunHeld { get; private set; }
+        private bool freshShiftEdge;
+
+        // Normal held sprint is unchanged. Only a rearm needs this raw Shift-group edge in an unclaimed input frame.
+        // Some overlays clear motion, or handle G/J later in Update; neither can turn a held key into a new sprint.
+        internal bool FreshRunPress
+        {
+            get
+            {
+                if (!freshShiftEdge || stationWaterOverlayAtFrameStart || OtherOverlayOpen || IsHudPanelOpen) return false;
+                var keyboard = activeKeyboard;
+                return keyboard != null && !keyboard.escapeKey.wasPressedThisFrame
+                    && !keyboard.f5Key.wasPressedThisFrame && !keyboard.f9Key.wasPressedThisFrame
+                    && !(keyboard.FindKeyOnCurrentKeyboardLayout("t") ?? keyboard.tKey).wasPressedThisFrame
+                    && !(keyboard.FindKeyOnCurrentKeyboardLayout("g") ?? keyboard.gKey).wasPressedThisFrame
+                    && !(keyboard.FindKeyOnCurrentKeyboardLayout("j") ?? keyboard.jKey).wasPressedThisFrame;
+            }
+        }
 
         public void Initialize(PrototypeWalker player, PrototypeFieldMap map)
         {
@@ -163,6 +181,11 @@ namespace TrekkingOnline.Prototype
         {
             Keyboard keyboard = Keyboard.current;
             RefreshBindings(keyboard);
+            bool shiftDown = extendedControls && keyboard != null
+                && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed);
+            freshShiftEdge = shiftDown && !PhysicalRunHeld
+                && (keyboard.leftShiftKey.wasPressedThisFrame || keyboard.rightShiftKey.wasPressedThisFrame);
+            PhysicalRunHeld = shiftDown;
             stationWaterOverlayAtFrameStart = fieldMap == null || OtherOverlayOpen || IsHudPanelOpen;
 
             Mouse mouse = Mouse.current;
