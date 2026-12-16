@@ -25,6 +25,12 @@ namespace TrekkingOnline.Prototype
         private static readonly Color WaterFill = new(0.52f, 0.86f, 1f, 1f);
         private static readonly Color WaterHighlight = new(0.95f, 0.99f, 1f, 0.95f);
         private const string WaterLegendText = "Lấy nước · F khi đến gần";
+        // M map display layers (GDD v0.3 §22): the existing campsite and water legend rows double as on/off controls.
+        // The state is spelled out in words, so it never depends on colour. "Ẩn" hides only the full-map marker.
+        private const string RestLayerOnText = "[Hiện] " + RestLegendText;
+        private const string RestLayerOffText = "[Ẩn] Chỗ nghỉ · bấm để hiện";
+        private const string WaterLayerOnText = "[Hiện] " + WaterLegendText;
+        private const string WaterLayerOffText = "[Ẩn] Lấy nước · bấm để hiện";
         private static readonly Vector2[] CalloutDirections =
         {
             new(-1f, 0f), new(-0.71f, 0.71f), new(-0.71f, -0.71f), new(0f, 1f), new(1f, 0f), new(0.71f, 0.71f)
@@ -83,6 +89,26 @@ namespace TrekkingOnline.Prototype
         private readonly List<Rect> waterMarkerRects = new();
         private readonly List<Vector2> waterAnchorScreen = new();
         private readonly List<bool> waterCallouts = new();
+        // Display-only, this run only: never saved, both on at start, untouched by closing M. They never reach the minimap,
+        // terrain water, bridges, path, trace, pins, checkpoints, VT-01, GPS, or the real F/E/S checks.
+        private bool restLayerVisible = true;
+        private bool waterLayerVisible = true;
+        internal bool RestLayerVisible => restLayerVisible;
+        internal bool WaterLayerVisible => waterLayerVisible;
+        // The two layer rows exactly as the last repaint of the open map drew them (zero otherwise). A press counts only
+        // where this and the freshly computed row agree; anything else on a row is swallowed, never re-routed.
+        private Rect paintedRestLayerRow, paintedWaterLayerRow;
+        // The fitted HUD scale and screen size that repaint drew those rows at; a press needs them unchanged too.
+        private float paintedLayerScale;
+        private int paintedLayerScreenWidth, paintedLayerScreenHeight;
+
+        // Forget the painted layer rows (only these new caches; stock full-map geometry is left alone).
+        private void ClearPaintedLayerRows()
+        {
+            paintedRestLayerRow = paintedWaterLayerRow = Rect.zero;
+            paintedLayerScale = 0f;
+            paintedLayerScreenWidth = paintedLayerScreenHeight = 0;
+        }
         private PrototypeWalker walker;
         private PrototypeOrbitCamera orbitCamera;
         private PrototypeRoute route;
@@ -330,6 +356,8 @@ namespace TrekkingOnline.Prototype
         public void Toggle()
         {
             IsOpen = !IsOpen;
+            // Either direction: a reopen before the next repaint must never inherit rows painted for the earlier opening.
+            ClearPaintedLayerRows();
         }
 
         public void ToggleMinimap()
@@ -590,6 +618,47 @@ namespace TrekkingOnline.Prototype
             return true;
         }
 
+        // The two toggleable legend rows, recomputed from the same layout and arithmetic OnGUI draws them with. Nothing
+        // is remembered between frames: a closed map, resize, HUD scale or footer change can never hit an old rectangle.
+        private static void GetLayerLegendRows(in FullMapLayout layout, bool hasRest, bool hasWater,
+            out Rect restRow, out Rect waterRow)
+        {
+            float scale = PrototypeHud.Scale;
+            float y = layout.Map.yMax + Mathf.Round(6f * scale) + layout.Row;
+            float width = layout.Panel.width - layout.Pad * 2f;
+            float height = Mathf.Round(18f * scale);
+            restRow = waterRow = Rect.zero;
+            if (hasRest)
+            {
+                restRow = new Rect(layout.Panel.x + layout.Pad, y, width, height);
+                y += layout.Row;
+            }
+            if (hasWater) waterRow = new Rect(layout.Panel.x + layout.Pad, y, width, height);
+        }
+
+        // Plain left click on a legend row of the open M map flips that display layer, at any station (it runs before any
+        // retrace-window test). A press on a row drawn by the last repaint, or on where a row is now, flips it only when
+        // both agree exactly at the scale and screen size that repaint drew with; otherwise (close/reopen, resize, HUD
+        // scale, footer change since that repaint) it is swallowed with no
+        // effect, so a stale press is never routed as a retrace, guide or hotbar click. True when the press was used.
+        private bool HandleLayerLegendClick(Vector2 point)
+        {
+            if (!TryGetFullMapLayout(out FullMapLayout layout)) return false;
+            GetLayerLegendRows(layout, restSpot.HasValue, waterPoints.Count > 0, out Rect restRow, out Rect waterRow);
+            bool onRest = (restRow.width > 0f && restRow.Contains(point))
+                || (paintedRestLayerRow.width > 0f && paintedRestLayerRow.Contains(point));
+            bool onWater = (waterRow.width > 0f && waterRow.Contains(point))
+                || (paintedWaterLayerRow.width > 0f && paintedWaterLayerRow.Contains(point));
+            if (!onRest && !onWater) return false;
+            bool samePaint = paintedLayerScale > 0f && paintedLayerScale == PrototypeHud.Scale
+                && paintedLayerScreenWidth == Screen.width && paintedLayerScreenHeight == Screen.height;
+            bool restFresh = samePaint && restRow.width > 0f && restRow == paintedRestLayerRow && restRow.Contains(point);
+            bool waterFresh = samePaint && waterRow.width > 0f && waterRow == paintedWaterLayerRow && waterRow.Contains(point);
+            if (restFresh && !onWater) restLayerVisible = !restLayerVisible;
+            else if (waterFresh && !onRest) waterLayerVisible = !waterLayerVisible;
+            return true;
+        }
+
         // Shown on the full map only between a native fork credit (1/3) and the lookout. Missing, truncated or gapped trace,
         // or a trace not begun inside the real station box (F9 restores from the saved point), never offers a retrace.
         public ReturnTraceState CurrentReturnTraceState
@@ -610,8 +679,12 @@ namespace TrekkingOnline.Prototype
 
         // Click in GUI space (top-left origin) on the live full map's retrace button. Off always drops the frozen copy; on
         // freezes exactly one copy, only when Available. True only when the click did one of these.
+        // This is Controls' one plain-left-click entry into the open M map (already guarded against modifiers, other
+        // buttons, held movement, same-frame key edges and other overlays), so it also serves the legend layer rows,
+        // which sit above the goal line and never overlap the retrace row below it.
         internal bool HandleReturnTraceClick(Vector2 point)
         {
+            if (HandleLayerLegendClick(point)) return true;
             if (!TryGetFullMapLayout(out FullMapLayout layout) || !layout.HasReturnTraceRow
                 || !layout.ReturnTraceButton.Contains(point)) return false;
             ReturnTraceState state = CurrentReturnTraceState;
@@ -802,6 +875,9 @@ namespace TrekkingOnline.Prototype
 
         private void OnGUI()
         {
+            // Every genuine repaint first forgets the painted layer rows, even when it returns early below (suppressed HUD,
+            // missing walker or route); only a repaint that actually draws the open map records them again.
+            if (Event.current.type == EventType.Repaint) ClearPaintedLayerRows();
             if (Event.current.type != EventType.Repaint || walker == null || route == null || PrototypeHud.NormalHudSuppressed)
             {
                 return;
@@ -851,6 +927,10 @@ namespace TrekkingOnline.Prototype
             float width = layout.Map.width;
             float height = layout.Map.height;
             FullMapPanelRect = panel;
+            GetLayerLegendRows(layout, restSpot.HasValue, waterPoints.Count > 0, out paintedRestLayerRow, out paintedWaterLayerRow);
+            paintedLayerScale = scale;
+            paintedLayerScreenWidth = Screen.width;
+            paintedLayerScreenHeight = Screen.height;
 
             int previousDepth = GUI.depth;
             GUI.depth = -10;
@@ -892,9 +972,10 @@ namespace TrekkingOnline.Prototype
                 float badge = Mathf.Round(14f * scale);
                 DrawRestBadge(new Rect(panel.x + pad, footer + row + Mathf.Round(2f * scale), badge, badge));
                 Rect legend = new(panel.x + pad + badge + Mathf.Round(5f * scale), footer + row, panelWidth - pad * 2f - badge - Mathf.Round(5f * scale), Mathf.Round(18f * scale));
-                GUI.Label(legend, RestLegendText, fullFooterStyle);
+                string restText = restLayerVisible ? RestLayerOnText : RestLayerOffText;
+                GUI.Label(legend, restText, fullFooterStyle);
                 FullMapRestLegendRect = new Rect(panel.x + pad, legend.y, legend.xMax - panel.x - pad, legend.height);
-                clipped = PrototypeHud.IsTextClipped(RestLegendText, fullFooterStyle, legend.width);
+                clipped = PrototypeHud.IsTextClipped(restText, fullFooterStyle, legend.width);
                 footer += row;
             }
             if (waterPoints.Count > 0)
@@ -902,9 +983,10 @@ namespace TrekkingOnline.Prototype
                 float icon = Mathf.Round(14f * scale);
                 DrawWaterDrop(new Vector2(panel.x + pad + icon * 0.5f, footer + row + Mathf.Round(2f * scale) + icon * 0.62f), icon);
                 Rect legend = new(panel.x + pad + icon + Mathf.Round(5f * scale), footer + row, panelWidth - pad * 2f - icon - Mathf.Round(5f * scale), Mathf.Round(18f * scale));
-                GUI.Label(legend, WaterLegendText, fullFooterStyle);
+                string waterText = waterLayerVisible ? WaterLayerOnText : WaterLayerOffText;
+                GUI.Label(legend, waterText, fullFooterStyle);
                 FullMapWaterLegendRect = new Rect(panel.x + pad, legend.y, legend.xMax - panel.x - pad, legend.height);
-                clipped |= PrototypeHud.IsTextClipped(WaterLegendText, fullFooterStyle, legend.width);
+                clipped |= PrototypeHud.IsTextClipped(waterText, fullFooterStyle, legend.width);
                 footer += row;
             }
             if (SurveyObjectivePosition.HasValue)
@@ -1415,18 +1497,20 @@ namespace TrekkingOnline.Prototype
             DrawReturnTrace(map);
 
             // Usable campsite bench (same point as the E rest check), drawn under checkpoints, flag and player.
+            // While its layer is hidden only the badge is skipped: its logical rect stays the water-callout exclusion
+            // (DrawWaterMarkers reads FullMapRestMarkerRect), so toggling the camp never moves a water mark.
             if (restSpot.HasValue)
             {
                 Vector2 rest = Project(ToGroundPoint(restSpot.Value), map, mapBounds);
                 float size = Mathf.Max(12f, Mathf.Round(15f * PrototypeHud.Scale));
                 Rect badge = new(rest.x - size * 0.5f, rest.y - size * 0.5f, size, size);
-                DrawRestBadge(badge);
+                if (restLayerVisible) DrawRestBadge(badge);
                 FullMapRestMarkerScreenPos = rest;
                 FullMapRestMarkerRect = badge;
             }
 
             // Water refill anchors. One sitting on a checkpoint dot gets a short leader callout instead of hiding it.
-            if (waterPoints.Count > 0)
+            if (waterPoints.Count > 0 && waterLayerVisible)
             {
                 DrawWaterMarkers(map);
             }
