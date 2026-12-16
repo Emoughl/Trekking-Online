@@ -583,6 +583,18 @@ namespace TrekkingOnline.Prototype
             Hydration = Mathf.Max(0f, Hydration - hydrationDrain * dt);
         }
 
+        // ValleyTrail: the Walker's single call per confirmed native wet-rock slip. Same 100 saturation as the moving
+        // drain; stamina only comes down to the cap that fatigue now allows (never below 25, so never into exhaustion).
+        // No notice: a status notice would hide the wet-rock cue and cut the skid. E, F5 and F9 already handle fatigue.
+        internal const float WetRockSlipFatigue = 5f;
+        internal const string WetRockSlipChargedText = "Trượt đá ướt · Mệt hơn";
+
+        internal void ApplyWetRockSlipFatigue()
+        {
+            Fatigue = Mathf.Min(100f, Fatigue + WetRockSlipFatigue);
+            Stamina = Mathf.Min(Stamina, EffectiveMaxStamina);
+        }
+
         // Short confirmation for HUD settings, shown in the same just-performed slot as other actions.
         public void ShowHudNotice(string text) => ShowNotice(text);
 
@@ -981,7 +993,9 @@ namespace TrekkingOnline.Prototype
             if (walker.WetRockWarning && (fieldMap == null || !fieldMap.IsOpen))
             {
                 if (walker.IsWetRockSkidding) return "Trượt nhẹ · Nhả Shift";
-                if (walker.RecentWetRockSkid) return "Vừa trượt · Đi chậm (Ctrl)";
+                // The existing short feedback window; urgent/action alerts above still win.
+                if (walker.RecentWetRockSkid)
+                    return walker.WetRockSlipCharged ? WetRockSlipChargedText : "Vừa trượt · Đi chậm (Ctrl)";
                 return "Đá trơn · Đi chậm (Ctrl)";
             }
             if (walker.IsOffTrail)

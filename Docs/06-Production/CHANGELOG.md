@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Tăng nhẹ độ mệt khi trượt đá ướt ở ValleyTrail
+
+- Một cú trượt thật trên đá ướt khi lao xuống dốc cộng một lần 5 điểm mệt. Đi chậm hoặc nhả Shift kịp thì không chịu mức cộng này; không áp dụng trên cầu gỗ hay đá khô.
+- Dùng mức mệt hiện có, không thêm chấn thương, thanh HUD thường trực hoặc trường lưu. Sau cú trượt có gợi ý «Trượt đá ướt · Mệt hơn»; nghỉ E vẫn giảm mức mệt và F5/F9 giữ trạng thái bình thường.
+- **Kiểm thử:** 31/31 trong Unity Play Mode trên Mac Intel, gồm một cú trượt thật, đối chứng đi chậm/nhả Shift/đá khô/cầu gỗ và nghỉ, lưu, tải bằng dữ liệu tạm.
+
 ### 2026-12-16 — Theo dấu đường đã đi để về trạm
 
 - Sau mốc đầu tiên, dừng ngoài trạm và mở M, chọn «Theo dấu về trạm» để hiện mũi tên ngược trên đường đã đi. Nếu đã đi qua hai cầu, chỉ dẫn giữ đúng thứ tự ngược. Có thể tắt trong bản đồ; về trạm hoặc đến đài cũng tự tắt.

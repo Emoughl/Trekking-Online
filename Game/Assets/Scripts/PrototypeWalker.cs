@@ -55,6 +55,10 @@ namespace TrekkingOnline.Prototype
         private ValleyTrailFootfalls footfalls;
         private ValleyTarnWading tarnWading;
         private bool scrapePending;
+        // One native wet-rock slip, at most one fatigue charge. Armed only at a native skid onset, decided once on
+        // that episode's first moving skid frame, cleared by R/F9 and an airborne cut. Session-only, never saved.
+        private enum SlipFatigue : byte { None, Pending, Charged }
+        private SlipFatigue slipFatigue;
         private SprintRearm sprintRearm;
         private ValleyTrekkingPole trekkingPole;
 
@@ -96,6 +100,7 @@ namespace TrekkingOnline.Prototype
         internal bool IsWetRockSkidding => wetRockFooting.IsSkidding;
         internal bool WetRockWarning => wetRockFooting.ShowWarning;
         internal bool RecentWetRockSkid => wetRockFooting.ShowFeedback;
+        internal bool WetRockSlipCharged => slipFatigue == SlipFatigue.Charged;
         // Seconds since the controller last reported ground contact (0 while grounded). There is no jump or climb state:
         // a sustained value means the hiker is falling (stepped off a ledge, dropped from a height).
         public float AirborneSeconds { get; private set; }
@@ -175,6 +180,7 @@ namespace TrekkingOnline.Prototype
         private void ClearWetRockContact()
         {
             scrapePending = false;
+            slipFatigue = SlipFatigue.None;
             if (scrapeVoice != null) scrapeVoice.Stop();
             terrainContactThisMove = false;
             supportedByWetRockTerrain = false;
@@ -384,7 +390,11 @@ namespace TrekkingOnline.Prototype
                 bool wasSkidding = wetRockFooting.IsSkidding;
                 skidSeconds = wetRockFooting.Advance(deltaTime, footingHazard, runningDownhill,
                     controls != null && controls.RunHeld);
-                if (!wasSkidding && wetRockFooting.IsSkidding) scrapePending = true;
+                if (!wasSkidding && wetRockFooting.IsSkidding)
+                {
+                    scrapePending = true;
+                    slipFatigue = SlipFatigue.Pending;
+                }
             }
             else
             {
@@ -453,6 +463,7 @@ namespace TrekkingOnline.Prototype
             Vector3 actualDisplacement = transform.position - previousPosition;
             Vector3 flatDisplacement = new(actualDisplacement.x, 0f, actualDisplacement.z);
             CurrentSpeed = deltaTime > 0.0001f ? flatDisplacement.magnitude / deltaTime : 0f;
+            ConfirmSlipFatigueAfterMove(skidSeconds, grounded, flatDisplacement, groundNormal, deltaTime);
 
             // Trail energy: only this frame's own Move, grounded before and after (no landing/airborne), no skid,
             // not seated. Reset/restore frames return above, so no R/F9/reposition delta ever reaches here.
@@ -502,14 +513,49 @@ namespace TrekkingOnline.Prototype
             if (skidSeconds <= 0f) return;
             scrapePending = false;
             if (scrapeVoice == null) return;
+            if (TrySoleOnAuthoredWetRock(out Vector3 contact)) scrapeVoice.Confirm(contact);
+        }
 
-            // The controller hit and Below flag alone cannot distinguish a terrain side touch from a deck.
-            // Only the true current floor immediately below the sole may supply a contact position for audio.
+        // The controller hit and Below flag alone cannot distinguish a terrain side touch from a deck.
+        // Only the true current floor immediately below the sole counts: the wet-rock TerrainCollider, walkable, authored rock.
+        private bool TrySoleOnAuthoredWetRock(out Vector3 contact)
+        {
             Vector3 sole = transform.position + Vector3.up * (controller.center.y - controller.height * .5f);
             if (Physics.Raycast(sole + Vector3.up * .40f, Vector3.down, out RaycastHit hit, .70f,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
                 hit.collider == wetRockTerrain && hit.normal.y >= .7071f && IsAuthoredWetRockAt(hit.point))
-                scrapeVoice.Confirm(hit.point);
+            {
+                contact = hit.point;
+                return true;
+            }
+            contact = default;
+            return false;
+        }
+
+        // Same episode and first-moving-frame rule as the scrape, but independent of any audio. Decided once: a frame
+        // that fails the physical proof spends the episode's chance, so a later mid-episode frame never charges.
+        private void ConfirmSlipFatigueAfterMove(float skidSeconds, bool grounded, Vector3 flatDisplacement,
+            Vector3 groundNormal, float dt)
+        {
+            if (!grounded) { slipFatigue = SlipFatigue.None; return; } // airborne cut
+            if (slipFatigue != SlipFatigue.Pending) return;
+            if (!supportedByWetRockTerrain || !wetRockFooting.IsSkidding) { slipFatigue = SlipFatigue.None; return; }
+            if (skidSeconds <= 0f) return; // exact-threshold onset: wait for this episode's first moving skid frame
+            slipFatigue = SlipFatigue.None;
+            if (survival == null || IsCrouched || !(dt > 0f) || !float.IsFinite(dt)) return;
+            if (!(DownhillTravel(flatDisplacement, groundNormal) >= SideScrapeMinSpeed * dt)) return;
+            if (!TrySoleOnAuthoredWetRock(out _)) return;
+            slipFatigue = SlipFatigue.Charged;
+            survival.ApplyWetRockSlipFatigue();
+        }
+
+        // Actual flat displacement along the skid's downhill (the ground normal's XZ). Pure; flat/NaN give 0.
+        internal static float DownhillTravel(Vector3 flatDisplacement, Vector3 groundNormal)
+        {
+            float len = Mathf.Sqrt(groundNormal.x * groundNormal.x + groundNormal.z * groundNormal.z);
+            if (!(len > .0001f) || !float.IsFinite(len)) return 0f;
+            float along = (flatDisplacement.x * groundNormal.x + flatDisplacement.z * groundNormal.z) / len;
+            return float.IsFinite(along) ? along : 0f;
         }
 
         private void UpdateTerrainAndSurface(
