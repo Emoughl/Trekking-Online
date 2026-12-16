@@ -151,6 +151,9 @@ namespace TrekkingOnline.Prototype
 
             PrototypeSurvival survival = gameObject.AddComponent<PrototypeSurvival>();
             survival.Initialize(player, orbitCamera, IsAtRestSpot, IsAtWaterSource);
+            TerrainCollider refillTerrain = valleyTerrain != null ? valleyTerrain.GetComponent<TerrainCollider>() : null;
+            CharacterController refillCapsule = player.GetComponent<CharacterController>();
+            survival.SetCreekFilterSource(IsCreekRefillZone, () => HasDryCreekBankSupport(refillCapsule, refillTerrain));
             player.SetSurvival(survival);
 
             PrototypeControls controls = gameObject.AddComponent<PrototypeControls>();
@@ -483,10 +486,26 @@ namespace TrekkingOnline.Prototype
             {
                 return true;
             }
-            // The creek band is XZ-only; neither raised deck is a refill source. Original banks remain available.
-            return ValleyTrailLayout.HasCreek(worldPosition.z)
-                && Mathf.Abs(worldPosition.x - CreekCenterX(worldPosition.z)) <= CreekWaterReach
-                && !IsOnBuiltCreekDeck(worldPosition);
+            return IsCreekRefillZone(worldPosition);
+        }
+
+        private bool IsCreekRefillZone(Vector3 worldPosition) =>
+            // Same source band and existing deck exclusions. The map water pin still marks the river, not a standing point.
+            HorizontalDistance(worldPosition, resolvedTrailhead) > TrailheadWaterRadius
+            && ValleyTrailLayout.HasCreek(worldPosition.z)
+            && Mathf.Abs(worldPosition.x - CreekCenterX(worldPosition.z)) <= CreekWaterReach
+            && !IsOnBuiltCreekDeck(worldPosition);
+
+        private static bool HasDryCreekBankSupport(CharacterController hiker, TerrainCollider floor)
+        {
+            if (hiker == null || floor == null || !hiker.enabled || !hiker.isGrounded) return false;
+            Vector3 sole = hiker.transform.position + Vector3.up * (hiker.center.y - hiker.height * .5f);
+            if (!Physics.Raycast(sole + Vector3.up * .35f, Vector3.down, out RaycastHit hit, .71f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || hit.collider != floor
+                || hit.normal.y < .7071f || hit.point.y > sole.y + .12f) return false;
+            Vector3 point = hit.point;
+            // Historic banks may lie below the extrapolated water plane, but are dry OUTSIDE the rendered ribbon.
+            return !ValleyTrailLayout.IsInsideCreekRibbon(point.x, point.z) || point.y > CreekWaterY(point.z) + .025f;
         }
 
         private Vector3 SnapToTerrain(Vector3 position)

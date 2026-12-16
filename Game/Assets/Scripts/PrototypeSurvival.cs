@@ -34,6 +34,69 @@ namespace TrekkingOnline.Prototype
             tentFloor = isTentFloor;
         }
 
+        private Func<Vector3, bool> creekRefillSource;
+        private Func<bool> dryCreekBankSupport;
+        private CreekFilterAction creekFilter;
+        private string creekFilterResult;
+        private double creekFilterResultUntil;
+
+        public bool IsFilteringCreekWater => creekFilter.Active;
+        public float CreekFilterProgress01 => (float)creekFilter.Progress;
+        public int CreekFilterCompletedCount { get; private set; }
+        public bool CreekWaterNearby { get; private set; }
+
+        internal string CreekFilterCueText => creekFilter.Active
+            ? $"Lọc {Mathf.FloorToInt(CreekFilterProgress01 * 100f)}%"
+            : creekFilterResult != null && Time.unscaledTimeAsDouble < creekFilterResultUntil ? creekFilterResult
+            : CreekWaterNearby && !WaterBottle.IsFull ? "Nước suối" : null;
+
+        internal void SetCreekFilterSource(Func<Vector3, bool> creekSource, Func<bool> bankSupport)
+        {
+            creekRefillSource = creekSource;
+            dryCreekBankSupport = bankSupport;
+            ClearCreekFilter();
+        }
+
+        internal void CancelCreekFilter() => creekFilter = default;
+
+        private void ClearCreekFilter()
+        {
+            CancelCreekFilter();
+            CreekWaterNearby = false;
+            creekFilterResult = null;
+            creekFilterResultUntil = 0d;
+        }
+
+        private void ShowCreekFilterCue(string text, double seconds)
+        {
+            creekFilterResult = text;
+            creekFilterResultUntil = Time.unscaledTimeAsDouble + seconds;
+        }
+
+        private bool StillAtDryCreekBank()
+        {
+            return walker != null && walker.IsGrounded && walker.AirborneSeconds == 0f
+                && walker.CurrentSpeed >= 0f && walker.CurrentSpeed <= .15f && !IsResting && !WaterBottle.IsFull
+                && creekRefillSource != null && creekRefillSource(walker.transform.position)
+                && dryCreekBankSupport != null && dryCreekBankSupport();
+        }
+
+        internal void AdvanceCreekFilter(bool inputAvailable, float realDeltaTime)
+        {
+            if (!creekFilter.Active) return;
+            // Resolve after the real movement and overlay ticks; abort wins even on the final frame.
+            if (!creekFilter.Advance(Time.frameCount, realDeltaTime, inputAvailable && StillAtDryCreekBank())) return;
+            if (!inventory.TryRefillWaterBottle()) return;
+            CreekFilterCompletedCount++;
+            ShowCreekFilterCue("Đã lọc", 2d);
+        }
+
+        private void RefreshWaterSource(Vector3 position)
+        {
+            CanRefillWater = waterRefillCheck != null && waterRefillCheck(position);
+            CreekWaterNearby = CanRefillWater && creekRefillSource != null && creekRefillSource(position);
+        }
+
         private string statusNotice;
         private float noticeTimer;
         private PrototypeFieldMap fieldMap;
@@ -227,15 +290,33 @@ namespace TrekkingOnline.Prototype
             IsConditionPanelOpen = !IsConditionPanelOpen;
         }
 
-        public bool DrinkOrRefill()
+        public bool DrinkOrRefill() => DrinkOrRefill(allowCreekFilter: true);
+
+        internal bool DrinkOrRefill(bool allowCreekFilter)
         {
-            // F is processed before this component's Update, so validate the current position, not the HUD's
-            // last sample. Prioritize refilling a partially empty bottle without changing body hydration.
+            if (creekFilter.Active) return false; // a second F or click cannot restart the action or sip from it
+            // F is processed before this component's Update, so validate current position, not the HUD's last sample.
             if (!WaterBottle.IsFull && walker != null && waterRefillCheck != null
-                && waterRefillCheck(walker.transform.position) && inventory.TryRefillWaterBottle())
+                && waterRefillCheck(walker.transform.position))
             {
-                ShowNotice($"Đã lấy đầy nước ({WaterBottle.RemainingSips}/{WaterBottleState.CapacitySips} ngụm)");
-                return true;
+                if (creekRefillSource != null && creekRefillSource(walker.transform.position))
+                {
+                    if (!allowCreekFilter) return false;
+                    if (!StillAtDryCreekBank())
+                    {
+                        ShowCreekFilterCue("Đứng ở bờ", 1.7d);
+                        return false; // never fall through to instant top-up or a sip in an unsafe creek pose
+                    }
+
+                    creekFilterResult = null;
+                    return creekFilter.Start(Time.frameCount);
+                }
+
+                if (inventory.TryRefillWaterBottle())
+                {
+                    ShowNotice($"Đã lấy đầy nước ({WaterBottle.RemainingSips}/{WaterBottleState.CapacitySips} ngụm)");
+                    return true;
+                }
             }
 
             if (WaterBottle.IsEmpty)
@@ -262,8 +343,9 @@ namespace TrekkingOnline.Prototype
 
         internal void ApplyRestoredCondition(ActiveTripSnapshot trip)
         {
-            // A save carries the physical seated posture and actual body, not the local one-minute report.
+            // A save carries actual body/inventory and the physical seated posture, not local reports or treatment.
             ClearTentRest();
+            ClearCreekFilter();
             Stamina = trip.stamina;
             Fatigue = trip.fatigue;
             Hydration = trip.hydration;
@@ -271,12 +353,13 @@ namespace TrekkingOnline.Prototype
             IsResting = trip.activity == TripActivity.Resting;
             Vector3 pos = walker.transform.position;
             RefreshRestPlace(pos);
-            CanRefillWater = waterRefillCheck != null && waterRefillCheck(pos);
+            RefreshWaterSource(pos);
         }
 
         public void ResetCondition()
         {
             ClearTentRest();
+            ClearCreekFilter();
             Stamina = 100f;
             Fatigue = 0f;
             Hydration = 100f;
@@ -305,7 +388,7 @@ namespace TrekkingOnline.Prototype
 
             Vector3 pos = walker.transform.position;
             RefreshRestPlace(pos);
-            CanRefillWater = waterRefillCheck != null && waterRefillCheck(pos);
+            RefreshWaterSource(pos);
 
             float uphillDeg = walker.SignedTravelGrade > 0.02f
                 ? Mathf.Asin(Mathf.Clamp01(walker.SignedTravelGrade)) * Mathf.Rad2Deg
@@ -769,7 +852,7 @@ namespace TrekkingOnline.Prototype
             {
                 return "Ngoài đường mòn, di chuyển chậm hơn";
             }
-            if (WaterRefillAvailable)
+            if (WaterRefillAvailable && !CreekWaterNearby)
             {
                 return WaterRefillPromptText;
             }
@@ -791,6 +874,42 @@ namespace TrekkingOnline.Prototype
             {
                 walker.Respawned -= ResetCondition;
             }
+        }
+    }
+
+    // Just the in-progress treatment, never an inventory item, grant, or durable save field.
+    internal struct CreekFilterAction
+    {
+        internal const double Duration = 1.4d;
+        private int lastFrame;
+        private double elapsed;
+
+        internal bool Active { get; private set; }
+        internal double Progress => Active ? elapsed / Duration : 0d;
+
+        internal bool Start(int frame)
+        {
+            if (Active) return false;
+            Active = true;
+            elapsed = 0d;
+            lastFrame = frame;
+            return true;
+        }
+
+        internal bool Advance(int frame, float realDelta, bool eligible)
+        {
+            if (!Active) return false;
+            if (!eligible || !float.IsFinite(realDelta) || realDelta <= 0f)
+            {
+                this = default;
+                return false;
+            }
+            if (frame == lastFrame) return false; // neither the F frame nor re-entry consumes time
+            lastFrame = frame;
+            elapsed += Math.Min(realDelta, .1f); // no extra treatment time from an app hitch
+            if (elapsed + .000001d < Duration) return false;
+            this = default;
+            return true;
         }
     }
 

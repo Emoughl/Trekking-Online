@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Lọc nước suối trước khi thêm vào bình
+
+- Đứng yên ở bờ suối ValleyTrail và bấm F hoặc nhấp ô nước để bắt đầu lọc. Sau khoảng 1,4 giây, bình được thêm nước đến đầy một lần. Nếu hủy hoặc rời bờ trước khi lọc xong, lượng nước cũ giữ nguyên.
+- Nguồn nước ở trạm vẫn nạp ngay; cách uống nước và điểm đánh dấu trên bản đồ giữ nguyên. Không thêm nước thô, bệnh hay trường mới vào bản lưu.
+- **Kiểm thử:** 104/104 Play Mode trên Mac Intel. Đi thật từ cầu đến bờ, thử bình còn một ngụm và bình rỗng, lệnh trùng, di chuyển/mở giao diện để hủy, rồi kiểm tra lưu và tiếp tục bằng định dạng cũ.
+
 ### 2026-12-16 — Lội nước nông ở mép hồ ValleyTrail
 
 - Tốc độ ngang giảm dần khi nước sâu hơn và chân vẫn chạm đáy hồ. Ở khoảng 20 cm nước, tốc độ còn 72% so với cùng bề mặt không có lực cản nước. Lên lại bờ khô thì đi bình thường.

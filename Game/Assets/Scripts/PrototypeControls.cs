@@ -192,6 +192,8 @@ namespace TrekkingOnline.Prototype
                 && (keyboard.leftShiftKey.wasPressedThisFrame || keyboard.rightShiftKey.wasPressedThisFrame);
             PhysicalRunHeld = shiftDown;
             stationWaterOverlayAtFrameStart = fieldMap == null || OtherOverlayOpen || IsHudPanelOpen;
+            bool alreadyFiltering = survival != null && survival.IsFilteringCreekWater;
+            if (alreadyFiltering && !CanUseCreekFilterInput(keyboard)) survival.CancelCreekFilter();
 
             Mouse mouse = Mouse.current;
             bool clicked = mouse != null && mouse.leftButton.wasPressedThisFrame;
@@ -302,7 +304,8 @@ namespace TrekkingOnline.Prototype
                 if (survival != null && (drinkShortcut || (clicked && ButtonRect(4).Contains(pointer))))
                 {
                     Flash(4);
-                    survival.DrinkOrRefill();
+                    // Repeat F/click is inert even on a frame that also cancels an existing treatment.
+                    if (!alreadyFiltering) survival.DrinkOrRefill(CanUseCreekFilterInput(keyboard));
                 }
 
                 bool conditionShortcut = keyboard != null && conditionKey != null && conditionKey.wasPressedThisFrame;
@@ -336,6 +339,8 @@ namespace TrekkingOnline.Prototype
         private void LateUpdate()
         {
             Keyboard keyboard = Keyboard.current;
+            if (survival != null && survival.IsFilteringCreekWater)
+                survival.AdvanceCreekFilter(CanUseCreekFilterInput(keyboard), Time.unscaledDeltaTime);
             TryTogglePole(keyboard);
             if (stationWaterKey == null || !stationWaterKey.wasPressedThisFrame || !CanChooseStationWater(keyboard)
                 || keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed
@@ -354,6 +359,31 @@ namespace TrekkingOnline.Prototype
             survival.SwitchStationWaterQuantity();
             stationWaterConfirmUntil = Time.unscaledTime + 2.5f;
         }
+
+        private bool CanUseCreekFilterInput(Keyboard keyboard)
+        {
+            if (fieldMap == null || stationWaterOverlayAtFrameStart || OtherOverlayOpen || IsHudPanelOpen
+                || !(Time.timeScale > 0f) || !(Time.deltaTime > 0f)) return false;
+            // Raw axes, including opposing keys whose net locomotion would be zero. Never defer a canceled fill.
+            return keyboard == null || (!AxisPressed(forwardKey, keyboard.upArrowKey)
+                && !AxisPressed(backwardKey, keyboard.downArrowKey) && !AxisPressed(leftKey, keyboard.leftArrowKey)
+                && !AxisPressed(rightKey, keyboard.rightArrowKey) && !keyboard.escapeKey.wasPressedThisFrame
+                && !keyboard.backspaceKey.wasPressedThisFrame && !keyboard.f5Key.wasPressedThisFrame
+                && !keyboard.f9Key.wasPressedThisFrame && !(resetKey?.wasPressedThisFrame ?? false)
+                && !(restKey?.wasPressedThisFrame ?? false));
+        }
+
+        private void OnApplicationFocus(bool focused)
+        {
+            if (!focused) survival?.CancelCreekFilter();
+        }
+
+        private void OnApplicationPause(bool paused)
+        {
+            if (paused) survival?.CancelCreekFilter();
+        }
+
+        private void OnDisable() => survival?.CancelCreekFilter();
 
         private void TryTogglePole(Keyboard keyboard)
         {
@@ -897,7 +927,8 @@ namespace TrekkingOnline.Prototype
                     clipped |= DrawRestCue(ButtonRect(3));
                     WaterBottleState bottle = survival.WaterBottle;
                     bool refillReady = survival.WaterRefillAvailable;
-                    string drinkLabel = refillReady ? "Lấy" : "Uống";
+                    bool creekAction = refillReady && survival.CreekWaterNearby;
+                    string drinkLabel = creekAction ? "Lọc" : refillReady ? "Lấy" : "Uống";
                     clipped |= DrawAction(4, drinkLabel, "F", HudIcon.Water, refillReady,
                         badgeCount: bottle.RemainingSips.ToString(),
                         iconAccent: !bottle.IsEmpty ? new Color(0.32f, 0.72f, 0.90f, 1f) : PrototypeHud.FlagRed);
@@ -905,6 +936,13 @@ namespace TrekkingOnline.Prototype
                     if (stationCue != null)
                         clipped |= DrawPlaceCue(ButtonRect(4), stationCue, strong: true,
                             selected: Time.unscaledTime < stationWaterConfirmUntil, out _);
+                    else if (!OtherOverlayOpen && !IsHudPanelOpen)
+                    {
+                        string creekCue = survival.CreekFilterCueText;
+                        if (creekCue != null)
+                            clipped |= DrawPlaceCue(ButtonRect(4), creekCue, strong: true,
+                                selected: survival.IsFilteringCreekWater, out _);
+                    }
                     clipped |= DrawAction(5, survival.IsConditionPanelOpen ? "Đóng" : "Chỉ số", "C", HudIcon.Condition, survival.IsConditionPanelOpen);
                 }
             }
