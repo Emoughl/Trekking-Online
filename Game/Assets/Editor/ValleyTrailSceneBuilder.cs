@@ -1277,7 +1277,7 @@ namespace TrekkingOnline.Prototype
             var vertices = new List<Vector3>();
             var uvs = new List<Vector2>();
             var triangles = new List<int>();
-            const float halfWidth = 3.1f;
+            const float halfWidth = ValleyTrailLayout.CreekRibbonHalfWidth;
             float start = ValleyTrailLayout.CreekEndZ, end = ValleyTrailLayout.CreekStartZ;
             int segments = Mathf.CeilToInt(end - start);
             for (int i = 0; i <= segments; i++)

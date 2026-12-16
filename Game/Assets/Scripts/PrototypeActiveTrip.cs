@@ -263,18 +263,22 @@ namespace TrekkingOnline.Prototype
             if (terrain == null || terrain.terrainData == null || controller == null) return false;
             Physics.SyncTransforms();
             Vector3 origin = trip.WorldPosition;
-            if (TryStandingAt(origin, origin, trip, out resolved))
+            if (TryStandingAt(origin, origin, trip, requireDryCreekShelf: false, out resolved))
             {
                 relocated = (resolved - origin).sqrMagnitude > MaxExactHeightDifference * MaxExactHeightDifference;
                 return true;
             }
+            // If the original creek point lacked safe support, a nearby XZ just past the ribbon edge can
+            // still overhang the cut channel. Require an above-water shelf only in this creek recovery search.
+            bool requireDryCreekShelf = ValleyTrailLayout.IsInsideCreekRibbon(origin.x, origin.z);
+
             // At most 4 m laterally and 3 m vertically; prefer the original point, then nearby rings. Never turn a
             // load into progress by placing the hiker in the next checkpoint/return trigger.
             for (float r = .5f; r <= SearchRadius; r += .5f)
             {
                 foreach (Vector2 d in SearchDirs)
                 {
-                    if (TryStandingAt(origin + new Vector3(d.x * r, 0f, d.y * r), origin, trip, out resolved))
+                    if (TryStandingAt(origin + new Vector3(d.x * r, 0f, d.y * r), origin, trip, requireDryCreekShelf, out resolved))
                     {
                         relocated = true;
                         return true;
@@ -284,7 +288,8 @@ namespace TrekkingOnline.Prototype
             return false;
         }
 
-        private bool TryStandingAt(Vector3 sampled, Vector3 saved, ActiveTripSnapshot trip, out Vector3 stand)
+        private bool TryStandingAt(Vector3 sampled, Vector3 saved, ActiveTripSnapshot trip,
+            bool requireDryCreekShelf, out Vector3 stand)
         {
             stand = default;
             Vector3 origin = terrain.transform.position;
@@ -297,6 +302,11 @@ namespace TrekkingOnline.Prototype
             const int mask = Physics.DefaultRaycastLayers;
             if (!Physics.Raycast(ray, Vector3.down, out RaycastHit hit, VerticalSearch * 2f, mask, QueryTriggerInteraction.Ignore)
                 || Vector3.Dot(Vector3.up, hit.normal) < Mathf.Cos(controller.slopeLimit * Mathf.Deg2Rad)) return false;
+
+            // A solid creek-bed ray is not necessarily a safe footing. Check the actual support before either
+            // exact-pose acceptance or nearby relocation; a built bridge still supplies an above-water hit.
+            if (ValleyTrailLayout.IsSubmergedCreekSupport(hit.point)
+                || (requireDryCreekShelf && ValleyTrailLayout.IsBelowCreekRecoveryShelf(hit.point))) return false;
 
             Vector3 floorPose = hit.point + Vector3.up * (SpawnClearance - feetOffset);
             bool originalXZ = sampled.x == saved.x && sampled.z == saved.z;

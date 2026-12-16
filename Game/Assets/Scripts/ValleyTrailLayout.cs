@@ -59,6 +59,7 @@ namespace TrekkingOnline.Prototype
         };
 
         public const float CreekEndZ = -256f;
+        public const float CreekRibbonHalfWidth = 3.1f; // rendered water ribbon, not the wider F refill reach
         private static float ribbonStartZ = float.NaN;
 
         // Upstream end of the running creek: where its centre line enters the tarn.
@@ -101,6 +102,22 @@ namespace TrekkingOnline.Prototype
             Vector3 a = CreekKeys[i], b = CreekKeys[i + 1];
             return Mathf.Lerp(a.y, b.y, Mathf.Clamp01((z - a.z) / (b.z - a.z)));
         }
+
+        internal static bool IsInsideCreekRibbon(float x, float z) =>
+            HasCreek(z) && Mathf.Abs(x - CreekCenterX(z)) <= CreekRibbonHalfWidth;
+
+        internal static bool IsSubmergedCreekSupport(Vector3 contact)
+        {
+            // Small edge allowance for sampled ribbon/terrain height at the waterline, not a wading mechanic.
+            // Do not apply this to dry bank rock outside the ribbon or to the higher bridge over it.
+            const float waterlineTolerance = .025f;
+            return IsInsideCreekRibbon(contact.x, contact.z) && contact.y < CreekWaterY(contact.z) - waterlineTolerance;
+        }
+
+        // Only used after a saved point inside the actual ribbon failed its original-pose check.
+        // A low collider at the cut bank edge can pass the body fit while the feet still overhang water.
+        internal static bool IsBelowCreekRecoveryShelf(Vector3 contact) =>
+            HasCreek(contact.z) && contact.y < CreekWaterY(contact.z) + .025f;
 
         // dx/dz of the centre line, used by the creek shader to bend ripples with the channel.
         public static float CreekSlope(float z) => (CreekCenterX(z + .5f) - CreekCenterX(z - .5f));

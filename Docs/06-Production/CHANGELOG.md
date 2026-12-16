@@ -9,6 +9,11 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Không khôi phục chuyến xuống lòng suối
+
+- F9 không chọn nền chìm dưới dải nước. Nếu không còn mặt cầu ở vị trí đã lưu, chỉ chuyển sang nền thật sự nằm trên mực nước trong vùng tìm kiếm hiện có. Không tìm được chỗ an toàn thì giữ nhân vật ở trạm và không sửa bản lưu.
+- **Kiểm thử:** 90/90 Play Mode qua bốn lượt tải nguội với bản lưu thật của bài test: hai cầu đang bật, cầu thứ hai bị tắt và nền khô tại trại. Không đổi định dạng lưu hoặc vị trí lấy nước.
+
 ### 2026-12-16 — Vòng khám phá hai cầu ở ValleyTrail
 
 - Thêm cầu gỗ thứ hai để băng sang bờ bên kia rồi quay về lối thoải trước trại. Giữ nguyên cầu cũ, địa hình, tuyến chọn, bản đồ, GPS và các mốc hành trình. Đây vẫn là nhánh khám phá tùy chọn.
