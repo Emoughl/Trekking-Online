@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Chọn lối về tại đỉnh ValleyTrail
+
+- Đứng yên ở điểm ngắm cảnh sau mốc 2/3, bấm 1 để về lối dốc hoặc 2 để về lối thoải. Bản đồ, bản đồ nhỏ, biểu đồ cao độ và GPS dùng lối đã chọn để dẫn về trạm.
+- Chọn lối không cộng mốc hay thưởng; nhật ký vẫn ghi đường thực tế. Lựa chọn chỉ áp dụng trong lượt chơi hiện tại, không đổi định dạng bản lưu.
+- **Kiểm thử:** 48/48 Play Mode: tải chuyến đã lưu, đi thật lối thoải lên đỉnh, đổi sang lối dốc, đi thật về trạm, hoàn thành 3/3 và nhận thưởng khảo sát đúng một lần. Kiểm tra độ rộng nhãn ngoại tuyến 30/30 ở 720p, 1080p và 1440p.
+
 ### 2026-12-16 — Tư thế ngồi trú mưa 3D
 
 - Ở khoảng giữa lều ValleyTrail đủ chỗ, bấm E để nhân vật hạ người, gập chân và đặt ba lô xuống cạnh mình về mặt hình ảnh. Bấm E hoặc di chuyển để đứng lên. Các vị trí sát mép giữ hình ảnh nghỉ cũ vì mái thấp.

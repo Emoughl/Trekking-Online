@@ -156,6 +156,9 @@ namespace TrekkingOnline.Prototype
                 if (directTrail == null || directTrail.Length == 0) return true;
                 if (route != null)
                 {
+                    PrototypeRoute.Trail returning = route.ReturnGuidanceTrail;
+                    if (returning == PrototypeRoute.Trail.Gentle) return true;
+                    if (returning == PrototypeRoute.Trail.Direct) return false;
                     if (route.PlannedTrail == PrototypeRoute.Trail.Gentle) return true;
                     if (route.PlannedTrail == PrototypeRoute.Trail.Direct) return false;
                     if (route.OutboundTrail == PrototypeRoute.Trail.Gentle) return true;
@@ -167,6 +170,10 @@ namespace TrekkingOnline.Prototype
 
         public Vector3[] ActiveTrailPoints => IsGentleRouteActive ? gentleTrail : directTrail;
         public string ActiveTrailName => IsGentleRouteActive ? "Lối thoải" : "Lối dốc";
+
+        public string FullMapTitle => route != null && route.HasJunctionCheckpoint && route.ReachedDestination && !route.ReturnedToTrailhead
+            ? (IsGentleRouteActive ? "Lối về · Thoải" : "Lối về · Dốc")
+            : "Bản đồ địa hình";
 
         public Vector3? ActiveObjectivePoint
         {
@@ -550,7 +557,7 @@ namespace TrekkingOnline.Prototype
 
             Rect hdrRect = new(panel.x + pad, panel.y + pad, panelWidth - pad * 2f - 84f, headerH);
             Rect closeRect = new(panel.xMax - pad - 84f, panel.y + pad, 84f, headerH);
-            PrototypeHud.DrawShadowLabel(hdrRect, "Bản đồ địa hình", titleStyle);
+            PrototypeHud.DrawShadowLabel(hdrRect, FullMapTitle, titleStyle);
             GUI.Label(closeRect, "[M] Đóng", fullCloseStyle);
 
             Rect map = new(panel.x + (panelWidth - width) * 0.5f, panel.y + pad + headerH, width, height);

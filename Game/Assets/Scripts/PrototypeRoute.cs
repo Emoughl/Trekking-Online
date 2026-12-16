@@ -20,6 +20,8 @@ namespace TrekkingOnline.Prototype
         // planning radius separate: expanding the checkpoint box would credit a different physical path.
         private const float JunctionPlanningRadiusMeters = 10.5f;
         private const float JunctionPlanningHeightMeters = 3f;
+        private const float LookoutPlanningRadiusMeters = 5.2f;
+        private const float LookoutPlanningHeightMeters = 2.5f;
         private const float StationarySpeedMetersPerSecond = .15f;
 
         private GUIStyle journeyTitle;
@@ -97,6 +99,7 @@ namespace TrekkingOnline.Prototype
         private Bounds junction;
         private Vector3 junctionAnchor;
         private Bounds destination;
+        private Vector3 lookoutAnchor;
         private bool hasJunctionCheckpoint;
         private Bounds directSection;
         private Bounds gentleSection;
@@ -147,6 +150,7 @@ namespace TrekkingOnline.Prototype
             startedAt = Time.timeAsDouble - trip.elapsedSeconds;
             ElapsedSeconds = trip.outboundElapsedSeconds;
             PlannedTrail = FromSavedTrail(trip.plannedTrail);
+            PlannedReturnTrail = Trail.None; // transient lookout choice; never overload the saved outbound plan
             OutboundTrail = FromSavedTrail(trip.outboundTrail);
             ReturnTrail = FromSavedTrail(trip.returnTrail);
             CompletedCheckpoints = trip.checkpointsCompleted;
@@ -176,6 +180,21 @@ namespace TrekkingOnline.Prototype
         public event Action JourneyCompleted;
 
         public Trail PlannedTrail { get; private set; }
+        public Trail PlannedReturnTrail { get; private set; }
+        public bool CanPlanReturnHere => walker != null && !JunctionOverlayOpen && CanReplanAtLookout(walker.transform.position);
+        public string LookoutReturnChoiceLabel => !CanPlanReturnHere ? null : PlannedReturnTrail switch
+        {
+            Trail.Direct => "Về lối dốc · 1/2 Đổi",
+            Trail.Gentle => "Về lối thoải · 1/2 Đổi",
+            _ => "Lối về · 1 Dốc / 2 Thoải"
+        };
+
+        // Do not infer a route from a mixed sample. On cold Continue an exclusive walked leg
+        // may guide the player, but an earlier optional key press is not saved as real movement.
+        internal Trail ReturnGuidanceTrail => hasJunctionCheckpoint && ReachedDestination
+            ? (!ReturnedToTrailhead && PlannedReturnTrail != Trail.None ? PlannedReturnTrail
+                : (ReturnTrail is Trail.Direct or Trail.Gentle ? ReturnTrail : Trail.None))
+            : Trail.None;
         public Trail OutboundTrail { get; private set; }
         public Trail ReturnTrail { get; private set; }
         public bool HasJunctionCheckpoint => hasJunctionCheckpoint;
@@ -201,7 +220,7 @@ namespace TrekkingOnline.Prototype
 
         // With no trail planned (1/2) and none credited by walking yet, PrototypeFieldMap.IsGentleRouteActive falls back
         // to the steep trail, so the card only previews that default chart; its route caption says so.
-        public bool IsElevationProfilePreview => PlannedTrail == Trail.None && OutboundTrail == Trail.None;
+        public bool IsElevationProfilePreview => PlannedTrail == Trail.None && OutboundTrail == Trail.None && ReturnGuidanceTrail == Trail.None;
         public string ElevationProfileCaption => IsElevationProfilePreview ? "Xem trước" : "Tuyến đường";
 
         public string CurrentObjective => ReturnedToTrailhead ? "Đã về trạm nghỉ"
@@ -244,6 +263,7 @@ namespace TrekkingOnline.Prototype
             trailheadBaseY = trailheadCenter.y;
             trailhead = CreateArrivalBounds(trailheadCenter, arrivalHalfExtent, arrivalHeight);
             destination = CreateArrivalBounds(destinationCenter, arrivalHalfExtent, arrivalHeight);
+            lookoutAnchor = destinationCenter;
             walker.Respawned += ResetRoute;
             ResetRoute();
         }
@@ -328,6 +348,38 @@ namespace TrekkingOnline.Prototype
                     : CreekGuide != null ? "Lối thoải qua hai cầu" : "Đã chọn lối thoải ven suối");
         }
 
+        private bool CanReplanAtLookout(Vector3 position) => hasJunctionCheckpoint && HasActiveTrip
+            && CompletedCheckpoints == 2 && fieldMap != null
+            && fieldMap.DirectTrail != null && fieldMap.DirectTrail.Length >= 2
+            && fieldMap.GentleTrail != null && fieldMap.GentleTrail.Length >= 2
+            && IsLookoutReturnEligible(ReachedDestination, walker.IsGrounded,
+                controls != null && controls.Movement.sqrMagnitude > .001f, walker.CurrentSpeed, position - lookoutAnchor);
+
+        internal static bool IsLookoutReturnEligible(bool reachedDestination, bool grounded, bool movementRequested,
+            float speed, Vector3 offset) =>
+            reachedDestination && grounded && !movementRequested && speed >= 0f && speed <= StationarySpeedMetersPerSecond
+            && Mathf.Abs(offset.y) <= LookoutPlanningHeightMeters
+            && offset.x * offset.x + offset.z * offset.z <= LookoutPlanningRadiusMeters * LookoutPlanningRadiusMeters;
+
+        internal static Trail ChooseLookoutReturn(bool directPressed, bool gentlePressed, bool directHeld, bool gentleHeld)
+        {
+            if (directPressed && !gentlePressed && !gentleHeld) return Trail.Direct;
+            if (gentlePressed && !directPressed && !directHeld) return Trail.Gentle;
+            return Trail.None;
+        }
+
+        private void TryChooseLookoutReturn(Vector3 position)
+        {
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard == null || !CanReplanAtLookout(position)) return;
+            Trail requested = ChooseLookoutReturn(keyboard.digit1Key.wasPressedThisFrame, keyboard.digit2Key.wasPressedThisFrame,
+                keyboard.digit1Key.isPressed, keyboard.digit2Key.isPressed);
+            if (requested == Trail.None || requested == PlannedReturnTrail) return;
+            PlannedReturnTrail = requested;
+            if (survival != null && survival.UrgentAlert == null)
+                survival.ShowHudNotice(requested == Trail.Direct ? "Lối về: dốc" : "Lối về: thoải");
+        }
+
         private void LateUpdate()
         {
             if (walker == null)
@@ -355,6 +407,7 @@ namespace TrekkingOnline.Prototype
 
             if (ReachedDestination)
             {
+                if (junctionInputAvailable) TryChooseLookoutReturn(position);
                 ReturnTrail |= TrailAt(position);
                 returnDistance += distance;
                 if (trailhead.Contains(position))
@@ -729,10 +782,12 @@ namespace TrekkingOnline.Prototype
 
             // Active journey leg / status line.
             Trail activeTrail = ReachedDestination ? ReturnTrail : OutboundTrail;
-            string trailLabel = DescribeTrail(activeTrail, DescribeTrail(PlannedTrail, "Đường chung"));
+            Trail guidance = ReturnGuidanceTrail != Trail.None ? ReturnGuidanceTrail : PlannedTrail;
+            string trailLabel = DescribeTrail(activeTrail, DescribeTrail(guidance, "Đường chung"));
+            string lookoutChoice = LookoutReturnChoiceLabel;
             string stageText = ReturnedToTrailhead ? "Đã hoàn thành"
                 : planning ? "Chọn lối đi"
-                : ReachedDestination ? $"Lượt về · {trailLabel}"
+                : ReachedDestination ? (lookoutChoice ?? $"Lượt về · {trailLabel}")
                 : showJunctionChoice ? (CreekGuide != null ? "Ngã rẽ · 1 Dốc / 2 Qua cầu" : "Ngã rẽ · 1 Dốc / 2 Ven suối")
                 : $"Lượt đi · {trailLabel}";
             Rect stageRect = new(x, y, innerW, subH);
@@ -1251,6 +1306,7 @@ namespace TrekkingOnline.Prototype
             ReturnedToTrailhead = false;
             CompletedCheckpoints = 0;
             PlannedTrail = Trail.None;
+            PlannedReturnTrail = Trail.None;
             OutboundTrail = Trail.None;
             ReturnTrail = Trail.None;
             previousPosition = walker.transform.position;
