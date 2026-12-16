@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Gợn nước nhẹ khi lội ở bờ tây nam hồ ValleyTrail
+
+- Bước thật trong vùng nông ở bờ tây nam tạo một vệt gợn ngắn và nhẹ cạnh chân. Dừng, lên bờ hoặc về trạm không sinh thêm vệt; hiệu ứng không lan sang suối hoặc mặt cầu.
+- Chỉ đổi hình ảnh mặt nước tại hồ, không thay tốc độ lội, va chạm, địa hình, tuyến đường hay dữ liệu lưu.
+- **Kiểm thử:** 58/58 trong Unity Play Mode trên Mac Intel sau khi tích hợp năng lượng đường dài. Hai khung cùng thời điểm có và không có hiệu ứng chỉ khác ở vùng nước sát chân; đối chiếu cảnh suối không đổi.
+
 ### 2026-12-16 — Năng lượng đường dài từ khẩu phần
 
 - ValleyTrail có dự trữ năng lượng riêng với thể lực và mệt mỏi. Chỉ quãng đường thật sự di chuyển có điều khiển mới làm giảm dự trữ; đứng, nghỉ hoặc ghì phím vào vật cản không tính. Khi dự trữ thấp, trần thể lực giảm nhẹ. Bảng C hiện dòng «Năng lượng đường dài», không thêm thanh thường trực.

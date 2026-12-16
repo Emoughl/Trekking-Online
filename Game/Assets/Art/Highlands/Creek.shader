@@ -6,6 +6,11 @@ Shader "Trekking/Creek"
         _Sky ("Valley sky", 2D) = "black" {}
         _Speed ("Current (m/s)", Range(0, 2)) = 0.86
         _Lake ("Still lake (0 creek, 1 tarn)", Range(0, 1)) = 0
+        // Renderer-local data is supplied only by the authored Cirque Tarn; stock creek/tarn default to no wake.
+        [HideInInspector] _TarnWakeA ("Tarn wake A", Vector) = (0,0,0,0)
+        [HideInInspector] _TarnWakeB ("Tarn wake B", Vector) = (0,0,0,0)
+        [HideInInspector] _TarnWakeHeadingA ("Tarn wake A direction", Vector) = (0,0,0,0)
+        [HideInInspector] _TarnWakeHeadingB ("Tarn wake B direction", Vector) = (0,0,0,0)
         _Shallow ("Shallow water", Color) = (0.072, 0.253, 0.199, 1)
         _Deep ("Deep water", Color) = (0.008, 0.085, 0.108, 1)
     }
@@ -32,6 +37,7 @@ Shader "Trekking/Creek"
                 float _Lake;
                 half4 _Shallow;
                 half4 _Deep;
+                float4 _TarnWakeA, _TarnWakeB, _TarnWakeHeadingA, _TarnWakeHeadingB;
             CBUFFER_END
             struct Varyings
             {
@@ -50,6 +56,21 @@ Shader "Trekking/Creek"
                 // The mesh carries the offset across the channel and dx/dz of its centre line (ValleyTrailLayout).
                 o.channel = uv;
                 return o;
+            }
+
+            half TarnWake(float2 worldXZ, float4 pulse, float2 direction)
+            {
+                float age = pulse.z;
+                float2 d = worldXZ - pulse.xy;
+                float along = dot(d, direction);
+                float across = dot(d, float2(-direction.y, direction.x));
+                float length = lerp(.19, .53, age);
+                float width = lerp(.115, .33, age);
+                float2 q = float2((along + length * .16) / length, across / width);
+                float arc = 1 - smoothstep(.045, .23, abs(dot(q, q) - .85));
+                float rear = (1 - smoothstep(.02, .41, q.x)) * (1 - smoothstep(.72, 1.05, abs(q.y)));
+                float life = smoothstep(0, .15, age) * (1 - smoothstep(.22, 1, age));
+                return (half)(pulse.w * arc * rear * life);
             }
 
             half4 Frag(Varyings i) : SV_Target
@@ -91,6 +112,15 @@ Shader "Trekking/Creek"
                     + threads * (.08 + .47 * fine.b));
                 foam *= 1 - .85 * _Lake; // still water: only a faint line where it meets the shore
                 water = lerp(water, half3(.53,.62,.57) * (.53 + .58 * sunlit), foam);
+                // No additional opacity, pass or depth writes: a local wash on existing wet fragments only.
+                [branch] if (_Lake > .5 && max(_TarnWakeA.w, _TarnWakeB.w) > 0)
+                {
+                    half edge = smoothstep(.025, .11, max(0, gap)) * (1 - .55 * smoothstep(.26, .62, depth));
+                    half wake = max(TarnWake(i.world.xz, _TarnWakeA, _TarnWakeHeadingA.xy),
+                        TarnWake(i.world.xz, _TarnWakeB, _TarnWakeHeadingB.xy));
+                    half3 wash = lerp(half3(.30, .44, .42), sky, .18);
+                    water = lerp(water, wash, wake * edge * (.72 + .28 * fine.g) * .19);
+                }
                 half opacity = saturate(.27 + deep * .51 + grazing * .28 + .55 * foam);
                 return half4(MixFog(water, i.fog), opacity * smoothstep(0, .045, gap));
             }

@@ -329,7 +329,10 @@ namespace TrekkingOnline.Prototype
                 }
                 player.SetFootfalls(ValleyTrailFootfalls.Create(transform, listener, valleyTerrain, walkableTerrain,
                     scenery, creekBridgeBuilt, creekReturnBridgeBuilt, surfaceWeights, IsExposedAuthoredRock, exposedRain));
-                player.SetTarnWading(ValleyTarnWading.FromScene(walkableTerrain, scenery != null ? scenery.Find("Cirque Tarn") : null));
+                Transform tarn = scenery != null ? scenery.Find("Cirque Tarn") : null;
+                ValleyTarnWading tarnWading = ValleyTarnWading.FromScene(walkableTerrain, tarn);
+                player.SetTarnWading(tarnWading);
+                ValleyTarnWake.Attach(tarn, tarnWading, player, controls, survival);
                 if (ValleyCreekBankWayfinding.TryBuild(scenery, signs, walkableTerrain, resolvedGentleTrail, creekGuide,
                     SampleGroundHeight, IsCreekRefillZone, IsDryCreekBankPoint, timberMaterial, sceneryMeshes, out Vector3 bankPin))
                     fieldMap.AddCreekBankWaterPoint(bankPin);
