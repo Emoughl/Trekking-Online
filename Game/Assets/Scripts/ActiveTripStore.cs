@@ -78,7 +78,8 @@ namespace TrekkingOnline.Prototype
 
         public WriteState Save(ActiveTripSnapshot snapshot)
         {
-            if (!ActiveTripSnapshot.IsValid(snapshot) || !snapshot.HasValidSurvey() || !IsWritableWeather(snapshot.WeatherKind))
+            if (!ActiveTripSnapshot.IsValid(snapshot) || !snapshot.HasValidSurvey() || !IsWritableWeather(snapshot.WeatherKind)
+                || !snapshot.HasWritableReturnPlan)
                 return WriteState.InvalidSnapshot;
 
             string temp = null;
@@ -100,6 +101,12 @@ namespace TrekkingOnline.Prototype
                 if (!brandNew && !hasKnownPrimary) return WriteState.ExistingDataNeedsReview;
 
                 string payload = JsonUtility.ToJson(snapshot);
+                // Optional advisory token inside the existing v3 checksum, not a new schema or separate file.
+                if (ActiveTripSnapshot.IsExplicitReturnPlan(snapshot.plannedReturnTrail))
+                {
+                    char value = snapshot.plannedReturnTrail == TripTrail.Direct ? '2' : '3';
+                    payload = payload.Substring(0, payload.Length - 1) + ",\"" + ActiveTripWeather.ReturnPlanKey + "\":" + value + "}";
+                }
                 var envelope = new Envelope { schemaVersion = SchemaVersion, payload = payload, sha256 = Hash(payload) };
                 byte[] bytes = Utf8.GetBytes(JsonUtility.ToJson(envelope));
                 if (bytes.Length == 0 || bytes.Length > MaxFileBytes) return WriteState.InvalidSnapshot;
@@ -401,7 +408,7 @@ namespace TrekkingOnline.Prototype
                     return new ReadResult(ReadState.Corrupt);
 
                 // Weather keys by schema: none before 3; all four exactly once, well-typed, in 3.
-                ActiveTripWeather.Keys weatherKeys = ActiveTripWeather.ScanKeys(envelope.payload);
+                ActiveTripWeather.Keys weatherKeys = ActiveTripWeather.ScanKeys(envelope.payload, out int returnPlan);
                 if (weatherKeys == ActiveTripWeather.Keys.Bad
                     || weatherKeys != (header.schemaVersion < SchemaVersion ? ActiveTripWeather.Keys.None : ActiveTripWeather.Keys.AllOnce))
                     return new ReadResult(ReadState.Corrupt);
@@ -425,6 +432,11 @@ namespace TrekkingOnline.Prototype
                 if (weather == ActiveTripWeather.Kind.Unsupported)
                     return new ReadResult(ReadState.UnsupportedVersion, detectedVersion: header.schemaVersion);
                 if (weather == ActiveTripWeather.Kind.Malformed) return new ReadResult(ReadState.Corrupt);
+                // The optional field is trusted only in a real returning leg. Missing, duplicate, mistyped,
+                // unknown or premature advice must never make the known, intact trip unavailable.
+                if (header.schemaVersion == SchemaVersion && snapshot.checkpointsCompleted == 2
+                    && ActiveTripSnapshot.IsExplicitReturnPlan((TripTrail)returnPlan))
+                    snapshot.plannedReturnTrail = (TripTrail)returnPlan;
                 return new ReadResult(ReadState.Loaded, snapshot, header.schemaVersion);
             }
             catch (ArgumentException)

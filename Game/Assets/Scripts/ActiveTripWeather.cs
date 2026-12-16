@@ -17,8 +17,13 @@ namespace TrekkingOnline.Prototype
         public static readonly string[] KeyNames =
             { "weatherVersion", "weatherPhase", "weatherRainElapsedSeconds", "weatherOuterWetness" };
 
-        public static Keys ScanKeys(string payload)
+        internal const string ReturnPlanKey = "plannedReturnTrail";
+        public static Keys ScanKeys(string payload) => ScanKeys(payload, out _);
+
+        internal static Keys ScanKeys(string payload, out int returnPlan)
         {
+            returnPlan = 0;
+            bool sawReturnPlan = false;
             if (string.IsNullOrEmpty(payload) || payload[0] != '{') return Keys.Bad;
             var counts = new int[KeyNames.Length];
             int i = 1, n = payload.Length;
@@ -33,13 +38,26 @@ namespace TrekkingOnline.Prototype
                 SkipSpace(payload, ref i);
                 int start = i;
                 if (!SkipValue(payload, ref i)) return Keys.Bad;
+                if (key == ReturnPlanKey)
+                {
+                    // Exactly one unquoted literal enum token. Every other valid JSON value is ignored advice.
+                    char symbol = payload[start];
+                    returnPlan = !sawReturnPlan && i - start == 1 && (symbol == '2' || symbol == '3') ? symbol - '0' : 0;
+                    sawReturnPlan = true;
+                }
                 int k = Array.IndexOf(KeyNames, key);
                 if (k >= 0)
                 {
                     if (++counts[k] > 1 || !IsNumber(payload.Substring(start, i - start), integer: k < 2)) return Keys.Bad;
                 }
                 SkipSpace(payload, ref i);
-                if (i < n && payload[i] == ',') { i++; continue; }
+                if (i < n && payload[i] == ',')
+                {
+                    i++;
+                    SkipSpace(payload, ref i);
+                    if (i >= n || payload[i] == '}') return Keys.Bad;
+                    continue;
+                }
                 if (i < n && payload[i] == '}') break;
                 return Keys.Bad;
             }
@@ -58,43 +76,86 @@ namespace TrekkingOnline.Prototype
         {
             value = null;
             if (i >= s.Length || s[i] != '"') return false;
-            var sb = new System.Text.StringBuilder();
-            for (i++; i < s.Length; i++)
+            int start = ++i;
+            while (i < s.Length)
             {
-                char c = s[i];
-                if (c == '"') { i++; value = sb.ToString(); return true; }
-                if (c == '\\')
+                char c = s[i++];
+                if (c == '"') { value = s.Substring(start, i - start - 1); return true; }
+                if (c < ' ') return false;
+                if (c != '\\') continue;
+                if (i >= s.Length) return false;
+                char escaped = s[i++];
+                if (escaped != 'u')
                 {
-                    if (++i >= s.Length) return false;
-                    sb.Append('\\').Append(s[i]); // escaped text never equals a plain weather key name
+                    if ("\"\\/bfnrt".IndexOf(escaped) < 0) return false;
                     continue;
                 }
-                sb.Append(c);
+                for (int n = 0; n < 4; n++)
+                {
+                    if (i >= s.Length) return false;
+                    char h = s[i++];
+                    if (!((h >= '0' && h <= '9') || (h >= 'a' && h <= 'f') || (h >= 'A' && h <= 'F'))) return false;
+                }
             }
             return false;
         }
 
-        // Skips one JSON value (string, number/literal, or nested object/array) at the current position.
+        // Check syntax even for ignored keys. The existing file-byte cap bounds this iterative container stack,
+        // so neither deep syntactically valid values nor invalid closing delimiters need a recursion exception.
         private static bool SkipValue(string s, ref int i)
         {
-            if (i >= s.Length) return false;
-            if (s[i] == '"') return ReadString(s, ref i, out _);
-            if (s[i] == '{' || s[i] == '[')
+            System.Collections.Generic.Stack<char> open = null;
+            while (i < s.Length)
             {
-                int depth = 0;
-                while (i < s.Length)
+                if (s[i] == '{' || s[i] == '[')
                 {
-                    char c = s[i];
-                    if (c == '"') { if (!ReadString(s, ref i, out _)) return false; continue; }
-                    if (c == '{' || c == '[') depth++;
-                    else if (c == '}' || c == ']') { if (--depth == 0) { i++; return true; } }
-                    i++;
+                    char close = s[i++] == '{' ? '}' : ']';
+                    (open ??= new System.Collections.Generic.Stack<char>()).Push(close);
+                    SkipSpace(s, ref i);
+                    if (i >= s.Length) return false;
+                    if (s[i] == close) { i++; open.Pop(); }
+                    else
+                    {
+                        if (close == '}' && !SkipProperty(s, ref i)) return false;
+                        continue;
+                    }
                 }
-                return false;
+                else if (!SkipScalar(s, ref i)) return false;
+
+                // One value is complete: finish its containers or advance to a required next member.
+                while (open != null && open.Count > 0)
+                {
+                    SkipSpace(s, ref i);
+                    if (i >= s.Length) return false;
+                    char close = open.Peek();
+                    if (s[i] == close) { i++; open.Pop(); continue; }
+                    if (s[i++] != ',') return false;
+                    SkipSpace(s, ref i);
+                    if (i >= s.Length || s[i] == close || (close == '}' && !SkipProperty(s, ref i))) return false;
+                    break;
+                }
+                if (open == null || open.Count == 0) return true;
             }
+            return false;
+        }
+
+        private static bool SkipProperty(string s, ref int i)
+        {
+            if (!ReadString(s, ref i, out _)) return false;
+            SkipSpace(s, ref i);
+            if (i >= s.Length || s[i++] != ':') return false;
+            SkipSpace(s, ref i);
+            return true;
+        }
+
+        private static bool SkipScalar(string s, ref int i)
+        {
+            if (s[i] == '"') return ReadString(s, ref i, out _);
             int start = i;
-            while (i < s.Length && s[i] != ',' && s[i] != '}' && s[i] != ' ' && s[i] != '\t' && s[i] != '\n' && s[i] != '\r') i++;
-            return i > start;
+            while (i < s.Length && s[i] != ',' && s[i] != '}' && s[i] != ']' &&
+                s[i] != ' ' && s[i] != '\t' && s[i] != '\n' && s[i] != '\r') i++;
+            string token = s.Substring(start, i - start);
+            return token == "true" || token == "false" || token == "null" || IsNumber(token, integer: false);
         }
 
         // JSON number grammar only: no quotes, NaN/Infinity, booleans or hex.

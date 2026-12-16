@@ -130,6 +130,8 @@ namespace TrekkingOnline.Prototype
             trip.plannedTrail = ToSavedTrail(PlannedTrail);
             trip.outboundTrail = ToSavedTrail(OutboundTrail);
             trip.returnTrail = ToSavedTrail(ReturnTrail);
+            trip.plannedReturnTrail = HasLookoutReturnPaths && ReachedDestination && !ReturnedToTrailhead && CompletedCheckpoints == 2
+                && (PlannedReturnTrail is Trail.Direct or Trail.Gentle) ? ToSavedTrail(PlannedReturnTrail) : TripTrail.Unassigned;
             trip.checkpointsCompleted = CompletedCheckpoints;
             trip.missedJunctionAtLookout = MissedJunctionAtLookout ? 1 : 0;
             trip.outboundMeters = HorizontalDistance;
@@ -150,7 +152,9 @@ namespace TrekkingOnline.Prototype
             startedAt = Time.timeAsDouble - trip.elapsedSeconds;
             ElapsedSeconds = trip.outboundElapsedSeconds;
             PlannedTrail = FromSavedTrail(trip.plannedTrail);
-            PlannedReturnTrail = Trail.None; // transient lookout choice; never overload the saved outbound plan
+            PlannedReturnTrail = trip.checkpointsCompleted == 2 && HasLookoutReturnPaths
+                && ActiveTripSnapshot.IsExplicitReturnPlan(trip.plannedReturnTrail)
+                ? FromSavedTrail(trip.plannedReturnTrail) : Trail.None;
             OutboundTrail = FromSavedTrail(trip.outboundTrail);
             ReturnTrail = FromSavedTrail(trip.returnTrail);
             CompletedCheckpoints = trip.checkpointsCompleted;
@@ -189,8 +193,8 @@ namespace TrekkingOnline.Prototype
             _ => "Lối về · 1 Dốc / 2 Thoải"
         };
 
-        // Do not infer a route from a mixed sample. On cold Continue an exclusive walked leg
-        // may guide the player, but an earlier optional key press is not saved as real movement.
+        // A recovered outlook plan is guidance only. With no plan, an exclusive walked leg can guide,
+        // but a mixed sample and any optional key press are never saved as different actual movement.
         internal Trail ReturnGuidanceTrail => hasJunctionCheckpoint && ReachedDestination
             ? (!ReturnedToTrailhead && PlannedReturnTrail != Trail.None ? PlannedReturnTrail
                 : (ReturnTrail is Trail.Direct or Trail.Gentle ? ReturnTrail : Trail.None))
@@ -348,11 +352,12 @@ namespace TrekkingOnline.Prototype
                     : CreekGuide != null ? "Lối thoải qua hai cầu" : "Đã chọn lối thoải ven suối");
         }
 
-        private bool CanReplanAtLookout(Vector3 position) => hasJunctionCheckpoint && HasActiveTrip
-            && CompletedCheckpoints == 2 && fieldMap != null
+        private bool HasLookoutReturnPaths => hasJunctionCheckpoint && fieldMap != null
             && fieldMap.DirectTrail != null && fieldMap.DirectTrail.Length >= 2
-            && fieldMap.GentleTrail != null && fieldMap.GentleTrail.Length >= 2
-            && IsLookoutReturnEligible(ReachedDestination, walker.IsGrounded,
+            && fieldMap.GentleTrail != null && fieldMap.GentleTrail.Length >= 2;
+
+        private bool CanReplanAtLookout(Vector3 position) => HasLookoutReturnPaths && HasActiveTrip
+            && CompletedCheckpoints == 2 && IsLookoutReturnEligible(ReachedDestination, walker.IsGrounded,
                 controls != null && controls.Movement.sqrMagnitude > .001f, walker.CurrentSpeed, position - lookoutAnchor);
 
         internal static bool IsLookoutReturnEligible(bool reachedDestination, bool grounded, bool movementRequested,

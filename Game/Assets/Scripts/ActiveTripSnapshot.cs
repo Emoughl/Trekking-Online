@@ -39,6 +39,13 @@ namespace TrekkingOnline.Prototype
         public TripTrail plannedTrail;
         public TripTrail outboundTrail;
         public TripTrail returnTrail;
+        // Advisory v3 payload extension, scanned separately so wrong optional JSON types never deserialize as core data.
+        // Loading does not change legacy files; no-plan writes still serialize the original core fields.
+        [NonSerialized] public TripTrail plannedReturnTrail = TripTrail.Unassigned;
+        internal bool HasWritableReturnPlan => plannedReturnTrail == TripTrail.Unassigned
+            || (checkpointsCompleted == 2 && IsExplicitReturnPlan(plannedReturnTrail));
+        internal static bool IsExplicitReturnPlan(TripTrail plan) => plan == TripTrail.Direct || plan == TripTrail.Gentle;
+
         public int checkpointsCompleted = -1;
         // Int flag so a missing field is distinguishable from false, using JsonUtility.
         public int missedJunctionAtLookout = -1;

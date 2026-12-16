@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Lưu lối về đã chọn ở đỉnh
+
+- Sau khi chọn lối về ở điểm ngắm cảnh, bấm F5 để lưu chuyến. Khi mở lại bằng F9, bản đồ và GPS vẫn dùng lối đã chọn. Bản lưu cũ không có lựa chọn này vẫn mở được.
+- Lựa chọn là chỉ đường, không phải đường đã đi. Người chơi vẫn có thể đổi hướng; nếu đi lệch, GPS hiện khoảng cách đường chim bay, còn nhật ký ghi đường thực tế. Vẫn dùng định dạng bản lưu v3.
+- **Kiểm thử:** 49/49 Play Mode qua hai tiến trình: tải bản v3 cũ, đi lối thoải lên đỉnh, chọn và lưu lối dốc, tải lại rồi đi thật lối thoải qua cả hai cầu. Nhật ký ghi đúng lối đã đi, về trạm đủ 3/3 và nhận thưởng khảo sát một lần.
+
 ### 2026-12-16 — Không tự chạy lại ngay khi hồi thể lực
 
 - Chạy nhanh vẫn dừng khi thể lực còn 12 hoặc thấp hơn. Sau khi hụt sức, cần hồi lên ít nhất 25, nhả cả hai phím Shift nếu đang giữ, rồi nhấn lại Shift khi di chuyển. Giữ Shift hoặc đổi sang phím Shift bên kia trong lúc hồi không tự chuyển sang chạy.
@@ -36,7 +42,7 @@
 ### 2026-12-16 — Chọn lối về tại đỉnh ValleyTrail
 
 - Đứng yên ở điểm ngắm cảnh sau mốc 2/3, bấm 1 để về lối dốc hoặc 2 để về lối thoải. Bản đồ, bản đồ nhỏ, biểu đồ cao độ và GPS dùng lối đã chọn để dẫn về trạm.
-- Chọn lối không cộng mốc hay thưởng; nhật ký vẫn ghi đường thực tế. Lựa chọn chỉ áp dụng trong lượt chơi hiện tại, không đổi định dạng bản lưu.
+- Chọn lối không cộng mốc hay thưởng; nhật ký vẫn ghi đường thực tế. Xem mục lưu lối về bên trên để tiếp tục với lựa chọn này sau khi mở lại game.
 - **Kiểm thử:** 48/48 Play Mode: tải chuyến đã lưu, đi thật lối thoải lên đỉnh, đổi sang lối dốc, đi thật về trạm, hoàn thành 3/3 và nhận thưởng khảo sát đúng một lần. Kiểm tra độ rộng nhãn ngoại tuyến 30/30 ở 720p, 1080p và 1440p.
 
 ### 2026-12-16 — Tư thế ngồi trú mưa 3D
