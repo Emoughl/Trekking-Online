@@ -20,7 +20,13 @@ namespace TrekkingOnline.Prototype
         private float eyeTarget = FirstPersonEyeHeight;
         private float orbitDistance = 9f;
         private float homePitch = DefaultPitch;
-        private const float LookSensitivity = 0.2f;
+        // Right-mouse look gain. The stock 0.2 is the default (100%); GDD §26 p28 adds 70% (0.14) and 140% (0.28), chosen in the
+        // U panel. Only this one mouse-delta scalar changes; clamps, FOV, lock and every other camera rule are untouched.
+        private const float DefaultLookSensitivity = 0.2f;
+        private float lookSensitivity = DefaultLookSensitivity;
+        public float LookSensitivity => lookSensitivity;
+        internal static float LookSensitivityGain(int percent) => percent == 70 ? .14f : percent == 140 ? .28f : DefaultLookSensitivity;
+        internal void SetLookSensitivityPercent(int percent) => lookSensitivity = LookSensitivityGain(percent);
         private const float ObstructionRadius = 0.2f;
         private const float ObstructionPadding = 0.05f;
 
@@ -125,7 +131,7 @@ namespace TrekkingOnline.Prototype
                 return;
             }
 
-            Vector2 delta = mouse.delta.ReadValue() * LookSensitivity;
+            Vector2 delta = mouse.delta.ReadValue() * lookSensitivity;
             yaw = Mathf.Repeat(yaw + delta.x, 360f);
             float minPitch = IsFirstPerson ? -60f : (smoothTerrainFollow ? -8f : 10f);
             const float maxPitch = 65f;

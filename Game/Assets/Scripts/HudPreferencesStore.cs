@@ -23,6 +23,9 @@ namespace TrekkingOnline.Prototype
         // Wrist GPS motion (GDD §26): 1 regular, 2 reduced. 0 (absent in older files) or any other value means the default,
         // regular. A display preference only; no expedition or gameplay data.
         public int motionState;
+        // PC mouse look sensitivity (GDD §26 p28), v6: 70, 100 or 140 percent. 0 (absent), any other value, or any file
+        // older than v6 means the default, 100. A control preference only; no expedition or gameplay data.
+        public int lookSensitivityPercent;
     }
 
     // Small settings file for the HUD size and background-opacity presets, the N minimap choice, the compass strip choice
@@ -34,9 +37,12 @@ namespace TrekkingOnline.Prototype
         // Test harnesses point this at a sandbox folder before the scene loads. Null means Application.persistentDataPath.
         public static string StorageRootOverride;
 
-        // 2 adds minimapState, 3 adds compassState, 4 adds guideState, 5 adds motionState. Older files still load; a choice
-        // they lack is the default (shown / expanded / regular). Older builds ignore motionState and keep loading the rest.
-        public const int SchemaVersion = 5;
+        // 2 adds minimapState, 3 adds compassState, 4 adds guideState, 5 adds motionState, 6 adds lookSensitivityPercent.
+        // Older files still load; a choice they lack is the default (shown / expanded / regular / 100%). Older builds ignore
+        // the newer fields and keep loading the rest.
+        public const int SchemaVersion = 6;
+        public const int LookSensitivityDefaultPercent = 100;
+        public static readonly int[] LookSensitivityPercents = { 70, 100, 140 };
         public const int MinimapShown = 1;
         public const int MinimapHidden = 2;
         public const int CompassShown = 1;
@@ -67,6 +73,11 @@ namespace TrekkingOnline.Prototype
         // unchanged, so a caller that does not know the motion choice never resets it.
         public bool ReducedMotion { get; private set; }
 
+        // The look sensitivity last loaded or saved by this instance (70, 100 or 140). The older TrySave overloads write it
+        // back unchanged, so a caller that does not know it never resets it.
+        public int LookSensitivityPercent { get; private set; } = LookSensitivityDefaultPercent;
+
+        public static bool IsLookSensitivityPercent(int percent) => Array.IndexOf(LookSensitivityPercents, percent) >= 0;
         // Returns preset indices; each is -1 when that value is absent or invalid (caller keeps its default).
         // minimapEnabled and compassEnabled are false only for a saved "hidden" choice; absent or invalid means shown.
         // guideFolded is true only for a saved "folded" choice; absent or invalid means expanded.
@@ -82,6 +93,15 @@ namespace TrekkingOnline.Prototype
         public void Load(int[] sizePresets, int[] opacityPresets, out int sizeIndex, out int opacityIndex, out bool minimapEnabled,
             out bool compassEnabled, out bool guideFolded, out bool reducedMotion)
         {
+            Load(sizePresets, opacityPresets, out sizeIndex, out opacityIndex, out minimapEnabled, out compassEnabled,
+                out guideFolded, out reducedMotion, out _);
+        }
+
+        // Same, plus the mouse look sensitivity: 70, 100 or 140 from a v6+ file; anything else is 100.
+        public void Load(int[] sizePresets, int[] opacityPresets, out int sizeIndex, out int opacityIndex, out bool minimapEnabled,
+            out bool compassEnabled, out bool guideFolded, out bool reducedMotion, out int lookSensitivityPercent)
+        {
+            lookSensitivityPercent = LookSensitivityPercent = LookSensitivityDefaultPercent;
             reducedMotion = false;
             ReducedMotion = false;
             sizeIndex = -1;
@@ -128,14 +148,18 @@ namespace TrekkingOnline.Prototype
             bool compassValid = data.compassState == 0 || data.compassState == CompassShown || data.compassState == CompassHidden;
             bool guideValid = data.guideState == 0 || data.guideState == GuideExpanded || data.guideState == GuideFolded;
             bool motionValid = data.motionState == 0 || data.motionState == MotionRegular || data.motionState == MotionReduced;
+            // Files older than v6 never carry the field; whatever is there is ignored, not counted as an error.
+            bool lookKnown = data.schemaVersion >= 6 && data.lookSensitivityPercent != 0;
+            bool lookValid = !lookKnown || IsLookSensitivityPercent(data.lookSensitivityPercent);
             minimapEnabled = data.minimapState != MinimapHidden;
             compassEnabled = data.compassState != CompassHidden;
             guideFolded = data.guideState == GuideFolded;
             reducedMotion = ReducedMotion = data.motionState == MotionReduced;
-            LastLoadStatus = sizeIndex >= 0 && opacityIndex >= 0 && minimapValid && compassValid && guideValid && motionValid ? "loaded"
+            lookSensitivityPercent = LookSensitivityPercent = lookKnown && lookValid ? data.lookSensitivityPercent : LookSensitivityDefaultPercent;
+            LastLoadStatus = sizeIndex >= 0 && opacityIndex >= 0 && minimapValid && compassValid && guideValid && motionValid && lookValid ? "loaded"
                 : sizeIndex >= 0 || opacityIndex >= 0 || data.minimapState != 0 && minimapValid
                     || data.compassState != 0 && compassValid || data.guideState != 0 && guideValid
-                    || data.motionState != 0 && motionValid ? "partial" : "invalid";
+                    || data.motionState != 0 && motionValid || lookKnown && lookValid ? "partial" : "invalid";
         }
 
         // Writes the current presets, minimap, compass and guide fold choices via a temporary file. Returns false (with a short
@@ -150,7 +174,16 @@ namespace TrekkingOnline.Prototype
         public bool TrySave(int hudSizePercent, int panelOpacityPercent, bool minimapEnabled, bool compassEnabled, bool guideFolded,
             bool reducedMotion, out string error)
         {
+            return TrySave(hudSizePercent, panelOpacityPercent, minimapEnabled, compassEnabled, guideFolded, reducedMotion,
+                LookSensitivityPercent, out error);
+        }
+
+        // Same, plus the mouse look sensitivity; a value other than 70, 100 or 140 is written as 100.
+        public bool TrySave(int hudSizePercent, int panelOpacityPercent, bool minimapEnabled, bool compassEnabled, bool guideFolded,
+            bool reducedMotion, int lookSensitivityPercent, out string error)
+        {
             error = null;
+            if (!IsLookSensitivityPercent(lookSensitivityPercent)) lookSensitivityPercent = LookSensitivityDefaultPercent;
             var data = new HudPreferencesData
             {
                 schemaVersion = SchemaVersion,
@@ -159,7 +192,8 @@ namespace TrekkingOnline.Prototype
                 minimapState = minimapEnabled ? MinimapShown : MinimapHidden,
                 compassState = compassEnabled ? CompassShown : CompassHidden,
                 guideState = guideFolded ? GuideFolded : GuideExpanded,
-                motionState = reducedMotion ? MotionReduced : MotionRegular
+                motionState = reducedMotion ? MotionReduced : MotionRegular,
+                lookSensitivityPercent = lookSensitivityPercent
             };
 
             string temp = FilePath + ".tmp";
@@ -176,6 +210,7 @@ namespace TrekkingOnline.Prototype
                     File.Move(temp, FilePath);
                 }
                 ReducedMotion = reducedMotion;
+                LookSensitivityPercent = lookSensitivityPercent;
                 return true;
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException
