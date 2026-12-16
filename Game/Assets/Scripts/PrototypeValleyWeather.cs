@@ -1,0 +1,245 @@
+using System;
+using UnityEngine;
+
+namespace TrekkingOnline.Prototype
+{
+    // Runs ValleyRainModel in the ValleyTrail scene. Added by ValleyTrailCourse.
+    // - Trigger: the first time on a hike that the hiker is within TriggerRadius of the resolved junction while the
+    //   trip is under way, the single shower starts. Same place every hike, either direction, whichever branch the
+    //   hiker later takes (no route is chosen or forced). It does not read VT-01: accepted, skipped or none.
+    // - Shelter: decided by the course from real roofed geometry (ValleyTrailCourse.IsCoveredFromRain): standing under
+    //   the Trailhead Shelter roof, or seated (E) inside the camp tent (ridge 1.16 m, so standing there is not covered).
+    //   Null: no roofed place in this scene.
+    // - Time: weather advances by World Clock deltas. A backwards or oversize clock jump (restore, edit) is skipped,
+    //   never applied as weather time.
+    // - Nothing here is saved. ActiveTrip F5/F9 does not carry weather yet; see Capture/TryRestore for later wiring.
+    public sealed class PrototypeValleyWeather : MonoBehaviour
+    {
+        public const float TriggerRadius = 14f;
+        public const float TriggerHeight = 8f;
+
+        // Optional local rain: a bounded particle box over the camera. Off when the flag is off or no usable shader.
+        public const int MaxRainParticles = 600;
+        private const float RainRatePerSecond = 520f;
+        private const float RainBoxSize = 22f;
+        private const float RainBoxHeight = 9f;
+        private const float RainFallSpeed = 9.5f;
+
+        public ValleyRainModel Model { get; } = new();
+
+        private PrototypeWalker walker;
+        private PrototypeRoute route;
+        private PrototypeSurvival survival;
+        private PrototypeWorldClock worldClock;
+        // (position, seated) -> physically covered from rain.
+        private Func<Vector3, bool, bool> shelterArea;
+        private string rainStartNotice = "Trời đổ mưa.";
+        private Vector3 junction;
+        private Transform viewTransform;
+        private bool initialized;
+
+        private double lastWorldSeconds = double.NaN;
+        private ValleyRainModel.Phase lastPhase;
+        private bool lastSheltered;
+
+        private ParticleSystem rain;
+        private ParticleSystem.EmissionModule rainEmission;
+        private Material rainMaterial;
+
+        private int lastWetnessBand;
+        private static readonly string[] RowSuffixes =
+        {
+            " · " + ValleyRainModel.WeatherLabel(ValleyRainModel.Phase.BeforeRain),
+            " · " + ValleyRainModel.WeatherLabel(ValleyRainModel.Phase.Raining),
+            " · " + ValleyRainModel.WeatherLabel(ValleyRainModel.Phase.RainOver)
+        };
+
+        public bool IsSheltered { get; private set; }
+        public bool RainParticlesActive => rain != null;
+        // 0..1 outer-layer wetness, drawn as the thin bar in the clock row. 0 also when dry by display threshold.
+        public float OuterWetnessForDisplay =>
+            Model.OuterWetness01 < ValleyRainModel.DryThreshold ? 0f : (float)Model.OuterWetness01;
+
+        // Text appended to the clock row (" · Mưa"). One cached string per phase: no per-frame allocation. Wetness is
+        // not text here (it does not fit the row at 720p / large HUD); it is the row's fill bar plus notices.
+        public string RowSuffix => RowSuffixes[(int)Model.CurrentPhase];
+
+        public void Initialize(PrototypeWalker player, PrototypeRoute journey, PrototypeSurvival body,
+            PrototypeWorldClock clock, Vector3 junctionCenter, Func<Vector3, bool, bool> isCovered,
+            string shelterHint, Transform view, bool rainParticles)
+        {
+            walker = player;
+            route = journey;
+            survival = body;
+            worldClock = clock;
+            junction = junctionCenter;
+            shelterArea = isCovered;
+            if (!string.IsNullOrEmpty(shelterHint)) rainStartNotice = "Trời đổ mưa. " + shelterHint;
+            viewTransform = view;
+            Model.ResetForNewHike();
+            lastPhase = Model.CurrentPhase;
+            if (walker != null) walker.Respawned += HandleRespawned;
+            if (rainParticles && viewTransform != null) CreateRainParticles();
+            initialized = walker != null && route != null && worldClock != null;
+        }
+
+        private void OnDestroy()
+        {
+            if (walker != null) walker.Respawned -= HandleRespawned;
+            if (rainMaterial != null) Destroy(rainMaterial);
+        }
+
+        // R: a new hike. Dry layer, the shower is available again at the junction.
+        private void HandleRespawned()
+        {
+            Model.ResetForNewHike();
+            lastPhase = Model.CurrentPhase;
+            lastWetnessBand = 0;
+            lastSheltered = IsSheltered = false;
+            if (rain != null) rain.Clear();
+        }
+
+        // ---- Later integration (not wired: no save-schema change in this patch) ----
+        // F5 would store Capture() next to the trip; F9 would call TryRestore after the clock restore, then
+        // ResyncClock so the restore jump is not counted as weather time.
+        public ValleyRainModel.Snapshot Capture() => Model.Capture();
+
+        public bool TryRestore(ValleyRainModel.Snapshot snapshot)
+        {
+            if (!Model.TryRestore(snapshot)) return false;
+            lastPhase = Model.CurrentPhase;
+            lastWetnessBand = ValleyRainModel.WetnessBand(Model.OuterWetness01);
+            ResyncClock();
+            return true;
+        }
+
+        public void ResyncClock() => lastWorldSeconds = worldClock != null ? worldClock.Clock.TotalWorldSeconds : double.NaN;
+
+        private void Update()
+        {
+            if (!initialized) return;
+
+            double now = worldClock.Clock.TotalWorldSeconds;
+            double step = double.IsNaN(lastWorldSeconds) ? 0d : now - lastWorldSeconds;
+            lastWorldSeconds = now;
+
+            Vector3 p = walker.transform.position;
+            if (!Model.RainUsedThisHike && route.HasActiveTrip && IsNearJunction(p) && Model.TryStartRain())
+            {
+                Notice(rainStartNotice);
+            }
+
+            IsSheltered = shelterArea != null && shelterArea(p, survival != null && survival.IsResting);
+            ValleyRainModel.Exposure exposure = IsSheltered ? ValleyRainModel.Exposure.Sheltered : ValleyRainModel.Exposure.Exposed;
+            // Refused steps (clock restored backwards, or a jump larger than one frame can produce) change nothing.
+            if (step > 0d) Model.Advance(step, exposure);
+
+            if (Model.CurrentPhase != lastPhase)
+            {
+                if (Model.CurrentPhase == ValleyRainModel.Phase.RainOver)
+                {
+                    Notice(Model.OuterWetness01 >= ValleyRainModel.DryThreshold ? "Tạnh mưa. Áo ngoài sẽ khô dần." : "Tạnh mưa.");
+                }
+                lastPhase = Model.CurrentPhase;
+            }
+            if (IsSheltered != lastSheltered)
+            {
+                if (Model.IsRaining)
+                {
+                    Notice(IsSheltered ? "Đang trú mưa: áo không ướt thêm, chưa khô ngay." : "Không còn trú mưa, áo lại ướt thêm.");
+                }
+                lastSheltered = IsSheltered;
+            }
+            int band = ValleyRainModel.WetnessBand(Model.OuterWetness01);
+            if (band != lastWetnessBand)
+            {
+                Notice(band == 0 ? "Áo ngoài đã khô." : "Áo ngoài: " + ValleyRainModel.WetnessLabel(Model.OuterWetness01) + ".");
+                lastWetnessBand = band;
+            }
+
+            UpdateRainParticles();
+        }
+
+        internal bool IsNearJunction(Vector3 p)
+        {
+            float dx = p.x - junction.x, dz = p.z - junction.z;
+            return dx * dx + dz * dz <= TriggerRadius * TriggerRadius && Mathf.Abs(p.y - junction.y) <= TriggerHeight;
+        }
+
+        private void Notice(string text)
+        {
+            if (survival != null) survival.ShowHudNotice(text);
+        }
+
+        // ---- Optional particles ----
+
+        private void CreateRainParticles()
+        {
+            // URP particle shader first, then the always-included Sprites/Default; with neither, no particles.
+            Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (shader == null) shader = Shader.Find("Sprites/Default");
+            if (shader == null)
+            {
+                Debug.LogWarning("Valley weather: no particle shader available; rain particles are off.");
+                return;
+            }
+            rainMaterial = new Material(shader) { name = "Valley Rain (runtime)" };
+            Color streak = new(.78f, .82f, .86f, .34f);
+            if (rainMaterial.HasProperty("_BaseColor")) rainMaterial.SetColor("_BaseColor", streak);
+            if (rainMaterial.HasProperty("_Color")) rainMaterial.SetColor("_Color", streak);
+
+            var go = new GameObject("Valley Rain");
+            go.transform.SetParent(transform, false);
+            rain = go.AddComponent<ParticleSystem>();
+            rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+            ParticleSystem.MainModule main = rain.main;
+            main.loop = true;
+            main.playOnAwake = false;
+            main.maxParticles = MaxRainParticles;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = (RainBoxHeight + 3f) / RainFallSpeed;
+            main.startSpeed = 0f;
+            main.startSize = .02f;
+            main.startColor = streak;
+            main.gravityModifier = 0f;
+
+            ParticleSystem.VelocityOverLifetimeModule velocity = rain.velocityOverLifetime;
+            velocity.enabled = true;
+            velocity.space = ParticleSystemSimulationSpace.World;
+            velocity.x = new ParticleSystem.MinMaxCurve(-.6f);
+            velocity.y = new ParticleSystem.MinMaxCurve(-RainFallSpeed);
+            velocity.z = new ParticleSystem.MinMaxCurve(.3f);
+
+            ParticleSystem.ShapeModule shape = rain.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(RainBoxSize, .1f, RainBoxSize);
+
+            rainEmission = rain.emission;
+            rainEmission.rateOverTime = 0f;
+
+            var renderer = go.GetComponent<ParticleSystemRenderer>();
+            renderer.sharedMaterial = rainMaterial;
+            renderer.renderMode = ParticleSystemRenderMode.Stretch;
+            renderer.velocityScale = .045f;
+            renderer.lengthScale = 1f;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+        }
+
+        private void UpdateRainParticles()
+        {
+            if (rain == null) return;
+            float intensity = (float)Model.Intensity01;
+            if (intensity <= 0f)
+            {
+                if (rain.isPlaying) rain.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+                return;
+            }
+            rain.transform.position = viewTransform.position + Vector3.up * RainBoxHeight;
+            rainEmission.rateOverTime = RainRatePerSecond * intensity;
+            if (!rain.isPlaying) rain.Play(true);
+        }
+    }
+}

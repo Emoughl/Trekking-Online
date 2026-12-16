@@ -76,6 +76,17 @@ namespace TrekkingOnline.Prototype
             return Mathf.Abs(u) > TentHalfWidth + .2f || Mathf.Abs(v) > TentHalfLength + .2f;
         }
 
+        // Inside the tent's fabric footprint, kept 0.15 m in from the walls (the hiker's centre, not the capsule edge).
+        // Used as rain cover only together with sitting down: the ridge is 1.16 m, so a standing hiker is not covered.
+        public static bool IsInsideTent(Vector3 p)
+        {
+            Vector2 f = Forward2(DoorYaw);
+            Vector2 local = new Vector2(p.x, p.z) - Site;
+            float u = Vector2.Dot(local, new Vector2(f.y, -f.x));
+            float v = Vector2.Dot(local, f);
+            return Mathf.Abs(u) <= TentHalfWidth - .15f && Mathf.Abs(v) <= TentHalfLength - .15f;
+        }
+
         public static Vector3 BenchSeatPoint(Terrain terrain)
         {
             float y = terrain.SampleHeight(new Vector3(BenchCenter.x, 0f, BenchCenter.y)) + terrain.transform.position.y;

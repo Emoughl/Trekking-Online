@@ -65,6 +65,11 @@ namespace TrekkingOnline.Prototype
         private float clipRadius;
         // Real world clock for the row under the minimap (null where the scene has none, e.g. MovementPrototype).
         private PrototypeWorldClock worldClock;
+        // Optional (ValleyTrail only): current weather appended to the clock row. Null keeps the row clock-only.
+        private PrototypeValleyWeather weather;
+        private string cachedWeatherSuffix;
+        private string cachedClockRowText;
+        private static readonly Color WetnessFill = new(.50f, .74f, .94f, 1f);
         private int cachedClockMinute = -1;
         private string cachedClockText;
 
@@ -253,6 +258,7 @@ namespace TrekkingOnline.Prototype
         private void Start()
         {
             worldClock = GetComponent<PrototypeWorldClock>();
+            weather = GetComponent<PrototypeValleyWeather>();
         }
 
         public void Toggle()
@@ -730,10 +736,13 @@ namespace TrekkingOnline.Prototype
             }
             EnsureMinimapStyles();
             int minute = worldClock.Clock.MinuteOfDay;
-            if (minute != cachedClockMinute || cachedClockText == null)
+            string suffix = weather != null ? weather.RowSuffix : null;
+            if (minute != cachedClockMinute || cachedClockText == null || !ReferenceEquals(suffix, cachedWeatherSuffix))
             {
                 cachedClockMinute = minute;
                 cachedClockText = WorldClock.FormatHhMm(minute);
+                cachedWeatherSuffix = suffix;
+                cachedClockRowText = suffix == null ? cachedClockText : cachedClockText + suffix;
             }
             MinimapClockRowRect = row;
 
@@ -754,8 +763,18 @@ namespace TrekkingOnline.Prototype
 
             float textLeft = faceRect.xMax + Mathf.Round(7f * scale);
             Rect textRect = new(textLeft, row.y, row.xMax - padX - textLeft, row.height);
-            PrototypeHud.DrawShadowLabel(textRect, cachedClockText, miniFooterStyle);
-            LastMinimapTextClipped = PrototypeHud.IsTextClipped(cachedClockText, miniFooterStyle, textRect.width);
+            PrototypeHud.DrawShadowLabel(textRect, cachedClockRowText, miniFooterStyle);
+            // Outer-layer wetness (ValleyTrail weather): a thin fill along the bottom of the pill, only while wet.
+            float wet = weather != null ? weather.OuterWetnessForDisplay : 0f;
+            if (wet > 0f)
+            {
+                float barH = Mathf.Max(2f, Mathf.Round(2f * scale));
+                Rect track = new(textLeft, row.yMax - barH - Mathf.Round(3f * scale), row.xMax - padX - textLeft, barH);
+                PrototypeHud.DrawRoundedRect(track, PrototypeHud.Divider, barH * .5f);
+                PrototypeHud.DrawRoundedRect(new Rect(track.x, track.y, Mathf.Max(barH, track.width * Mathf.Clamp01(wet)), barH),
+                    WetnessFill, barH * .5f);
+            }
+            LastMinimapTextClipped = PrototypeHud.IsTextClipped(cachedClockRowText, miniFooterStyle, textRect.width);
             GUI.depth = previousDepth;
         }
 

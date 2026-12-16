@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Cơn mưa ValleyTrail và áo ngoài bị ướt (GDD v0.3 §20, §28)
+
+- Mưa bắt đầu khi vào gần ngã rẽ trong chuyến đi, dù nhận hay bỏ qua VT-01. Mỗi chuyến có một cơn kéo dài khoảng 2 phút thực ở 12×. Ngoài trời, áo ướt dần; đứng dưới mái lán hoặc ngồi trong lều thì áo không ướt thêm. Khi tạnh, áo khô dần.
+- Hàng đồng hồ hiện thời tiết và độ ướt, kể cả khi tắt minimap bằng N. Bật mô-đun Particle System có sẵn của Unity cho hiệu ứng mưa; hạt chưa tương tác với mái.
+- **Kiểm thử:** 42/42 Play Mode Unity chạy nền, trên hồ sơ nhận và bỏ qua VT-01; 42/42 kiểm thử model. Kiểm nút N/M/E/R, đúng vị trí kích hoạt, lượng nước không đổi, trú ở lán/lều và không mưa lần hai trong cùng chuyến. Chưa xác nhận hình ảnh hạt mưa trong bản build. Chưa lưu thời tiết qua F5/F9 và chưa thay đổi tốc độ trên đá ướt.
+
 
 ### 2026-12-16 — VT-01 trả công một lần bằng biên nhận cục bộ (GDD v0.3 §23)
 

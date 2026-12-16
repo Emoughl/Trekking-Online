@@ -48,11 +48,27 @@ namespace TrekkingOnline.Prototype
         [SerializeField] private bool daylightPreviewEnabled;
         [SerializeField] private Light daylightPreviewSun;
 
+        // ValleyTrail rain foundation: one shower per hike near the junction (PrototypeValleyWeather). The weather and
+        // wetness logic always runs; this only switches the optional local rain particles.
+        [Header("Weather (prototype, developer config)")]
+        [SerializeField] private bool rainParticlesEnabled = true;
+
         private Vector3 resolvedTrailhead;
         private Vector3 resolvedLookout;
         private Vector3[] resolvedDirectTrail;
         private Vector3[] resolvedGentleTrail;
         private bool campRestEnabled;
+        private Transform trailheadShelter;
+
+        // Covered part of the trailhead lean-to (ValleyTrailheadShelter.prefab / trailhead_shelter.glb, local metres):
+        // deck 3.4 x 2.5 m, back wall inner face at z -1.05, corner posts at x +-1.46, roof ~2.6 m up reaching z +1.37
+        // (open front +Z). The hiker's centre must be on the deck under the roof: inside the posts, a capsule radius off
+        // the back wall, 0.4 m inside the roof's front edge, and standing on (not above) the deck.
+        private const float ShelterHalfWidth = 1.30f;
+        private const float ShelterBackZ = -.55f;
+        private const float ShelterFrontZ = .95f;
+        private const float ShelterMinY = -.35f;
+        private const float ShelterMaxY = 1.0f;
 
         // F refill zones (unchanged values): around the trailhead, and a band either side of the creek centre line.
         private const float TrailheadWaterRadius = 8.5f;
@@ -197,6 +213,13 @@ namespace TrekkingOnline.Prototype
                 fieldMap.SetRestSpot(new Vector3(rest.x, SampleGroundHeight(rest.x, rest.y), rest.y));
                 survival.SetPlaceHints(CampCue, p => campRestEnabled && ValleyCampsite.IsInRestArea(p) ? "ghế khu trại" : null);
             }
+            // After the camp: rain cover comes from the real roofed places in the scene (trailhead lean-to, camp tent).
+            trailheadShelter = transform.Find("Landmarks/Trailhead Shelter");
+            string shelterHint = trailheadShelter != null ? "Có thể đứng trú dưới mái lán ở trạm."
+                : camp ? "Lều ở khu trại che được nếu ngồi nghỉ (E) bên trong." : null;
+            PrototypeValleyWeather weather = gameObject.AddComponent<PrototypeValleyWeather>();
+            weather.Initialize(player, route, survival, worldClock, junction,
+                trailheadShelter != null || camp ? IsCoveredFromRain : null, shelterHint, orbitCamera.transform, rainParticlesEnabled);
             if (valleyTerrain != null && meadowMaterial != null)
             {
                 // Grass only where it is seen up close: within reach of the trails and clearings, below the grass line.
@@ -294,6 +317,21 @@ namespace TrekkingOnline.Prototype
             return Physics.Linecast(eye, seat, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                 ? PrototypeSurvival.PlaceCue.None
                 : PrototypeSurvival.PlaceCue.Nearby;
+        }
+
+        // Physically covered from rain: standing under the trailhead lean-to roof, or seated inside the camp tent.
+        private bool IsCoveredFromRain(Vector3 worldPosition, bool seated)
+        {
+            if (trailheadShelter != null)
+            {
+                Vector3 local = trailheadShelter.InverseTransformPoint(worldPosition);
+                if (Mathf.Abs(local.x) <= ShelterHalfWidth && local.z >= ShelterBackZ && local.z <= ShelterFrontZ
+                    && local.y >= ShelterMinY && local.y <= ShelterMaxY)
+                {
+                    return true;
+                }
+            }
+            return seated && campRestEnabled && ValleyCampsite.IsInsideTent(worldPosition);
         }
 
         private bool IsAtWaterSource(Vector3 worldPosition)
