@@ -321,6 +321,8 @@ namespace TrekkingOnline.Prototype
                         IsShelterSiteProtected, IsInCreekOrTarn);
                 // Both cues use the one listener supplied by PrototypeRig and the existing exposed rain sample.
                 AudioListener listener = orbitCamera.GetComponent<AudioListener>();
+                if (lookoutPoint != null)
+                    ValleyLookoutWind.TryCreate(transform, player.transform, resolvedLookout, survival, listener);
                 Func<double> exposedRain = () => weather.IsSheltered ? 0d : weather.Model.Intensity01;
                 if (wetRockLayer >= 0)
                 {

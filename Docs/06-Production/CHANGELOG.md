@@ -9,6 +9,11 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Tiếng gió nền quanh đài ngắm cảnh ValleyTrail
+
+- Tiếng gió nền tăng nhẹ khi người chơi đến gần đài từ một trong hai tuyến và tắt khi rời vùng; không phụ thuộc góc camera. Không thay đổi lộ trình, thời tiết, thể lực, mốc chuyến hay lưu trữ.
+- **Kiểm thử:** 53/53 trong Unity Play Mode trên Mac Intel, gồm đường tiếp cận từ hai phía, mức âm lượng theo vị trí, ngắt khi quay về trạm và mẫu âm thanh trong Unity. Chạy tắt đầu ra âm thanh, chưa nghe thử qua loa hoặc tai nghe.
+
 ### 2026-12-16 — Tăng nhẹ độ mệt khi trượt đá ướt ở ValleyTrail
 
 - Một cú trượt thật trên đá ướt khi lao xuống dốc cộng một lần 5 điểm mệt. Đi chậm hoặc nhả Shift kịp thì không chịu mức cộng này; không áp dụng trên cầu gỗ hay đá khô.
