@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Chọn lượng nước trước khi xuất phát
+
+- Bấm B khi đứng yên ở trạm trước khi xuất phát để chọn mang 1 hoặc 3 ngụm. Bình nhẹ giảm 2% chi phí thể lực khi di chuyển so với bình đầy; thao tác không làm đổi lượng nước trong cơ thể hoặc tốc độ di chuyển.
+- F vẫn uống hoặc lấy nước như trước và được ưu tiên nếu bấm cùng B. Chỉ lưu số ngụm đang mang như trước; không đổi định dạng bản lưu.
+- **Kiểm thử:** 72/72 Play Mode qua hai tiến trình, gồm đo tiêu hao trên cùng đoạn đường, lưu/tải nguội, uống và lấy nước ở bờ suối. Kiểm tra kích thước nhãn ngoại tuyến 12/12 ở 720p và 1080p.
+
 ### 2026-12-16 — Nghỉ trú mưa trong lều ValleyTrail
 
 - Bấm E khi đứng đúng bên trong lều để ngồi trú và hồi thể lực theo mức nghỉ tại trại. Bảng C ghi mức hồi thực tế của phút đầu trong game và tình trạng áo. Bấm E hoặc di chuyển để dừng sớm. Hết phút, người chơi vẫn ngồi trú cho đến khi tự đứng lên.

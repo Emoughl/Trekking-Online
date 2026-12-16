@@ -129,6 +129,9 @@ namespace TrekkingOnline.Prototype
         private KeyControl opacityKey;
         private KeyControl minimapKey;
         private KeyControl hudPanelKey;
+        private KeyControl stationWaterKey;
+        private bool stationWaterOverlayAtFrameStart;
+        private float stationWaterConfirmUntil;
 
         // "Tùy chỉnh HUD": small mouse panel for the size, background, minimap and compass-strip choices, plus "Về mặc định". Closed by default;
         // U or the U cap in the H guide header opens it; U, Esc or × closes it. Never open together with M, C, G or J.
@@ -158,6 +161,7 @@ namespace TrekkingOnline.Prototype
         {
             Keyboard keyboard = Keyboard.current;
             RefreshBindings(keyboard);
+            stationWaterOverlayAtFrameStart = fieldMap == null || OtherOverlayOpen || IsHudPanelOpen;
 
             Mouse mouse = Mouse.current;
             bool clicked = mouse != null && mouse.leftButton.wasPressedThisFrame;
@@ -233,6 +237,7 @@ namespace TrekkingOnline.Prototype
             }
             if (resetShortcut || (clicked && ButtonRect(1).Contains(pointer)))
             {
+                stationWaterConfirmUntil = 0f;
                 Flash(1);
                 walker.ResetPosition();
                 ClearMotionInputs();
@@ -277,6 +282,49 @@ namespace TrekkingOnline.Prototype
             }
 
             ReadMotionInputs(keyboard);
+        }
+
+        // Use the same pre-departure station bounds as Continue (including height and no route already started).
+        // Evaluate after movement/overlay Updates and also suppress the frame in which an overlay was dismissed.
+        private bool CanChooseStationWater(Keyboard keyboard) =>
+            extendedControls && fieldMap != null && activeTrip != null && route != null && route.CanContinueFromStation
+            && survival != null && !survival.IsResting && walker.IsGrounded && walker.AirborneSeconds == 0f
+            && walker.CurrentSpeed >= 0f && walker.CurrentSpeed <= .15f && Time.timeScale > 0f && Time.deltaTime > 0f
+            && !stationWaterOverlayAtFrameStart && !OtherOverlayOpen && !IsHudPanelOpen
+            && keyboard != null && keyboard == activeKeyboard && stationWaterKey != null
+            && !AxisPressed(forwardKey, keyboard.upArrowKey) && !AxisPressed(backwardKey, keyboard.downArrowKey)
+            && !AxisPressed(leftKey, keyboard.leftArrowKey) && !AxisPressed(rightKey, keyboard.rightArrowKey);
+
+        private void LateUpdate()
+        {
+            Keyboard keyboard = Keyboard.current;
+            if (stationWaterKey == null || !stationWaterKey.wasPressedThisFrame || !CanChooseStationWater(keyboard)
+                || keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed
+                || keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed
+                || keyboard.leftMetaKey.isPressed || keyboard.rightMetaKey.isPressed
+                || keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed
+                || keyboard.f5Key.wasPressedThisFrame || keyboard.f6Key.wasPressedThisFrame || keyboard.f9Key.wasPressedThisFrame
+                || keyboard.digit1Key.wasPressedThisFrame || keyboard.digit2Key.wasPressedThisFrame
+                || keyboard.escapeKey.wasPressedThisFrame || keyboard.backspaceKey.wasPressedThisFrame
+                || (restKey?.wasPressedThisFrame ?? false) || (drinkKey?.wasPressedThisFrame ?? false)
+                || (resetKey?.wasPressedThisFrame ?? false) || (viewKey?.wasPressedThisFrame ?? false)
+                || (Mouse.current?.leftButton.wasPressedThisFrame ?? false))
+                return;
+
+            // No shared statusNotice: survival, VT-01, F refill and E rest keep their warning/action precedence.
+            survival.SwitchStationWaterQuantity();
+            stationWaterConfirmUntil = Time.unscaledTime + 2.5f;
+        }
+
+        internal string StationWaterCueText
+        {
+            get
+            {
+                if (!CanChooseStationWater(Keyboard.current)) return null;
+                if (Time.unscaledTime >= stationWaterConfirmUntil)
+                    return stationWaterKey.displayName.ToUpperInvariant() + " · Nước";
+                return survival.WaterBottle.RemainingSips == WaterBottleState.LightSips ? "Nhẹ 1/3" : "Đầy 3/3";
+            }
         }
 
         private void ReadMotionInputs(Keyboard keyboard)
@@ -676,6 +724,21 @@ namespace TrekkingOnline.Prototype
                 || hudPanelKey == minimapKey || hudPanelKey == keyboard.jKey || hudPanelKey == keyboard.gKey
                 || hudPanelKey == keyboard.tabKey || hudPanelKey == keyboard.escapeKey)
                 hudPanelKey = null;
+
+            stationWaterKey = keyboard.FindKeyOnCurrentKeyboardLayout("b") ?? keyboard.bKey;
+            if (stationWaterKey == mapKey || stationWaterKey == resetKey || stationWaterKey == viewKey
+                || stationWaterKey == restKey || stationWaterKey == drinkKey || stationWaterKey == conditionKey
+                || stationWaterKey == forwardKey || stationWaterKey == backwardKey || stationWaterKey == leftKey
+                || stationWaterKey == rightKey || stationWaterKey == guideKey || stationWaterKey == opacityKey
+                || stationWaterKey == minimapKey || stationWaterKey == hudPanelKey
+                || stationWaterKey == keyboard.tKey || stationWaterKey == keyboard.FindKeyOnCurrentKeyboardLayout("t")
+                || stationWaterKey == keyboard.jKey || stationWaterKey == keyboard.FindKeyOnCurrentKeyboardLayout("j")
+                || stationWaterKey == keyboard.gKey || stationWaterKey == keyboard.FindKeyOnCurrentKeyboardLayout("g")
+                || stationWaterKey == keyboard.tabKey || stationWaterKey == keyboard.escapeKey
+                || stationWaterKey == keyboard.backspaceKey || stationWaterKey == keyboard.f5Key
+                || stationWaterKey == keyboard.f6Key || stationWaterKey == keyboard.f9Key
+                || stationWaterKey == keyboard.digit1Key || stationWaterKey == keyboard.digit2Key)
+                stationWaterKey = null;
         }
 
         private Vector2 ReadMovement(Keyboard keyboard)
@@ -762,6 +825,10 @@ namespace TrekkingOnline.Prototype
                     clipped |= DrawAction(4, drinkLabel, "F", HudIcon.Water, refillReady,
                         badgeCount: bottle.RemainingSips.ToString(),
                         iconAccent: !bottle.IsEmpty ? new Color(0.32f, 0.72f, 0.90f, 1f) : PrototypeHud.FlagRed);
+                    string stationCue = StationWaterCueText;
+                    if (stationCue != null)
+                        clipped |= DrawPlaceCue(ButtonRect(4), stationCue, strong: true,
+                            selected: Time.unscaledTime < stationWaterConfirmUntil, out _);
                     clipped |= DrawAction(5, survival.IsConditionPanelOpen ? "Đóng" : "Chỉ số", "C", HudIcon.Condition, survival.IsConditionPanelOpen);
                 }
             }
@@ -1036,15 +1103,21 @@ namespace TrekkingOnline.Prototype
                 return false;
             }
 
+            bool strong = cue == PrototypeSurvival.PlaceCue.Here || cue == PrototypeSurvival.PlaceCue.Tent;
+            bool clipped = DrawPlaceCue(slot, text, strong, resting, out Rect rect);
+            RestCueRect = rect;
+            return clipped;
+        }
+
+        private bool DrawPlaceCue(Rect slot, string text, bool strong, bool selected, out Rect tab)
+        {
             float scale = PrototypeHud.Scale;
             float textW = cueStyle.CalcSize(new GUIContent(text)).x;
             float h = Mathf.Round(20f * scale);
             // Stays within the slot's width and sits on the dock's top edge, clear of the key badge and neighbours.
             float w = Mathf.Min(Mathf.Round(textW + 14f * scale), slot.width);
-            Rect tab = new(Mathf.Round(slot.center.x - w * .5f), Mathf.Round(DockRect.y - h + 1f), w, h);
-            RestCueRect = tab;
-            bool strong = cue == PrototypeSurvival.PlaceCue.Here || cue == PrototypeSurvival.PlaceCue.Tent;
-            Color fill = strong && resting ? new Color(.125f, .073f, .008f, .97f) : PrototypeHud.BackgroundDeep;
+            tab = new Rect(Mathf.Round(slot.center.x - w * .5f), Mathf.Round(DockRect.y - h + 1f), w, h);
+            Color fill = strong && selected ? new Color(.125f, .073f, .008f, .97f) : PrototypeHud.BackgroundDeep;
             Color border = strong ? PrototypeHud.Accent : PrototypeHud.WarmBorderStrong;
             PrototypeHud.DrawRoundedPanel(tab, fill, border, Mathf.Round(h * .5f), strong ? 1.4f : 1f);
             cueStyle.normal.textColor = strong ? PrototypeHud.Accent : PrototypeHud.Cream;

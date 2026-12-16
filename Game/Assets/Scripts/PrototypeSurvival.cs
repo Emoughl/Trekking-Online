@@ -62,6 +62,7 @@ namespace TrekkingOnline.Prototype
         public float Fatigue { get; private set; }
         public float Hydration { get; private set; } = 100f;
         public WaterBottleState WaterBottle => inventory.WaterBottle;
+        internal void SwitchStationWaterQuantity() => inventory.SwitchStationWaterQuantity();
         public bool IsResting { get; private set; }
         public bool IsConditionPanelOpen { get; private set; }
         public bool IsAtRestSpot { get; private set; }
@@ -359,7 +360,9 @@ namespace TrekkingOnline.Prototype
             };
 
             float exertion = baseExertion * walker.CurrentSurfaceExertion;
-            Stamina = Mathf.Max(0f, Stamina - exertion * dt);
+            // Weight of the real remaining water only affects the stamina cost of moving. Full x1 keeps the original
+            // calculation; fatigue, water loss, recovery, movement speed and terrain handling keep their existing inputs.
+            Stamina = Mathf.Max(0f, Stamina - (exertion * WaterBottle.MovingStaminaFactor) * dt);
             float fatigueScale = IsExhausted ? 0.24f : 0.16f;
             Fatigue = Mathf.Min(100f, Fatigue + exertion * fatigueScale * dt);
             float hydrationDrain = 0.20f + exertion * 0.08f;
