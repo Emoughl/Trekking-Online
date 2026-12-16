@@ -9,6 +9,11 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Vòng khám phá hai cầu ở ValleyTrail
+
+- Thêm cầu gỗ thứ hai để băng sang bờ bên kia rồi quay về lối thoải trước trại. Giữ nguyên cầu cũ, địa hình, tuyến chọn, bản đồ, GPS và các mốc hành trình. Đây vẫn là nhánh khám phá tùy chọn.
+- **Kiểm thử:** 66/66 Play Mode: đi cả vòng theo hai chiều trong ca khô và ca mưa, kiểm tra mặt cầu và lối lên xuống, không lấy thêm nước trên hai cầu, bờ suối cũ vẫn lấy được. Chưa kiểm tải lại từ bản lưu giữa cầu mới.
+
 ### 2026-12-16 — Trượt nhẹ khi chạy xuống dốc đá ướt
 
 - Đoạn đá ướt ở lối dốc ValleyTrail cảnh báo khi chạy xuống dốc trong mưa đủ mạnh. Nếu tiếp tục giữ Shift, người chơi có thể trượt nhẹ thoáng qua; nhả phím hoặc hướng lên dốc để lấy lại kiểm soát. Đi bộ, đường khô và cầu gỗ không có hiệu ứng trượt.

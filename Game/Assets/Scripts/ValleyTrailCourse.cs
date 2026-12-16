@@ -27,7 +27,9 @@ namespace TrekkingOnline.Prototype
         [SerializeField] private Material timberMaterial;
         [Header("Creek footbridge (prototype, developer config)")]
         [SerializeField] private bool creekBridgeEnabled = true;
+        [SerializeField] private bool creekReturnBridgeEnabled = true;
         private bool creekBridgeBuilt;
+        private bool creekReturnBridgeBuilt;
         private readonly List<Mesh> sceneryMeshes = new();
 
         [Header("Trail & Map Tuning")]
@@ -252,6 +254,14 @@ namespace TrekkingOnline.Prototype
                     new ValleyCreekBanks(valleyTerrain).Populate(creek, creekBankMaterial, meadowMaterial, sceneryMeshes);
             }
 
+            // Optional physical loop only. Never advertise or reroute a player onto the return link from here.
+            if (creekBridgeBuilt && creekReturnBridgeEnabled && player.TryGetComponent(out CharacterController hiker)
+                && ValleyCreekBridge.ReturnSiteIsClear(valleyTerrain, hiker, resolvedGentleTrail))
+            {
+                ValleyCreekBridge.BuildReturnLink(scenery, timberMaterial, valleyTerrain, sceneryMeshes);
+                creekReturnBridgeBuilt = true;
+            }
+
             if (wetRockLayer >= 0 && valleyTerrain.TryGetComponent(out TerrainCollider walkableTerrain))
                 player.ConfigureWetRock(walkableTerrain, IsExposedAuthoredRock,
                     () => weather.IsSheltered ? 0d : weather.Model.Intensity01);
@@ -271,9 +281,13 @@ namespace TrekkingOnline.Prototype
             return valleyTerrain.SampleHeight(new Vector3(x, 0f, z)) + valleyTerrain.transform.position.y;
         }
 
+        private bool IsOnBuiltCreekDeck(Vector3 position) =>
+            (creekBridgeBuilt && ValleyCreekBridge.IsOnDeck(position))
+            || (creekReturnBridgeBuilt && ValleyCreekBridge.IsOnReturnDeck(position));
+
         private PrototypeWalker.SurfaceInfo SampleSurface(Vector3 worldPosition)
         {
-            if (creekBridgeBuilt && ValleyCreekBridge.IsOnDeck(worldPosition))
+            if (IsOnBuiltCreekDeck(worldPosition))
             {
                 // Timber, not the meadow under it: normal pace, still off the marked trail.
                 return new PrototypeWalker.SurfaceInfo("Cầu gỗ", 1f, 1f, isOffTrail: true);
@@ -418,10 +432,10 @@ namespace TrekkingOnline.Prototype
             {
                 return true;
             }
-            // The creek band is XZ-only; the footbridge deck is ~2 m above the water, so no refill from on top of it.
+            // The creek band is XZ-only; neither raised deck is a refill source. Original banks remain available.
             return ValleyTrailLayout.HasCreek(worldPosition.z)
                 && Mathf.Abs(worldPosition.x - CreekCenterX(worldPosition.z)) <= CreekWaterReach
-                && !(creekBridgeBuilt && ValleyCreekBridge.IsOnDeck(worldPosition));
+                && !IsOnBuiltCreekDeck(worldPosition);
         }
 
         private Vector3 SnapToTerrain(Vector3 position)

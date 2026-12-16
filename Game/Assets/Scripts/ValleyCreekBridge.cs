@@ -117,6 +117,176 @@ namespace TrekkingOnline.Prototype
             }
         }
 
+        // Separate optional geometry for the surveyed return crossing. The original site, mesh and collider code above
+        // are deliberately unchanged. These are game-space dimensions, not a walkway construction design.
+        private const float ReturnZ = -58f;
+        private const float ReturnWest = 66.161f;
+        private const float ReturnEast = 85.161f;
+        private const float ReturnTop = 30.75f;
+        private const float ReturnSillWest = 62.961f;
+        private const float ReturnSillEast = 86.561f;
+        private const float ReturnBeamY = ReturnTop - .38f;
+        private const float ReturnBentWest = 69.861f;
+        private const float ReturnBentEast = 81.461f;
+        private static readonly Vector2[] ReturnWestWalk =
+        {
+            new(ReturnWest + .8f, ReturnZ), new(61.961f, ReturnZ), new(54f, -55.75f), new(51.44507f, -51.034424f)
+        };
+        private static readonly Vector2[] ReturnEastWalk =
+        {
+            new(ReturnEast - .8f, ReturnZ), new(87.561f, ReturnZ), new(83.823f, DeckZ)
+        };
+
+        internal static bool IsOnReturnDeck(Vector3 p) =>
+            p.x >= ReturnSillWest - .5f && p.x <= ReturnSillEast + .5f && Mathf.Abs(p.z - ReturnZ) <= HalfWidth + .5f
+            && p.y >= ReturnTop - .6f && p.y <= ReturnTop + 1.5f;
+
+        internal static bool ReturnSiteIsClear(Terrain terrain, CharacterController hiker, Vector3[] originalGentle)
+        {
+            if (terrain == null || terrain.terrainData == null || hiker == null ||
+                !terrain.TryGetComponent(out TerrainCollider ground) || !ground.enabled || ground.terrainData != terrain.terrainData ||
+                !ValleyTrailLayout.HasCreek(ReturnZ) ||
+                Mathf.Abs(ValleyTrailLayout.CreekCenterX(ReturnZ) - 75.661f) > .05f ||
+                Mathf.Abs(ValleyTrailLayout.CreekWaterY(ReturnZ) - 28.975f) > .05f)
+                return false;
+            Vector3 scale = hiker.transform.lossyScale;
+            float radius = hiker.radius * Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.z));
+            float height = hiker.height * Mathf.Abs(scale.y);
+            float corridor = radius + .20f;
+            // Meet the current capsule and retain a safety margin against its real slope and step limits.
+            float slope = Mathf.Min(37f, hiker.slopeLimit - 5f);
+            float step = Mathf.Min(.15f, hiker.stepOffset * .5f);
+            if (!(radius >= .30f && corridor <= .85f && height >= 2f * radius && height <= 2.5f &&
+                slope >= 25f && step >= .08f)) return false;
+            bool existingTie = false;
+            if (originalGentle != null)
+            {
+                Vector2 tie = ReturnWestWalk[ReturnWestWalk.Length - 1];
+                foreach (Vector3 oldPoint in originalGentle)
+                    if ((new Vector2(oldPoint.x, oldPoint.z) - tie).sqrMagnitude < .25f)
+                    {
+                        existingTie = true;
+                        break;
+                    }
+            }
+            if (!existingTie) return false;
+            // A visible plank must stay clear, sills bury at both ends, and the middle must stay above creek/bed.
+            for (float z = ReturnZ - HalfWidth; z <= ReturnZ + HalfWidth + .001f; z += .2f)
+            {
+                if (Ground(terrain, ReturnSillWest, z) < ReturnTop + .05f ||
+                    Ground(terrain, ReturnSillEast, z) < ReturnTop + .05f ||
+                    ReturnTop - ValleyTrailLayout.CreekWaterY(z) < 1.5f)
+                    return false;
+                for (int i = 0; i <= 76; i++)
+                    if (Ground(terrain, Mathf.Lerp(ReturnWest, ReturnEast, i / 76f), z) > ReturnTop - .02f)
+                        return false;
+                for (int i = 0; i <= 48; i++)
+                    if (Ground(terrain, Mathf.Lerp(ReturnBentWest, ReturnBentEast, i / 48f), z) > ReturnBeamY - .3f)
+                        return false;
+            }
+
+            // One spawn-time scene query. Procedural dressing has already been added; only collision-capable obstacles count.
+            Physics.SyncTransforms();
+            Collider[] hits = new Collider[12];
+            return ReturnWalkIsClear(terrain, ground, hiker, ReturnWestWalk, radius, height, corridor, slope, step, hits)
+                && ReturnWalkIsClear(terrain, ground, hiker, ReturnEastWalk, radius, height, corridor, slope, step, hits);
+        }
+
+        private static bool ReturnWalkIsClear(Terrain terrain, TerrainCollider ground, CharacterController hiker,
+            Vector2[] path, float radius, float height, float halfWidth, float slope, float maxStep, Collider[] hits)
+        {
+            float maxRisePerMeter = Mathf.Tan(slope * Mathf.Deg2Rad);
+            float minNormalY = Mathf.Cos(slope * Mathf.Deg2Rad);
+            for (int leg = 1; leg < path.Length; leg++)
+            {
+                Vector2 a = path[leg - 1], b = path[leg], delta = b - a;
+                float span = delta.magnitude;
+                if (span <= .001f) return false;
+                Vector2 normal = new Vector2(-delta.y, delta.x) * (halfWidth / span);
+                int steps = Mathf.CeilToInt(span / .18f);
+                float permittedRise = Mathf.Min(maxStep, maxRisePerMeter * span / steps);
+                for (int lane = -3; lane <= 3; lane++)
+                {
+                    float previous = 0f;
+                    for (int i = 0; i <= steps; i++)
+                    {
+                        Vector2 p = Vector2.Lerp(a, b, i / (float)steps) + normal * (lane / 3f);
+                        float y = Ground(terrain, p.x, p.y);
+                        bool deck = p.x >= ReturnSillWest && p.x <= ReturnSillEast && Mathf.Abs(p.y - ReturnZ) <= HalfWidth
+                            && y <= ReturnTop;
+                        if (deck) y = ReturnTop;
+                        else if (!TerrainNormalIsWalkable(terrain, p, minNormalY)) return false;
+                        if (!(y >= ValleyTrailLayout.CreekWaterY(p.y) + .25f) ||
+                            (i > 0 && Mathf.Abs(y - previous) > permittedRise + .004f)) return false;
+                        previous = y;
+                        if (lane != 0) continue;
+                        // Reserve the hiker's real centerline hull, plus clearance. The surveyed terrain is checked above.
+                        Vector3 sole = new Vector3(p.x, y + .08f, p.y);
+                        int found = Physics.OverlapCapsuleNonAlloc(sole + Vector3.up * radius,
+                            sole + Vector3.up * (height - radius), radius + .04f, hits,
+                            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                        if (found == hits.Length) return false; // Saturation cannot prove clearance.
+                        for (int hit = 0; hit < found; hit++)
+                            if (hits[hit] != null && hits[hit] != ground && hits[hit] != hiker)
+                                return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        private static bool TerrainNormalIsWalkable(Terrain terrain, Vector2 point, float minNormalY)
+        {
+            Vector3 origin = terrain.transform.position, size = terrain.terrainData.size;
+            float u = (point.x - origin.x) / size.x, v = (point.y - origin.z) / size.z;
+            return u >= 0f && u <= 1f && v >= 0f && v <= 1f
+                && terrain.terrainData.GetInterpolatedNormal(u, v).y >= minNormalY;
+        }
+
+        internal static void BuildReturnLink(Transform parent, Material timber, Terrain terrain, List<Mesh> owned)
+        {
+            var root = new GameObject("Creek Return Footbridge");
+            root.transform.SetParent(parent, false);
+            var mesh = new BoxMesh();
+            const float plank = .26f, gap = .025f, plankBase = ReturnTop - .10f, railTop = ReturnTop + 1.05f;
+            for (float x = ReturnWest; x < ReturnEast - .01f; x += plank + gap)
+                mesh.Box(x, Mathf.Min(x + plank, ReturnEast), plankBase, ReturnTop, ReturnZ - HalfWidth, ReturnZ + HalfWidth);
+            mesh.Box(ReturnSillWest, ReturnWest, ReturnBeamY, ReturnTop, ReturnZ - HalfWidth, ReturnZ + HalfWidth);
+            mesh.Box(ReturnEast, ReturnSillEast, ReturnBeamY, ReturnTop, ReturnZ - HalfWidth, ReturnZ + HalfWidth);
+            float railWest = ReturnWest + .225f, railEast = ReturnEast - .225f;
+            foreach (float side in new[] { -1f, 1f })
+            {
+                float bz = ReturnZ + side * BeamZ, rz = ReturnZ + side * RailZ;
+                mesh.Box(ReturnWest - .5f, ReturnEast + .5f, ReturnBeamY, plankBase, bz - .11f, bz + .11f);
+                for (int i = 0; i < 9; i++)
+                {
+                    float x = Mathf.Lerp(railWest, railEast, i / 8f);
+                    mesh.Box(x - .05f, x + .05f, ReturnTop, railTop - .02f, rz - .05f, rz + .05f);
+                }
+                mesh.Box(railWest - .05f, railEast + .05f, railTop - .09f, railTop, rz - .045f, rz + .045f);
+                mesh.Box(railWest, railEast, ReturnTop + .47f, ReturnTop + .53f, rz - .035f, rz + .035f);
+                foreach (float x in new[] { ReturnBentWest, ReturnBentEast })
+                    mesh.Box(x - .09f, x + .09f, Ground(terrain, x, bz) - .25f, ReturnBeamY - .2f, bz - .09f, bz + .09f);
+                Collider(root.transform, side < 0 ? "South Rail Collider" : "North Rail Collider",
+                    new Vector3((railWest + railEast) * .5f, (ReturnTop + railTop) * .5f, rz),
+                    new Vector3(railEast - railWest + .1f, railTop - ReturnTop, .12f));
+            }
+            foreach (float x in new[] { ReturnBentWest, ReturnBentEast })
+                mesh.Box(x - .11f, x + .11f, ReturnBeamY - .2f, ReturnBeamY, ReturnZ - 1.05f, ReturnZ + 1.05f);
+            Mesh built = mesh.ToMesh("CreekReturnFootbridge");
+            owned.Add(built);
+            var visual = new GameObject("Footbridge Timber");
+            visual.transform.SetParent(root.transform, false);
+            visual.AddComponent<MeshFilter>().sharedMesh = built;
+            var renderer = visual.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = timber;
+            renderer.shadowCastingMode = ShadowCastingMode.On;
+            Collider(root.transform, "Deck Collider", new Vector3((ReturnSillWest + ReturnSillEast) * .5f,
+                (ReturnBeamY + ReturnTop) * .5f, ReturnZ),
+                new Vector3(ReturnSillEast - ReturnSillWest, ReturnTop - ReturnBeamY, HalfWidth * 2f));
+        }
+
+
         private static void Collider(Transform parent, string name, Vector3 center, Vector3 size)
         {
             var obj = new GameObject(name);
