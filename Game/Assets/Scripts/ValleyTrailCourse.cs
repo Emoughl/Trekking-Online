@@ -345,6 +345,8 @@ namespace TrekkingOnline.Prototype
                 {
                     ValleyWetRockScrape scrape = ValleyWetRockScrape.Create(transform, listener);
                     player.ConfigureWetRock(walkableTerrain, IsExposedAuthoredRock, exposedRain, scrape);
+                    ValleyWetRockSheen.TryCreate(scenery != null ? scenery : transform, valleyTerrain,
+                        surfaceWeights, wetRockLayer, weather);
                 }
                 player.SetFootfalls(ValleyTrailFootfalls.Create(transform, listener, valleyTerrain, walkableTerrain,
                     scenery, creekBridgeBuilt, creekReturnBridgeBuilt, surfaceWeights, IsExposedAuthoredRock, exposedRain));
