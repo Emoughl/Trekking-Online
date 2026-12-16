@@ -102,6 +102,7 @@ namespace TrekkingOnline.Prototype
         private Bounds gentleSection;
         private Vector3[] directCorridor;
         private Vector3[] gentleCorridor;
+        internal ValleyCreekGuide CreekGuide { get; set; }
         private float corridorHalfWidth;
         private Vector3 previousPosition;
         private double? startedAt;
@@ -323,7 +324,8 @@ namespace TrekkingOnline.Prototype
             // The existing map/GPS sees PlannedTrail; keys never touch the physical route classification or trip state.
             PlannedTrail = requested;
             if (survival != null && survival.UrgentAlert == null)
-                survival.ShowHudNotice(requested == Trail.Direct ? "Đã chọn lối dốc" : "Đã chọn lối thoải ven suối");
+                survival.ShowHudNotice(requested == Trail.Direct ? "Đã chọn lối dốc"
+                    : CreekGuide != null ? "Lối thoải qua hai cầu" : "Đã chọn lối thoải ven suối");
         }
 
         private void LateUpdate()
@@ -460,6 +462,13 @@ namespace TrekkingOnline.Prototype
             HasTrailComparison = true;
         }
 
+        private float TrailHeight(Vector3[] trail, float x, float z)
+        {
+            float ground = fieldMap.SampleTerrainHeight(x, z);
+            return CreekGuide != null && trail == CreekGuide.Trail
+                ? CreekGuide.WalkingHeight(x, z, ground) : ground;
+        }
+
         private TrailComparison MeasureTrail(Vector3[] trail, int branchStart)
         {
             float total = 0f;
@@ -471,13 +480,13 @@ namespace TrekkingOnline.Prototype
                 if (i > branchStart) branch += segment;
             }
 
-            // Terrain height every metre along the branch, then the steepest rise over any 10 m of it.
+            // Walking height every metre along the branch, then the steepest rise over any 10 m of it.
             int steps = Mathf.Max(1, Mathf.CeilToInt(branch));
             var heights = new float[steps + 1];
             for (int k = 0; k <= steps; k++)
             {
                 Vector2 p = PointAlong(trail, branchStart, Mathf.Min(branch, k));
-                heights[k] = fieldMap.SampleTerrainHeight(p.x, p.y);
+                heights[k] = TrailHeight(trail, p.x, p.y);
             }
             int window = Mathf.Min(steps, Mathf.RoundToInt(GradeWindowMeters));
             float maxGrade = 0f;
@@ -538,7 +547,7 @@ namespace TrekkingOnline.Prototype
                 float t = Mathf.Clamp01((targetDist - cumulative[seg - 1]) / segLen);
                 float x = Mathf.Lerp(trail[seg - 1].x, trail[seg].x, t);
                 float z = Mathf.Lerp(trail[seg - 1].z, trail[seg].z, t);
-                float h = fieldMap.SampleTerrainHeight(x, z) - trailheadBaseY;
+                float h = TrailHeight(trail, x, z) - trailheadBaseY;
                 samples[s] = h;
                 if (h < minRel) minRel = h;
                 if (h > maxRel) maxRel = h;
@@ -724,7 +733,7 @@ namespace TrekkingOnline.Prototype
             string stageText = ReturnedToTrailhead ? "Đã hoàn thành"
                 : planning ? "Chọn lối đi"
                 : ReachedDestination ? $"Lượt về · {trailLabel}"
-                : showJunctionChoice ? "Ngã rẽ · 1 Dốc / 2 Ven suối"
+                : showJunctionChoice ? (CreekGuide != null ? "Ngã rẽ · 1 Dốc / 2 Qua cầu" : "Ngã rẽ · 1 Dốc / 2 Ven suối")
                 : $"Lượt đi · {trailLabel}";
             Rect stageRect = new(x, y, innerW, subH);
             PrototypeHud.DrawShadowLabel(stageRect, stageText, caption);
@@ -1271,7 +1280,7 @@ namespace TrekkingOnline.Prototype
                 // Credit the closest centreline that passes the corridor test (half-width and 3.5 m height). Where the
                 // corridors overlap and both centrelines are about equally close, the spot is shared: neither counts.
                 float direct = ClosestCorridorDistance(position, directCorridor, corridorHalfWidth);
-                float gentle = ClosestCorridorDistance(position, gentleCorridor, corridorHalfWidth);
+                float gentle = GentleCorridorDistance(position);
                 if (direct < 0f)
                 {
                     return gentle < 0f ? Trail.None : Trail.Gentle;
@@ -1291,6 +1300,15 @@ namespace TrekkingOnline.Prototype
                 return Trail.Direct;
             }
             return gentleSection.Contains(position) ? Trail.Gentle : Trail.None;
+        }
+
+        // Measure both physical corridors independently; never join the summit back to the creek.
+        private float GentleCorridorDistance(Vector3 position)
+        {
+            float bank = ClosestCorridorDistance(position, gentleCorridor, corridorHalfWidth);
+            if (CreekGuide == null || !CreekGuide.CanFollow(position, corridorHalfWidth)) return bank;
+            float crossing = ClosestCorridorDistance(position, CreekGuide.Crossing, corridorHalfWidth);
+            return crossing >= 0f && (bank < 0f || crossing < bank) ? crossing : bank;
         }
 
         // Horizontal distance to the closest centreline segment within the corridor half-width whose height is within

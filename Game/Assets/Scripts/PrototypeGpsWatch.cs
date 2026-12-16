@@ -403,6 +403,12 @@ namespace TrekkingOnline.Prototype
             }
 
             float limit = routeFixLatched ? StayLateralMeters : EnterLateralMeters;
+            ValleyCreekGuide guide = route != null ? route.CreekGuide : null;
+            if (guide != null && fieldMap.ActiveTrailPoints == guide.Trail && !guide.CanFollow(position, limit))
+            {
+                ClearRouteDistance(RouteDistanceStatus.OffRoute);
+                return;
+            }
             TrailPathLocator.Result fix = locator.Locate(position, limit, RouteVerticalMeters, out float along, out float lateral);
             if (fix != TrailPathLocator.Result.OnPath)
             {

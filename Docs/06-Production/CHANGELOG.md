@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Lối số 2 dẫn qua hai cầu ValleyTrail
+
+- Khi cả hai cầu đã được dựng, lối số 2 dẫn qua hai cầu, nối lại lối tới trại. Bản đồ M, GPS G và biểu đồ cao độ dùng cùng một tuyến; GPS tính theo mặt cầu thay vì lòng suối. Nếu thiếu cầu, lối số 2 giữ tuyến ven bờ cũ.
+- Vẫn đi được lối ven bờ cũ; giữ nguyên vị trí mốc hành trình và điểm lấy nước. Việc sang cầu không tự cộng mốc hay phần thưởng.
+- **Kiểm thử:** 143/143 Play Mode, gồm đi bộ qua hai cầu trong mưa, xác nhận GPS/bản đồ/cao độ và thử tuyến dự phòng khi tắt cầu thứ hai. Bài kiểm thử trọn chuyến sau tích hợp thực hiện riêng.
+
 ### 2026-12-16 — Áo ướt làm chậm hồi thể lực ngoài trời
 
 - Áo ngoài ướt đẫm làm chậm hồi thể lực tối đa 20% khi nghỉ, đứng yên hoặc đi chậm ở địa hình phù hợp. Hết mưa vẫn hồi chậm nếu áo còn ướt. Dưới mái trú, tốc độ hồi trở lại mức bình thường, nhưng áo khô dần.

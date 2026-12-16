@@ -30,6 +30,7 @@ namespace TrekkingOnline.Prototype
         [SerializeField] private bool creekReturnBridgeEnabled = true;
         private bool creekBridgeBuilt;
         private bool creekReturnBridgeBuilt;
+        private ValleyCreekGuide creekGuide;
         private readonly List<Mesh> sceneryMeshes = new();
 
         [Header("Trail & Map Tuning")]
@@ -225,7 +226,7 @@ namespace TrekkingOnline.Prototype
                 fieldMap.SetRestSpot(new Vector3(rest.x, SampleGroundHeight(rest.x, rest.y), rest.y));
                 survival.SetPlaceHints(CampCue, p => campRestEnabled && ValleyCampsite.IsInRestArea(p) ? "ghế khu trại" : null);
             }
-            // Optional timber footbridge over the creek, off the Gentle trail. Only where the terrain still matches its site.
+            // Optional timber footbridge over the creek, off the original bank trail. Only where the terrain still matches its site.
             if (creekBridgeEnabled && timberMaterial != null && scenery != null && ValleyCreekBridge.SiteIsClear(valleyTerrain))
             {
                 ValleyCreekBridge.Build(scenery, timberMaterial, valleyTerrain, sceneryMeshes);
@@ -257,12 +258,24 @@ namespace TrekkingOnline.Prototype
                     new ValleyCreekBanks(valleyTerrain).Populate(creek, creekBankMaterial, meadowMaterial, sceneryMeshes);
             }
 
-            // Optional physical loop only. Never advertise or reroute a player onto the return link from here.
+            // The original Gentle alignment is still the source for the two physical site checks.
             if (creekBridgeBuilt && creekReturnBridgeEnabled && player.TryGetComponent(out CharacterController hiker)
                 && ValleyCreekBridge.ReturnSiteIsClear(valleyTerrain, hiker, resolvedGentleTrail))
             {
                 ValleyCreekBridge.BuildReturnLink(scenery, timberMaterial, valleyTerrain, sceneryMeshes);
                 creekReturnBridgeBuilt = true;
+            }
+
+            // Publish once before Start (profile/GPS caches), without rebuilding relief or moving
+            // the already surveyed refill marker. Keep the original west-bank line walkable.
+            if (creekBridgeBuilt && creekReturnBridgeBuilt)
+            {
+                creekGuide = ValleyCreekGuide.FromScene(scenery, resolvedGentleTrail, SampleGroundHeight);
+                if (creekGuide != null)
+                {
+                    route.CreekGuide = creekGuide;
+                    fieldMap.SetTrails(resolvedDirectTrail, creekGuide.Trail);
+                }
             }
 
             if (wetRockLayer >= 0 && valleyTerrain.TryGetComponent(out TerrainCollider walkableTerrain))
@@ -292,8 +305,8 @@ namespace TrekkingOnline.Prototype
         {
             if (IsOnBuiltCreekDeck(worldPosition))
             {
-                // Timber, not the meadow under it: normal pace, still off the marked trail.
-                return new PrototypeWalker.SurfaceInfo("Cầu gỗ", 1f, 1f, isOffTrail: true);
+                bool guided = creekGuide != null && creekGuide.CanFollow(worldPosition, onTrailSurfaceHalfWidth);
+                return new PrototypeWalker.SurfaceInfo("Cầu gỗ", 1f, 1f, isOffTrail: !guided);
             }
             if (HorizontalDistance(worldPosition, resolvedTrailhead) <= 7.5f)
             {
@@ -312,6 +325,11 @@ namespace TrekkingOnline.Prototype
                     ? new PrototypeWalker.SurfaceInfo("Đường đất", 1f, 1f, isOffTrail: false)
                     : new PrototypeWalker.SurfaceInfo("Đường sỏi", 1f, 1f, isOffTrail: false);
             }
+
+            // The two approaches and connecting bank are guided, not repainted gravel.
+            if (creekGuide != null && creekGuide.CanFollow(worldPosition, onTrailSurfaceHalfWidth)
+                && DistanceToPolylineXZ(worldPosition, creekGuide.Crossing) <= onTrailSurfaceHalfWidth)
+                return new PrototypeWalker.SurfaceInfo(OffTrailLabel(worldPosition), 1f, 1f, isOffTrail: false);
 
             return new PrototypeWalker.SurfaceInfo(OffTrailLabel(worldPosition), 0.84f, 1.25f, isOffTrail: true);
         }
