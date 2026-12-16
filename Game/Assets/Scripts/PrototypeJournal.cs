@@ -15,6 +15,21 @@ namespace TrekkingOnline.Prototype
         private PrototypeFieldMap fieldMap;
         private PrototypeSurvival survival;
         private ExpeditionJournalStore store;
+        // Optional read-only display history. Never consulted by completion, F9, retirement or rewards (they use Entry).
+        private ExpeditionJournalHistory history;
+        private PrototypeControls controls;
+        private int historyPage; // 0 = the authoritative latest receipt (default); k = k-th most recent earlier trip
+        private Rect olderRect, newerRect;
+        private ExpeditionJournalHistory.ArchiveResult? lastArchiveResult;
+        // What the last repaint that drew the history buttons was laid out for. A click counts only while all of it
+        // still holds; any close, reopen, page, history, screen, HUD-scale or panel-position change makes it inert.
+        private struct NavPaint
+        {
+            public int OpenEpoch, Page, Count, Width, Height;
+            public float Scale, Top;
+        }
+        private NavPaint navPaint;
+        private int openEpoch;
         private int recordedCompletion;
         private int committedBeforeEvent = -1;
         private ActiveTripStore.SurveyReceipt? surveyReceipt;
@@ -44,6 +59,8 @@ namespace TrekkingOnline.Prototype
         public int SaveCount { get; private set; }
         public int RejectedCompletionCount { get; private set; }
         public string LastSaveError { get; private set; }
+        public ExpeditionJournalHistory.LoadState HistoryState => history != null ? history.State : ExpeditionJournalHistory.LoadState.Empty;
+        internal int HistoryPage => historyPage;
         public bool SurveyReceiptReadable => surveyReceiptReadable;
         public bool SurveyCompleted => surveyReceiptReadable && surveyReceipt.HasValue;
         // Null means unreadable, not a zero balance. Only a validated immutable receipt yields credit.
@@ -78,6 +95,15 @@ namespace TrekkingOnline.Prototype
             if (store.State == ExpeditionJournalStore.LoadState.Unreadable)
             {
                 Debug.LogWarning("Expedition journal: saved file could not be read; it is kept unchanged.");
+            }
+            history = new ExpeditionJournalHistory(root);
+            history.Load();
+            historyPage = 0;
+            lastArchiveResult = null;
+            ClearNavRects();
+            if (history.State == ExpeditionJournalHistory.LoadState.Unreadable)
+            {
+                Debug.LogWarning("Expedition journal: trip history could not be read; it is kept unchanged and hidden.");
             }
 
             if (route != null)
@@ -150,15 +176,109 @@ namespace TrekkingOnline.Prototype
 
         private bool WriteCompletedEntry(ExpeditionJournalEntry entry)
         {
+            // Only a readable latest receipt can become history; an unreadable file is preserved by the store as before.
+            ExpeditionJournalEntry replaced = store.State == ExpeditionJournalStore.LoadState.Loaded ? store.Entry : null;
             if (store.TrySave(entry, out string error))
             {
                 SaveCount++;
                 LastSaveError = null;
+                ArchiveReplacedReceipt(replaced, entry);
                 return true;
             }
             LastSaveError = error;
             Debug.LogWarning($"Expedition journal: could not save the completed round trip ({error}).");
             return false;
+        }
+
+        // After the newer receipt is durable. Best effort and isolated: its outcome never changes the completion result.
+        private void ArchiveReplacedReceipt(ExpeditionJournalEntry replaced, ExpeditionJournalEntry current)
+        {
+            if (replaced == null || history == null) return;
+            try
+            {
+                ExpeditionJournalHistory.ArchiveResult result = history.TryArchive(replaced, current);
+                lastArchiveResult = result;
+                if (result == ExpeditionJournalHistory.ArchiveResult.Failed || result == ExpeditionJournalHistory.ArchiveResult.Unreadable)
+                    Debug.LogWarning($"Expedition journal: earlier trip not added to history ({result}).");
+            }
+            catch (Exception exception)
+            {
+                lastArchiveResult = ExpeditionJournalHistory.ArchiveResult.Failed;
+                Debug.LogWarning($"Expedition journal: earlier trip not added to history ({exception.GetType().Name}).");
+            }
+            historyPage = Mathf.Clamp(historyPage, 0, VisibleHistoryCount);
+            ClearNavRects();
+        }
+
+        private void ClearNavRects()
+        {
+            olderRect = newerRect = Rect.zero;
+            navPaint = default;
+        }
+
+        private float JournalTop => route != null && route.PanelRect.height > 0f
+            ? route.PanelRect.yMax + PrototypeHud.PanelGap : PrototypeHud.Margin;
+
+        private bool NavPaintStillValid =>
+            navPaint.OpenEpoch == openEpoch && openEpoch > 0 && navPaint.Page == historyPage
+            && navPaint.Count == VisibleHistoryCount && navPaint.Width == Screen.width && navPaint.Height == Screen.height
+            && navPaint.Scale == PrototypeHud.Scale && navPaint.Top == JournalTop;
+
+        // History pages exclude anything that is the current latest trip, so an archived copy can never stand in for it.
+        internal int VisibleHistoryCount
+        {
+            get
+            {
+                if (history == null || history.State != ExpeditionJournalHistory.LoadState.Loaded) return 0;
+                int count = 0;
+                for (int i = 0; i < history.Count; i++)
+                    if (!IsCurrentTrip(history.NewestFirst(i))) count++;
+                return count;
+            }
+        }
+
+        internal ExpeditionJournalEntry VisibleHistory(int page)
+        {
+            if (page < 1 || history == null || history.State != ExpeditionJournalHistory.LoadState.Loaded) return null;
+            for (int i = 0, seen = 0; i < history.Count; i++)
+            {
+                ExpeditionJournalEntry entry = history.NewestFirst(i);
+                if (IsCurrentTrip(entry)) continue;
+                if (++seen == page) return entry;
+            }
+            return null;
+        }
+
+        // Honest, non-blocking disclosure in the existing note row of the latest page (after the latest-save error).
+        private string HistoryNote =>
+            history == null ? null
+            : history.State == ExpeditionJournalHistory.LoadState.Unreadable ? "Lịch sử cũ không đọc được · Giữ nguyên"
+            : lastArchiveResult == ExpeditionJournalHistory.ArchiveResult.Failed ? "Chưa thêm được chuyến trước vào lịch sử"
+            : history.State == ExpeditionJournalHistory.LoadState.Loaded && history.Count >= ExpeditionJournalHistory.MaxEntries
+                ? $"Đủ {ExpeditionJournalHistory.MaxEntries} bản cũ · Không ghi thêm" : null;
+
+        private bool IsCurrentTrip(ExpeditionJournalEntry entry) =>
+            store != null && store.State == ExpeditionJournalStore.LoadState.Loaded
+            && ExpeditionJournalHistory.SameReceipt(entry, store.Entry);
+
+        // Mouse only: no new key, so walking, J and every HUD shortcut keep their meaning. A click counts only on the
+        // control drawn in the last repaint, never where the minimap or the hotbar sits.
+        private void HandleHistoryClick()
+        {
+            Mouse mouse = Mouse.current;
+            if (mouse == null || !mouse.leftButton.wasPressedThisFrame) return;
+            Vector2 p = mouse.position.ReadValue();
+            p.y = PrototypeHud.ScreenHeight - p.y;
+            if (controls == null) controls = GetComponent<PrototypeControls>();
+            if (controls != null && controls.DockRect.Contains(p)) return;
+            if (fieldMap != null && fieldMap.TryGetMinimapLayout(out PrototypeFieldMap.MinimapLayout minimap)
+                && (minimap.Panel.Contains(p) || minimap.Rail.Contains(p))) return;
+            if (!NavPaintStillValid) { ClearNavRects(); return; } // stale layout: inert until the next valid repaint
+            int count = VisibleHistoryCount;
+            int before = historyPage;
+            if (olderRect.width > 0f && olderRect.Contains(p) && historyPage < count) historyPage++;
+            else if (newerRect.width > 0f && newerRect.Contains(p) && historyPage > 0) historyPage--;
+            if (historyPage != before) ClearNavRects(); // the new page must be painted before another click counts
         }
 
         private void Update()
@@ -172,22 +292,37 @@ namespace TrekkingOnline.Prototype
             if (IsOpen && ((fieldMap != null && fieldMap.IsOpen) || (survival != null && survival.IsConditionPanelOpen)))
             {
                 IsOpen = false;
+                openEpoch++;
             }
             // The raised wrist GPS view closes the journal and J does nothing until the wrist is lowered.
             if (PrototypeHud.NormalHudSuppressed)
             {
+                if (IsOpen) openEpoch++;
                 IsOpen = false;
+                historyPage = 0;
+                ClearNavRects();
                 return;
+            }
+            if (!IsOpen)
+            {
+                historyPage = 0;
+                ClearNavRects();
             }
 
             Keyboard keyboard = Keyboard.current;
             RefreshBinding(keyboard);
             if (toggleKey == null || !toggleKey.wasPressedThisFrame)
             {
+                if (IsOpen) HandleHistoryClick();
+                int clamped = Mathf.Clamp(historyPage, 0, VisibleHistoryCount);
+                if (clamped != historyPage) { historyPage = clamped; ClearNavRects(); }
                 return;
             }
 
             IsOpen = !IsOpen;
+            openEpoch++;
+            historyPage = 0; // every open (and close) starts again at the latest receipt
+            ClearNavRects();
             if (IsOpen)
             {
                 if (fieldMap != null && fieldMap.IsOpen) fieldMap.Toggle();
@@ -234,6 +369,7 @@ namespace TrekkingOnline.Prototype
             if (!IsOpen)
             {
                 PanelRect = Rect.zero;
+                ClearNavRects();
                 return;
             }
 
@@ -249,14 +385,21 @@ namespace TrekkingOnline.Prototype
             float subH = Mathf.Round(26f * s);
             float divGap = Mathf.Round(10f * s);
             float noteH = Mathf.Round(24f * s);
-            bool hasEntry = store.State == ExpeditionJournalStore.LoadState.Loaded && store.Entry != null;
-            bool showSurvey = !SurveyReceiptReadable || SurveyCompleted;
-            int surveyRows = !SurveyReceiptReadable ? 1 : SurveyCompleted ? 2 : 0;
-            float? walkedAscent = hasEntry ? store.Entry.WalkedAscentMetres : null;
-            int rows = (hasEntry ? 5 : 2) + (walkedAscent.HasValue ? 1 : 0) + surveyRows;
+            int historyCount = VisibleHistoryCount;
+            int page = Mathf.Clamp(historyPage, 0, historyCount);
+            ExpeditionJournalEntry shown = page == 0
+                ? (store.State == ExpeditionJournalStore.LoadState.Loaded ? store.Entry : null)
+                : VisibleHistory(page);
+            bool viewingHistory = page > 0 && shown != null;
+            bool hasEntry = shown != null;
+            // The VT-01 receipt belongs to the profile, not to an older trip: it is shown only with the latest.
+            bool showSurvey = !viewingHistory && (!SurveyReceiptReadable || SurveyCompleted);
+            int surveyRows = !showSurvey ? 0 : !SurveyReceiptReadable ? 1 : SurveyCompleted ? 2 : 0;
+            float? walkedAscent = hasEntry ? shown.WalkedAscentMetres : null;
+            int rows = (hasEntry ? 5 : 2) + (walkedAscent.HasValue ? 1 : 0) + surveyRows + (historyCount > 0 ? 1 : 0);
 
             // Sits in the right rail under the route card, where the guide, GPS watch and C panel take turns.
-            float top = route.PanelRect.height > 0f ? route.PanelRect.yMax + PrototypeHud.PanelGap : margin;
+            float top = JournalTop;
             float bottom = Screen.height - margin;
             float fixedH = pad * 2f + headerH + divGap + subH + divGap + (hasEntry ? divGap + noteH : 0f)
                 + (showSurvey ? divGap : 0f);
@@ -284,15 +427,40 @@ namespace TrekkingOnline.Prototype
             PrototypeHud.Fill(new Rect(x, y, innerW, 1f), PrototypeHud.Divider);
             y += divGap;
 
-            const string subtitle = "Thung lũng Thông · Khứ hồi gần nhất";
+            string subtitle = viewingHistory ? $"Thung lũng Thông · Chuyến trước {page}/{historyCount}"
+                : "Thung lũng Thông · Khứ hồi gần nhất";
             Rect subRect = new(x, y, innerW, subH);
             GUI.Label(subRect, subtitle, subtitleStyle);
             clipped |= PrototypeHud.IsTextClipped(subtitle, subtitleStyle, subRect.width);
             y += subH + divGap;
 
+            ClearNavRects();
+            if (historyCount > 0)
+            {
+                // Only while J is open and an earlier trip exists. Clickable halves; the end of the list is muted.
+                float half = Mathf.Floor(innerW * .5f);
+                Rect older = new(x, y, half - Mathf.Round(4f * s), rowH);
+                Rect newer = new(x + half + Mathf.Round(4f * s), y, innerW - half - Mathf.Round(4f * s), rowH);
+                bool canOlder = page < historyCount, canNewer = page > 0;
+                clipped |= NavButton(older, "‹ Chuyến trước", canOlder, TextAnchor.MiddleLeft);
+                clipped |= NavButton(newer, page == 1 ? "Gần nhất ›" : "Mới hơn ›", canNewer, TextAnchor.MiddleRight);
+                // Armed only for a page in sync with the state; otherwise the next repaint arms them.
+                if (page == historyPage)
+                {
+                    if (canOlder) olderRect = older;
+                    if (canNewer) newerRect = newer;
+                    navPaint = new NavPaint
+                    {
+                        OpenEpoch = openEpoch, Page = historyPage, Count = historyCount, Width = Screen.width,
+                        Height = Screen.height, Scale = PrototypeHud.Scale, Top = top
+                    };
+                }
+                y += rowH;
+            }
+
             if (hasEntry)
             {
-                ExpeditionJournalEntry entry = store.Entry;
+                ExpeditionJournalEntry entry = shown;
                 clipped |= Row("Lượt đi", DescribeTrail(entry.outboundTrail), valueStyle);
                 clipped |= Row("Lượt về", DescribeTrail(entry.returnTrail), valueStyle);
                 clipped |= Row("Tổng quãng đường", $"{entry.distanceMeters:F0} m", valueStyle);
@@ -303,8 +471,10 @@ namespace TrekkingOnline.Prototype
 
                 y += divGap;
                 PrototypeHud.Fill(new Rect(x, y - Mathf.Round(5f * s), innerW, 1f), PrototypeHud.Divider);
-                string note = LastSaveError != null ? "Chưa lưu được chuyến mới vào máy"
-                    : "Chỉ giữ chuyến khứ hồi hợp lệ gần nhất";
+                string note = viewingHistory ? "Bản ghi cũ · chỉ để xem"
+                    : LastSaveError != null ? "Chưa lưu được chuyến mới vào máy"
+                    : HistoryNote ?? (historyCount > 0 ? "Chuyến gần nhất là bản ghi chính"
+                        : "Chỉ giữ chuyến khứ hồi hợp lệ gần nhất");
                 Rect noteRect = new(x, y, innerW, noteH);
                 GUI.Label(noteRect, note, noteStyle);
                 clipped |= PrototypeHud.IsTextClipped(note, noteStyle, noteRect.width);
@@ -342,6 +512,22 @@ namespace TrekkingOnline.Prototype
 
             LastTextClipped = clipped;
             GUI.depth = previousDepth;
+
+            bool NavButton(Rect rect, string text, bool enabled, TextAnchor anchor)
+            {
+                // Shared action palette (minimap zoom, U-panel reset): raised when usable, a faint well at the end of the list.
+                PrototypeHud.DrawRoundedPanel(rect, enabled ? PrototypeHud.ActionFill : PrototypeHud.ActionDisabledFill,
+                    enabled ? PrototypeHud.WarmBorder : PrototypeHud.ActionDisabledBorder);
+                Rect textRect = new(rect.x + Mathf.Round(8f * s), rect.y, rect.width - Mathf.Round(16f * s), rect.height);
+                TextAnchor previousAnchor = noteStyle.alignment;
+                Color previousColor = noteStyle.normal.textColor;
+                noteStyle.alignment = anchor;
+                noteStyle.normal.textColor = enabled ? PrototypeHud.Cream : PrototypeHud.ActionDisabledContent;
+                GUI.Label(textRect, text, noteStyle);
+                noteStyle.alignment = previousAnchor;
+                noteStyle.normal.textColor = previousColor;
+                return PrototypeHud.IsTextClipped(text, noteStyle, textRect.width);
+            }
 
             bool Summary(string text, GUIStyle style)
             {

@@ -795,9 +795,12 @@ namespace TrekkingOnline.Prototype
             bool planning = !startedAt.HasValue;
             bool showOrderHint = !planning && hasJunctionCheckpoint && !ReachedJunction && MissedJunctionAtLookout;
             bool showChecklist = hasJunctionCheckpoint;
-            bool showPrevious = (planning || ReturnedToTrailhead) && lastCompletedJourney != null;
-            bool showDirectPrev = planning && lastDirectOutbound != null;
-            bool showGentlePrev = planning && lastGentleOutbound != null;
+            // While J is open it owns the rail below this card: only the three stock "previous" summary rows step aside
+            // (J shows the receipts), so its history row never pushes the panel off a 720p screen. Back as soon as J closes.
+            bool journalOwnsRail = journal != null && journal.IsOpen;
+            bool showPrevious = !journalOwnsRail && (planning || ReturnedToTrailhead) && lastCompletedJourney != null;
+            bool showDirectPrev = !journalOwnsRail && planning && lastDirectOutbound != null;
+            bool showGentlePrev = !journalOwnsRail && planning && lastGentleOutbound != null;
 
             width = Mathf.Round(344f * scale);
             railX = Screen.width - margin - width;
