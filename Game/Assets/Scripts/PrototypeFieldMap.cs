@@ -47,6 +47,7 @@ namespace TrekkingOnline.Prototype
         private Vector3? bridgeLandmark;
         private GUIContent bridgeLandmarkCaption;
         private readonly List<Vector3> waterPoints = new();
+        private int creekBankWaterIndex = -1;
         private readonly List<Rect> waterMarkerRects = new();
         private readonly List<Vector2> waterAnchorScreen = new();
         private readonly List<bool> waterCallouts = new();
@@ -250,6 +251,13 @@ namespace TrekkingOnline.Prototype
         public void AddWaterPoint(Vector3 worldPoint)
         {
             waterPoints.Add(worldPoint);
+        }
+
+        internal void AddCreekBankWaterPoint(Vector3 groundPoint)
+        {
+            if (creekBankWaterIndex >= 0) return;
+            creekBankWaterIndex = waterPoints.Count;
+            AddWaterPoint(groundPoint);
         }
 
         public void SetTrails(Vector3[] direct, Vector3[] gentle)
@@ -1252,23 +1260,34 @@ namespace TrekkingOnline.Prototype
             float size = Mathf.Max(12f, Mathf.Round(16f * scale));
             float reach = Mathf.Round(30f * scale);
             Rect restRect = FullMapRestMarkerRect;
-            foreach (Vector3 point in waterPoints)
+            for (int i = 0; i < waterPoints.Count; i++)
             {
-                Vector2 anchor = Project(ToGroundPoint(point), map, mapBounds);
-                bool callout = NearCheckpoint(anchor, map, size * 0.5f + 7f);
-                Vector2 center = anchor;
-                if (callout)
+                Vector2 anchor, center;
+                bool callout;
+                if (i == creekBankWaterIndex)
                 {
-                    center = anchor + CalloutDirections[0] * reach;
-                    foreach (Vector2 dir in CalloutDirections)
+                    Vector2 bridgeText = bridgeLandmark.HasValue
+                        ? fullFooterStyle.CalcSize(bridgeLandmarkCaption ??= new GUIContent("Cầu qua suối")) : Vector2.zero;
+                    if (!TryGetCreekBankWaterLayout(map, scale, bridgeText, out anchor, out center, out callout)) continue;
+                }
+                else
+                {
+                    // The original station mark and its checkpoint offset are unchanged.
+                    anchor = Project(ToGroundPoint(waterPoints[i]), map, mapBounds);
+                    center = anchor;
+                    callout = NearCheckpoint(anchor, map, size * 0.5f + 7f);
+                    if (callout)
                     {
-                        Vector2 c = anchor + dir * reach;
-                        if (CalloutIsClear(c, size, map, restRect))
+                        center = anchor + CalloutDirections[0] * reach;
+                        foreach (Vector2 dir in CalloutDirections)
                         {
-                            center = c;
-                            break;
+                            Vector2 c = anchor + dir * reach;
+                            if (CalloutIsClear(c, size, map, restRect)) { center = c; break; }
                         }
                     }
+                }
+                if (callout)
+                {
                     Vector2 dirToMarker = (center - anchor).normalized;
                     Vector2 a = anchor + dirToMarker * Mathf.Round(6f * scale);
                     Vector2 b = center - dirToMarker * (size * 0.45f);
@@ -1280,6 +1299,55 @@ namespace TrekkingOnline.Prototype
                 waterAnchorScreen.Add(anchor);
                 waterCallouts.Add(callout);
             }
+        }
+
+        // Same full-map projection and callout, with an extra keepout for the nearby real bridge glyph and label.
+        // This layout can be checked without an OnGUI repaint; it never edits the trail or the ground anchor.
+        internal bool TryGetCreekBankWaterLayout(Rect map, float scale, Vector2 bridgeTextSize,
+            out Vector2 anchor, out Vector2 center, out bool callout)
+        {
+            anchor = center = default;
+            callout = false;
+            if (creekBankWaterIndex < 0 || creekBankWaterIndex >= waterPoints.Count) return false;
+            anchor = center = Project(ToGroundPoint(waterPoints[creekBankWaterIndex]), map, mapBounds);
+            float size = Mathf.Max(12f, Mathf.Round(16f * scale));
+            Rect rest = default, glyph = default, label = default;
+            if (restSpot.HasValue)
+            {
+                Vector2 p = Project(ToGroundPoint(restSpot.Value), map, mapBounds);
+                float side = Mathf.Max(12f, Mathf.Round(15f * scale));
+                rest = new Rect(p.x - side * .5f, p.y - side * .5f, side, side);
+            }
+            if (bridgeLandmark.HasValue)
+            {
+                Vector2 bridge = Project(ToGroundPoint(bridgeLandmark.Value), map, mapBounds);
+                float half = Mathf.Max(5f, Mathf.Round(6f * scale)) + 2f;
+                float tick = Mathf.Max(3f, Mathf.Round(4f * scale)) + 2f;
+                glyph = Rect.MinMaxRect(bridge.x - half, bridge.y - tick, bridge.x + half, bridge.y + tick);
+                label = BridgeLabelRect(map, bridge, bridgeTextSize, scale);
+            }
+            if (CreekDropIsClear(anchor, size, map, rest, glyph, label)) return true;
+            float reach = Mathf.Round(30f * scale);
+            for (int pass = 0; pass < 2; pass++)
+            {
+                float offset = pass == 0 ? reach : Mathf.Round(reach * 1.65f);
+                foreach (Vector2 dir in CalloutDirections)
+                {
+                    Vector2 candidate = anchor + dir * offset;
+                    if (!CreekDropIsClear(candidate, size, map, rest, glyph, label)) continue;
+                    center = candidate;
+                    callout = true;
+                    return true;
+                }
+            }
+            return false; // never place a misleading/obscured creek glyph on top of the bridge
+        }
+
+        private bool CreekDropIsClear(Vector2 center, float size, Rect map, Rect rest, Rect bridge, Rect label)
+        {
+            Rect halo = new(center.x - size * .5f - 2f, center.y - size * .64f - 2.5f, size + 4f, size + 4f);
+            return CalloutIsClear(center, size, map, rest) && !halo.Overlaps(bridge) && !halo.Overlaps(label)
+                && halo.xMin >= map.xMin && halo.yMin >= map.yMin && halo.xMax <= map.xMax && halo.yMax <= map.yMax;
         }
 
         private bool NearCheckpoint(Vector2 p, Rect map, float radius)

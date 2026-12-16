@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Chỉ đường tới bờ suối lọc nước
+
+- Ghim nước trên bản đồ lớn trỏ tới chỗ đứng khô trên bờ tây thay vì giữa dòng. Có biển gỗ giọt nước và mũi tên ở lối rẽ; đây là đoạn ghé tùy chọn, không đổi mục tiêu hay đường chính.
+- Giữ nguyên điểm lấy nước ở trạm, cách lọc, các bờ hợp lệ khác và hai cầu. Ghim gần cầu dùng đường dẫn nhỏ để không che biểu tượng cầu.
+- **Kiểm thử:** 72/72 Play Mode trên Mac Intel, gồm đi thật từ lối rẽ tới đúng ghim, lọc nước rồi quay lại. Đã kiểm bố cục ghim ở 720p/1080p và xem biển từ góc nhìn thứ nhất ở khoảng 6 m trên khung hình Unity offscreen.
+
 ### 2026-12-16 — Một khẩu phần cho mỗi chuyến ValleyTrail mới
 
 - Bắt đầu một chuyến mới với một khẩu phần. Đứng yên trên đất khô rồi bấm Y để ăn; sau khoảng 1,2 giây, hồi tối đa 18 điểm thể lực, không vượt mức tối đa hiện tại do mệt mỏi. Đi tiếp hoặc hủy khi đang ăn không mất phần ăn. Nếu thể lực đã hồi gần đầy thì không dùng khẩu phần.

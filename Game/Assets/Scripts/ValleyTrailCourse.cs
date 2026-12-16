@@ -318,6 +318,9 @@ namespace TrekkingOnline.Prototype
                 player.SetFootfalls(ValleyTrailFootfalls.Create(transform, listener, valleyTerrain, walkableTerrain,
                     scenery, creekBridgeBuilt, creekReturnBridgeBuilt, surfaceWeights, IsExposedAuthoredRock, exposedRain));
                 player.SetTarnWading(ValleyTarnWading.FromScene(walkableTerrain, scenery != null ? scenery.Find("Cirque Tarn") : null));
+                if (ValleyCreekBankWayfinding.TryBuild(scenery, signs, walkableTerrain, resolvedGentleTrail, creekGuide,
+                    SampleGroundHeight, IsCreekRefillZone, IsDryCreekBankPoint, timberMaterial, sceneryMeshes, out Vector3 bankPin))
+                    fieldMap.AddCreekBankWaterPoint(bankPin);
                 if (canCarryShelter)
                 {
                     portableShelter = gameObject.AddComponent<ValleyPortableShelter>();
@@ -514,7 +517,7 @@ namespace TrekkingOnline.Prototype
         }
 
         private bool IsCreekRefillZone(Vector3 worldPosition) =>
-            // Same source band and existing deck exclusions. The map water pin still marks the river, not a standing point.
+            // Same source band and existing deck exclusions; the marked bank is a known example, not the only source.
             HorizontalDistance(worldPosition, resolvedTrailhead) > TrailheadWaterRadius
             && ValleyTrailLayout.HasCreek(worldPosition.z)
             && Mathf.Abs(worldPosition.x - CreekCenterX(worldPosition.z)) <= CreekWaterReach
@@ -527,10 +530,12 @@ namespace TrekkingOnline.Prototype
             if (!Physics.Raycast(sole + Vector3.up * .35f, Vector3.down, out RaycastHit hit, .71f,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || hit.collider != floor
                 || hit.normal.y < .7071f || hit.point.y > sole.y + .12f) return false;
-            Vector3 point = hit.point;
-            // Historic banks may lie below the extrapolated water plane, but are dry OUTSIDE the rendered ribbon.
-            return !ValleyTrailLayout.IsInsideCreekRibbon(point.x, point.z) || point.y > CreekWaterY(point.z) + .025f;
+            return IsDryCreekBankPoint(hit.point);
         }
+
+        // Historic banks may lie below the extrapolated water plane, but are dry OUTSIDE the rendered ribbon.
+        private static bool IsDryCreekBankPoint(Vector3 point) =>
+            !ValleyTrailLayout.IsInsideCreekRibbon(point.x, point.z) || point.y > CreekWaterY(point.z) + .025f;
 
         private Vector3 SnapToTerrain(Vector3 position)
         {
@@ -651,57 +656,9 @@ namespace TrekkingOnline.Prototype
             fieldMap.SetTrails(directTrail, gentleTrail);
             fieldMap.SetJunction(junction);
 
-            // Full-map water anchors from the same refill zones as F: the trailhead centre, and one creek point whose
-            // refill band can be reached from a trail without slopes steeper than WaterAccessMaxSlope (the walker's
-            // controller stops at 45 deg). Marks the closest walkable access, not the whole creek.
+            // The station remains at its real stock refill spot. The optional bank marker is published later,
+            // only after bridge generation and physical validation of the marked dry access.
             fieldMap.AddWaterPoint(resolvedTrailhead);
-            if (TryFindCreekAccess(bounds, directTrail, gentleTrail, out Vector3 creekAccess))
-            {
-                fieldMap.AddWaterPoint(creekAccess);
-            }
-        }
-
-        private const float WaterAccessMaxSlope = 35f;
-        private const float CreekAccessBankOffset = 6f;
-
-        private bool TryFindCreekAccess(Rect bounds, Vector3[] directTrail, Vector3[] gentleTrail, out Vector3 access)
-        {
-            access = Vector3.zero;
-            float best = float.PositiveInfinity;
-            float maxRise = Mathf.Tan(WaterAccessMaxSlope * Mathf.Deg2Rad);
-            for (float z = bounds.yMin; z <= bounds.yMax; z += 0.5f)
-            {
-                if (!ValleyTrailLayout.HasCreek(z)) continue;
-                float cx = CreekCenterX(z);
-                if (!bounds.Contains(new Vector2(cx, z))) continue;
-                foreach (Vector3[] trail in new[] { directTrail, gentleTrail })
-                {
-                    Vector3 probe = new(cx - CreekAccessBankOffset, 0f, z);
-                    Vector3 start = NearestPointXZ(probe, trail);
-                    float side = Mathf.Sign(start.x - cx);
-                    Vector3 bank = new(cx + side * CreekAccessBankOffset, 0f, z);
-                    float length = HorizontalDistance(start, bank);
-                    if (length >= best || !IsWalkableLine(start, bank, maxRise)) continue;
-                    best = length;
-                    access = new Vector3(cx, CreekWaterY(z), z);
-                }
-            }
-            return !float.IsInfinity(best);
-        }
-
-        private bool IsWalkableLine(Vector3 a, Vector3 b, float maxRise)
-        {
-            const float step = 0.5f;
-            int count = Mathf.Max(1, Mathf.CeilToInt(HorizontalDistance(a, b) / step));
-            float previous = SampleGroundHeight(a.x, a.z);
-            for (int i = 1; i <= count; i++)
-            {
-                Vector3 p = Vector3.Lerp(a, b, i / (float)count);
-                float h = SampleGroundHeight(p.x, p.z);
-                if (Mathf.Abs(h - previous) > maxRise * HorizontalDistance(a, b) / count) return false;
-                previous = h;
-            }
-            return true;
         }
 
         private static Vector3 NearestPointXZ(Vector3 p, Vector3[] polyline)
