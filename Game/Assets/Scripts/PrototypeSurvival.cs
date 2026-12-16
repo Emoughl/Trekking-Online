@@ -362,7 +362,9 @@ namespace TrekkingOnline.Prototype
             float exertion = baseExertion * walker.CurrentSurfaceExertion;
             // Weight of the real remaining water only affects the stamina cost of moving. Full x1 keeps the original
             // calculation; fatigue, water loss, recovery, movement speed and terrain handling keep their existing inputs.
-            Stamina = Mathf.Max(0f, Stamina - (exertion * WaterBottle.MovingStaminaFactor) * dt);
+            float staminaExertion = ValleyTrekkingPole.ReducedStaminaEffort(exertion, uphillExertion,
+                walker.CurrentSurfaceExertion, walker.PoleSupportsMovingEffort);
+            Stamina = Mathf.Max(0f, Stamina - (staminaExertion * WaterBottle.MovingStaminaFactor) * dt);
             float fatigueScale = IsExhausted ? 0.24f : 0.16f;
             Fatigue = Mathf.Min(100f, Fatigue + exertion * fatigueScale * dt);
             float hydrationDrain = 0.20f + exertion * 0.08f;

@@ -157,6 +157,17 @@ namespace TrekkingOnline.Prototype
             controls.Initialize(player, fieldMap);
             controls.EnableExtendedControls(orbitCamera, survival);
             player.SetControls(controls);
+            if (hikerVisual != null && hikerVisual.HasPoleGrip && valleyTerrain != null
+                && valleyTerrain.TryGetComponent(out TerrainCollider poleFloor))
+            {
+                var pole = gameObject.AddComponent<ValleyTrekkingPole>();
+                if (pole.Initialize(player, orbitCamera, survival, controls, hikerVisual, poleFloor, IsInCreekOrTarn, hikerMaterial))
+                {
+                    player.SetTrekkingPole(pole);
+                    controls.SetTrekkingPole(pole);
+                }
+                else Destroy(pole);
+            }
 
             PrototypeWorldClock worldClock = gameObject.AddComponent<PrototypeWorldClock>();
             worldClock.Configure(worldClockStartHour, worldClockStartMinute, worldClockRate);

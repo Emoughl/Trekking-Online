@@ -40,6 +40,9 @@ namespace TrekkingOnline.Prototype
         private Transform rigLeftLowerArm;
         private Transform rigRightUpperArm;
         private Transform rigRightLowerArm;
+        private Transform poleHand;
+        private Transform poleFingers;
+        private float poleGripBlend;
         private Transform rigLeftUpperLeg;
         private Transform rigLeftLowerLeg;
         private Transform rigRightUpperLeg;
@@ -117,6 +120,8 @@ namespace TrekkingOnline.Prototype
             rigLeftLowerArm = FindBone(root, "LeftLowerArm");
             rigRightUpperArm = FindBone(root, "RightUpperArm");
             rigRightLowerArm = FindBone(root, "RightLowerArm");
+            poleHand = FindBone(root, "RightHand");
+            poleFingers = FindBone(root, "RightFingers");
             rigLeftUpperLeg = FindBone(root, "LeftUpperLeg");
             rigLeftLowerLeg = FindBone(root, "LeftLowerLeg");
             rigRightUpperLeg = FindBone(root, "RightUpperLeg");
@@ -143,6 +148,21 @@ namespace TrekkingOnline.Prototype
             restRightUpperLegRot = rigRightUpperLeg.localRotation;
             if (rigRightLowerLeg != null) restRightLowerLegRot = rigRightLowerLeg.localRotation;
             ApplyRigPose();
+        }
+
+        internal bool HasPoleGrip => hasRigBones && rigRightUpperArm != null && rigRightLowerArm != null
+            && poleHand != null && poleFingers != null && poleFingers.IsChildOf(poleHand);
+        internal bool PoleGripReady => poleGripBlend >= .90f;
+        internal bool TryGetPoleGrip(out Vector3 palm)
+        {
+            bool hasGrip = HasPoleGrip;
+            palm = hasGrip ? Vector3.Lerp(poleHand.position, poleFingers.position, .38f) : default;
+            return hasGrip;
+        }
+
+        internal void SetPoleGripPose(bool active, float dt)
+        {
+            poleGripBlend = dt > 0f ? Mathf.MoveTowards(poleGripBlend, active ? 1f : 0f, dt * 8f) : 0f;
         }
 
         public void SetGround(Terrain terrain)
@@ -225,6 +245,7 @@ namespace TrekkingOnline.Prototype
             stridePhase = 0f;
             exertionLevel = 0f;
             restBlend = 0f;
+            poleGripBlend = 0f;
             isResting = false;
             wantsTentSit = false;
             tentSitBlend = 0f;
@@ -331,6 +352,14 @@ namespace TrekkingOnline.Prototype
                 rigLeftLowerArm.localRotation = restLeftLowerArmRot * Quaternion.Euler(Mathf.Lerp(elbow + 8f * swing, -65f, sit), 0f, 0f);
             if (rigRightLowerArm != null)
                 rigRightLowerArm.localRotation = restRightLowerArmRot * Quaternion.Euler(Mathf.Lerp(elbow - 8f * swing, -65f, sit), 0f, 0f);
+            // A real bent right arm lets the fixed pole meet terrain without pulling the body, feet or left wrist.
+            if (poleGripBlend > 0f && sit == 0f && !isResting && HasPoleGrip)
+            {
+                rigRightUpperArm.localRotation = Quaternion.Slerp(rigRightUpperArm.localRotation,
+                    restRightUpperArmRot * Quaternion.Euler(-31f - 4f * swing, 0f, -10f), poleGripBlend);
+                rigRightLowerArm.localRotation = Quaternion.Slerp(rigRightLowerArm.localRotation,
+                    restRightLowerArmRot * Quaternion.Euler(-72f - 4f * swing, 0f, 0f), poleGripBlend);
+            }
         }
 
         private (float forward, float lift, float toe) Step(float phase)

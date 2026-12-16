@@ -23,6 +23,7 @@ namespace TrekkingOnline.Prototype
         private PrototypeActiveTrip activeTrip;
         private PrototypeTrailSurvey trailSurvey;
         private PrototypeLookoutPhoto lookoutPhoto;
+        private ValleyTrekkingPole trekkingPole;
         private Rect guideHeader;
         // The player's own fold choice (H or a header click), remembered on disk. The forced collapse of a short window
         // (GuideGeometry) and the hiding behind M/C/J/G never change it.
@@ -132,6 +133,7 @@ namespace TrekkingOnline.Prototype
         private KeyControl minimapKey;
         private KeyControl hudPanelKey;
         private KeyControl stationWaterKey;
+        private KeyControl poleKey;
         private bool stationWaterOverlayAtFrameStart;
         private float stationWaterConfirmUntil;
 
@@ -146,6 +148,9 @@ namespace TrekkingOnline.Prototype
         public bool SlowWalkHeld { get; private set; }
         internal bool PhysicalRunHeld { get; private set; }
         private bool freshShiftEdge;
+        internal bool PoleInputAvailable => extendedControls && fieldMap != null && !stationWaterOverlayAtFrameStart
+            && !OtherOverlayOpen && !IsHudPanelOpen;
+        internal void SetTrekkingPole(ValleyTrekkingPole pole) => trekkingPole = pole;
 
         // Normal held sprint is unchanged. Only a rearm needs this raw Shift-group edge in an unclaimed input frame.
         // Some overlays clear motion, or handle G/J later in Update; neither can turn a held key into a new sprint.
@@ -331,6 +336,7 @@ namespace TrekkingOnline.Prototype
         private void LateUpdate()
         {
             Keyboard keyboard = Keyboard.current;
+            TryTogglePole(keyboard);
             if (stationWaterKey == null || !stationWaterKey.wasPressedThisFrame || !CanChooseStationWater(keyboard)
                 || keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed
                 || keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed
@@ -347,6 +353,18 @@ namespace TrekkingOnline.Prototype
             // No shared statusNotice: survival, VT-01, F refill and E rest keep their warning/action precedence.
             survival.SwitchStationWaterQuantity();
             stationWaterConfirmUntil = Time.unscaledTime + 2.5f;
+        }
+
+        private void TryTogglePole(Keyboard keyboard)
+        {
+            if (trekkingPole == null || keyboard == null || keyboard != activeKeyboard || !PoleInputAvailable
+                || poleKey == null || !poleKey.wasPressedThisFrame || Movement.sqrMagnitude > .001f
+                || keyboard.shiftKey.isPressed || keyboard.ctrlKey.isPressed || keyboard.altKey.isPressed
+                || keyboard.leftMetaKey.isPressed || keyboard.rightMetaKey.isPressed
+                || (Mouse.current?.leftButton.wasPressedThisFrame ?? false)) return;
+            foreach (KeyControl other in keyboard.allKeys)
+                if (other != poleKey && other.wasPressedThisFrame) return;
+            trekkingPole.TryToggle();
         }
 
         internal string StationWaterCueText
@@ -772,6 +790,20 @@ namespace TrekkingOnline.Prototype
                 || stationWaterKey == keyboard.f6Key || stationWaterKey == keyboard.f9Key
                 || stationWaterKey == keyboard.digit1Key || stationWaterKey == keyboard.digit2Key)
                 stationWaterKey = null;
+
+            poleKey = keyboard.FindKeyOnCurrentKeyboardLayout("k") ?? keyboard.kKey;
+            if (poleKey == null || poleKey.keyCode < Key.A || poleKey.keyCode > Key.Z) { poleKey = null; return; }
+            // Never steal another action via a keyboard layout's physical alias, including the optional photo P.
+            const string reserved = "wasdmrvefcgjhnoutbp";
+            foreach (char letter in reserved)
+            {
+                var physical = keyboard[(Key)((int)Key.A + letter - 'a')];
+                if (poleKey == physical || poleKey == keyboard.FindKeyOnCurrentKeyboardLayout(letter.ToString()))
+                {
+                    poleKey = null;
+                    return;
+                }
+            }
         }
 
         private Vector2 ReadMovement(Keyboard keyboard)
@@ -850,6 +882,14 @@ namespace TrekkingOnline.Prototype
                     if (lookoutPhoto != null && lookoutPhoto.isActiveAndEnabled && lookoutPhoto.OfferShortcut
                         && !OtherOverlayOpen && !IsHudPanelOpen)
                         clipped |= DrawPlaceCue(ButtonRect(2), "P · Ảnh", strong: false, selected: false, out _);
+                    else if (trekkingPole != null && poleKey != null && PoleInputAvailable)
+                    {
+                        string poleCue = trekkingPole.IsEquipped
+                            ? trekkingPole.IsPoleVisible ? "Gậy trên tay"
+                                : trekkingPole.OfferOnSlope ? "K · Cất gậy" : "Gậy đã cất"
+                            : trekkingPole.OfferOnSlope ? "K · Gậy" : null;
+                        if (poleCue != null) clipped |= DrawPlaceCue(ButtonRect(2), poleCue, strong: false, selected: false, out _);
+                    }
                 }
                 if (survival != null)
                 {

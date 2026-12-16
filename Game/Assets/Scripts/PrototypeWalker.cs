@@ -54,6 +54,7 @@ namespace TrekkingOnline.Prototype
         private ValleyWetRockScrape scrapeVoice;
         private bool scrapePending;
         private SprintRearm sprintRearm;
+        private ValleyTrekkingPole trekkingPole;
 
         private Vector3 spawnPosition;
         private float verticalVelocity;
@@ -71,6 +72,7 @@ namespace TrekkingOnline.Prototype
         public float CurrentSurfaceExertion { get; private set; } = 1f;
         public MovementPace CurrentPace { get; private set; } = MovementPace.Idle;
         public bool SprintRearmRequired => sprintRearm.NeedsFreshCommand;
+        internal bool PoleSupportsMovingEffort => trekkingPole != null && trekkingPole.SupportsMovingEffort;
         internal bool SprintRearmHintRequested => SprintRearmRequired && controls != null && controls.RunHeld
             && controls.Movement.sqrMagnitude > .001f;
         public bool IsGrounded { get; private set; }
@@ -111,6 +113,8 @@ namespace TrekkingOnline.Prototype
         {
             controls = input;
         }
+
+        internal void SetTrekkingPole(ValleyTrekkingPole pole) => trekkingPole = pole;
 
         public void SetSurvival(PrototypeSurvival survivalSystem)
         {
@@ -312,7 +316,10 @@ namespace TrekkingOnline.Prototype
                     visual.SetExertion(survival.Fatigue / 100f, survival.Stamina / 100f, survival.IsResting,
                         survival.CurrentPlaceCue == PrototypeSurvival.PlaceCue.Tent);
                 }
+                bool poleReady = trekkingPole != null && trekkingPole.PrepareUse(flatDisplacement.magnitude, deltaTime);
+                visual.SetPoleGripPose(poleReady, deltaTime);
                 visual.ApplyMotion(actualDisplacement, grounded, deltaTime, SignedTravelGrade);
+                if (poleReady) trekkingPole.FollowGrip(actualDisplacement, deltaTime);
             }
         }
 
@@ -436,6 +443,7 @@ namespace TrekkingOnline.Prototype
         {
             // F9 restores the body after moving the walker; seed from that validated stamina on the next real tick.
             sprintRearm.AfterReposition(controls != null && controls.PhysicalRunHeld);
+            trekkingPole?.ClearUse(); // kit preference is session-local, never carry a physical tip across a relocation
             ClearWetRockContact();
             resetFrame = Time.frameCount;
             controller.enabled = false;
@@ -462,6 +470,7 @@ namespace TrekkingOnline.Prototype
         public void ResetPosition()
         {
             sprintRearm.AfterReposition(controls != null && controls.PhysicalRunHeld);
+            trekkingPole?.ClearUse(); // kit preference is session-local, never carry a physical tip across a relocation
             ClearWetRockContact();
             resetFrame = Time.frameCount;
             controller.enabled = false;

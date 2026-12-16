@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Gậy chống khi leo dốc chậm
+
+- Bấm K khi đứng yên ở góc nhìn thứ ba để trang bị hoặc cất gậy. Khi đi chậm lên dốc bằng W + Ctrl và đầu gậy chạm được địa hình, nhân vật chống gậy bằng tay phải. Trên đoạn bằng, trên cầu, ở góc nhìn thứ nhất hoặc khi mở GPS cổ tay, gậy không hỗ trợ.
+- Khi chống được gậy, phần hao thể lực do độ dốc giảm 15%; đó không phải giảm 15% tổng hao thể lực. Không đổi tốc độ, độ bám, trượt đá ướt, mức mệt, nước uống hoặc bản lưu. Trang bị chỉ giữ trong lượt chơi.
+- **Kiểm thử:** 90/90 Play Mode trên Mac Intel, đi cùng một đoạn với và không có gậy: cùng tốc độ, thể lực hao 3,49 xuống 3,35. Đã kiểm ảnh Unity offscreen của tay cầm và đầu gậy trên địa hình thật.
+
 ### 2026-12-16 — Lưu lối về đã chọn ở đỉnh
 
 - Sau khi chọn lối về ở điểm ngắm cảnh, bấm F5 để lưu chuyến. Khi mở lại bằng F9, bản đồ và GPS vẫn dùng lối đã chọn. Bản lưu cũ không có lựa chọn này vẫn mở được.
