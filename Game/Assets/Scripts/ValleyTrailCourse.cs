@@ -282,8 +282,12 @@ namespace TrekkingOnline.Prototype
             }
 
             if (wetRockLayer >= 0 && valleyTerrain.TryGetComponent(out TerrainCollider walkableTerrain))
+            {
+                // PrototypeRig already supplies the one camera listener. Do not add or change a global listener.
+                ValleyWetRockScrape scrape = ValleyWetRockScrape.Create(transform, orbitCamera.GetComponent<AudioListener>());
                 player.ConfigureWetRock(walkableTerrain, IsExposedAuthoredRock,
-                    () => weather.IsSheltered ? 0d : weather.Model.Intensity01);
+                    () => weather.IsSheltered ? 0d : weather.Model.Intensity01, scrape);
+            }
         }
 
         private void OnDestroy()

@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Tiếng đế giày khi trượt trên đá ướt
+
+- Phát một tiếng sượt ngắn tại đúng chỗ chân trượt trên đá ướt ở lối dốc. Không lặp theo từng khung hình và không phát khi chạy trên đá khô, đi bộ bình thường trong mưa hoặc chạy trên cầu gỗ.
+- Âm thanh tự tạo trong game, không đổi độ bám, thể lực, điều khiển hoặc bản lưu.
+- **Kiểm thử:** 62/62 Play Mode cho hai lần trượt thật và các trường hợp đối chứng; 29/29 khi kiểm tra Unity gọi phát đúng một lần tại vị trí tiếp xúc. Cả hai lượt chạy tắt tiếng, chưa đánh giá âm thanh qua loa.
+
 ### 2026-12-16 — Chọn lối về tại đỉnh ValleyTrail
 
 - Đứng yên ở điểm ngắm cảnh sau mốc 2/3, bấm 1 để về lối dốc hoặc 2 để về lối thoải. Bản đồ, bản đồ nhỏ, biểu đồ cao độ và GPS dùng lối đã chọn để dẫn về trạm.

@@ -51,6 +51,8 @@ namespace TrekkingOnline.Prototype
         private bool terrainContactThisMove;
         private bool supportedByWetRockTerrain;
         private WetRockFooting wetRockFooting;
+        private ValleyWetRockScrape scrapeVoice;
+        private bool scrapePending;
 
         private Vector3 spawnPosition;
         private float verticalVelocity;
@@ -119,16 +121,19 @@ namespace TrekkingOnline.Prototype
 
         // Optional ValleyTrail-only input. Ordinary courses and their four-field SurfaceInfo keep their own defaults.
         internal void ConfigureWetRock(TerrainCollider terrain, Func<Vector3, bool> sampleAuthoredRock,
-            Func<double> sampleExposedRainIntensity)
+            Func<double> sampleExposedRainIntensity, ValleyWetRockScrape audioVoice = null)
         {
             wetRockTerrain = terrain;
             authoredRockAtContact = sampleAuthoredRock;
             exposedRainIntensity = sampleExposedRainIntensity;
             ClearWetRockContact();
+            scrapeVoice = audioVoice;
         }
 
         private void ClearWetRockContact()
         {
+            scrapePending = false;
+            if (scrapeVoice != null) scrapeVoice.Stop();
             terrainContactThisMove = false;
             supportedByWetRockTerrain = false;
             wetRockFooting.Reset();
@@ -235,8 +240,10 @@ namespace TrekkingOnline.Prototype
                     && (survival == null || (!survival.IsResting && survival.CanShowWetRockCue));
                 bool runningDownhill = CurrentPace == MovementPace.Run
                     && WetRockFooting.IsDownhill(SignedTravelGrade);
+                bool wasSkidding = wetRockFooting.IsSkidding;
                 skidSeconds = wetRockFooting.Advance(deltaTime, footingHazard, runningDownhill,
                     controls != null && controls.RunHeld);
+                if (!wasSkidding && wetRockFooting.IsSkidding) scrapePending = true;
             }
             else
             {
@@ -272,6 +279,7 @@ namespace TrekkingOnline.Prototype
             CollisionFlags collisions = controller.Move(velocity * deltaTime);
             bool grounded = (collisions & CollisionFlags.Below) != 0;
             supportedByWetRockTerrain = grounded && terrainContactThisMove;
+            ConfirmScrapeAfterMove(skidSeconds);
             if (!supportedByWetRockTerrain)
             {
                 wetRockFooting.DropContact();
@@ -298,6 +306,29 @@ namespace TrekkingOnline.Prototype
                 }
                 visual.ApplyMotion(actualDisplacement, grounded, deltaTime, SignedTravelGrade);
             }
+        }
+
+        private void ConfirmScrapeAfterMove(float skidSeconds)
+        {
+            if (!scrapePending) return;
+            if (!supportedByWetRockTerrain || !wetRockFooting.IsSkidding)
+            {
+                scrapePending = false; // never delay the sound until some later terrain contact
+                return;
+            }
+            // At the exact threshold the first Advance can have no moving skid remainder. Wait for the first
+            // actual skid displacement within this same episode, not for each frame of the existing effect.
+            if (skidSeconds <= 0f) return;
+            scrapePending = false;
+            if (scrapeVoice == null) return;
+
+            // The controller hit and Below flag alone cannot distinguish a terrain side touch from a deck.
+            // Only the true current floor immediately below the sole may supply a contact position for audio.
+            Vector3 sole = transform.position + Vector3.up * (controller.center.y - controller.height * .5f);
+            if (Physics.Raycast(sole + Vector3.up * .40f, Vector3.down, out RaycastHit hit, .70f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
+                hit.collider == wetRockTerrain && hit.normal.y >= .7071f && IsAuthoredWetRockAt(hit.point))
+                scrapeVoice.Confirm(hit.point);
         }
 
         private void UpdateTerrainAndSurface(
