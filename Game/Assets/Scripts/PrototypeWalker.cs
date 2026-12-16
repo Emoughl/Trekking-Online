@@ -83,6 +83,20 @@ namespace TrekkingOnline.Prototype
         public float CurrentSlopeDegrees { get; private set; }
         public float SignedTravelGrade { get; private set; }
         public float CurrentSpeed { get; private set; }
+
+        private int controlledGroundStepFrame = -1;
+        private Vector3 controlledGroundStepFrom;
+        private Vector3 controlledGroundStepTo;
+
+        // Observer only: give the route the exact endpoints of this frame's accepted on-foot Move.
+        // A relocation, or a different current position after Move, cannot serve as a crossing.
+        internal bool TryGetControlledGroundStep(out Vector3 from, out Vector3 to)
+        {
+            from = controlledGroundStepFrom;
+            to = controlledGroundStepTo;
+            return controlledGroundStepFrame == Time.frameCount && resetFrame != Time.frameCount
+                && to.Equals(transform.position);
+        }
         public float CurrentSlopeSpeedFactor { get; private set; } = 1f;
         public float CurrentWetRockSpeedFactor { get; private set; } = 1f;
         // Last moving input's local terrain-water sample, not a swimming or save state.
@@ -472,7 +486,13 @@ namespace TrekkingOnline.Prototype
             {
                 float metres = AcceptedTrailMetres(flatDisplacement, intendedFlatVelocity,
                     (collisions & CollisionFlags.Sides) != 0, deltaTime);
-                if (metres > 0f) survival.ApplyTrailDistance(metres);
+                if (metres > 0f)
+                {
+                    controlledGroundStepFrame = Time.frameCount;
+                    controlledGroundStepFrom = previousPosition;
+                    controlledGroundStepTo = transform.position;
+                    survival.ApplyTrailDistance(metres);
+                }
             }
 
             if (visual != null)

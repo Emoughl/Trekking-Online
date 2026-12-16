@@ -115,6 +115,11 @@ namespace TrekkingOnline.Prototype
         private string lastGentleOutbound;
         private float returnDistance;
         private Func<double, bool> completionGate;
+        private bool earlyStationReturnRecorded;
+
+        // One optional, live-only station recap. Never a completed/rewarded journey or part of a save.
+        internal float? EarlyStationReturnDistance { get; private set; }
+        private const string EarlyStationReturnText = "Về trạm trước đỉnh";
 
         internal bool HasActiveTrip => startedAt.HasValue && !ReturnedToTrailhead;
         internal bool CanContinueFromStation => walker != null && !startedAt.HasValue && !ReturnedToTrailhead
@@ -158,6 +163,7 @@ namespace TrekkingOnline.Prototype
         internal void ApplyRestoredProgress(ActiveTripSnapshot trip, Vector3 position)
         {
             ProgressEpoch++;
+            ClearEarlyStationReturn();
             startedAt = Time.timeAsDouble - trip.elapsedSeconds;
             ElapsedSeconds = trip.outboundElapsedSeconds;
             PlannedTrail = FromSavedTrail(trip.plannedTrail);
@@ -394,6 +400,29 @@ namespace TrekkingOnline.Prototype
                 survival.ShowHudNotice(requested == Trail.Direct ? "Lối về: dốc" : "Lối về: thoải");
         }
 
+        private void TrackEarlyStationReturn(Vector3 previousSample, Vector3 position)
+        {
+            if (!trailhead.Contains(position))
+            {
+                EarlyStationReturnDistance = null;
+                return;
+            }
+
+            if (earlyStationReturnRecorded || !InReturnTraceWindow
+                || !walker.TryGetControlledGroundStep(out Vector3 from, out Vector3 to)
+                || !from.Equals(previousSample) || !to.Equals(position) || trailhead.Contains(from)
+                || !(HorizontalDistance > 0f) || !float.IsFinite(HorizontalDistance)) return;
+
+            earlyStationReturnRecorded = true;
+            EarlyStationReturnDistance = HorizontalDistance;
+        }
+
+        private void ClearEarlyStationReturn()
+        {
+            earlyStationReturnRecorded = false;
+            EarlyStationReturnDistance = null;
+        }
+
         private void LateUpdate()
         {
             if (walker == null)
@@ -414,7 +443,8 @@ namespace TrekkingOnline.Prototype
             }
 
             Vector3 position = walker.transform.position;
-            Vector3 step = position - previousPosition;
+            Vector3 previousSample = previousPosition;
+            Vector3 step = position - previousSample;
             previousPosition = position;
             step.y = 0f;
             float distance = step.magnitude;
@@ -454,6 +484,7 @@ namespace TrekkingOnline.Prototype
                 HorizontalDistance += distance;
                 ElapsedSeconds = Time.timeAsDouble - startedAt.Value;
             }
+            TrackEarlyStationReturn(previousSample, position);
 
             if (hasJunctionCheckpoint && !ReachedJunction)
             {
@@ -800,6 +831,7 @@ namespace TrekkingOnline.Prototype
             string trailLabel = DescribeTrail(activeTrail, DescribeTrail(guidance, "Đường chung"));
             string lookoutChoice = LookoutReturnChoiceLabel;
             string stageText = ReturnedToTrailhead ? "Đã hoàn thành"
+                : EarlyStationReturnDistance.HasValue ? EarlyStationReturnText
                 : planning ? "Chọn lối đi"
                 : ReachedDestination ? (lookoutChoice ?? $"Lượt về · {trailLabel}")
                 : showJunctionChoice ? (CreekGuide != null ? "Ngã rẽ · 1 Dốc / 2 Qua cầu" : "Ngã rẽ · 1 Dốc / 2 Ven suối")
@@ -842,7 +874,9 @@ namespace TrekkingOnline.Prototype
             else if (showStats)
             {
                 double elapsed = ReturnedToTrailhead ? RoundTripElapsedSeconds : Time.timeAsDouble - startedAt.Value;
-                string statLine = $"{RoundTripDistance:F0} m   ·   {elapsed:F1} giây";
+                string statLine = EarlyStationReturnDistance is float stationDistance
+                    ? $"{stationDistance:F0} m đã đi   ·   Có thể đi tiếp"
+                    : $"{RoundTripDistance:F0} m   ·   {elapsed:F1} giây";
                 Rect statRect = new(x, y, innerW, rowH);
                 GUI.Label(statRect, statLine, line);
                 clipped |= PrototypeHud.IsTextClipped(statLine, line, statRect.width);
@@ -1000,11 +1034,22 @@ namespace TrekkingOnline.Prototype
             float bottom = rect.y + Mathf.Round(91f * s);
             PrototypeHud.Fill(new Rect(rect.x + pad, bottom, rect.width - 2f * pad, 1f), PrototypeHud.Divider);
             double elapsed = ReturnedToTrailhead ? RoundTripElapsedSeconds : Time.timeAsDouble - (startedAt ?? Time.timeAsDouble);
-            string distance = $"Đã đi   {RoundTripDistance:F0} m";
-            string duration = $"{TimeSpan.FromSeconds(elapsed):mm\\:ss}";
-            if (elapsed >= 3600) duration = $"{(int)(elapsed / 3600)}:" + duration;
+            string distance = $"Đã đi   {(EarlyStationReturnDistance ?? RoundTripDistance):F0} m";
             Rect readout = new(rect.x + pad, bottom, rect.width * .53f, rect.yMax - bottom);
             GUI.Label(readout, distance, checkActiveStyle);
+            if (EarlyStationReturnDistance.HasValue)
+            {
+                // Snapshot distance at arrival, not a new elapsed-time claim about older/resumed trips.
+                const string resume = "Có thể đi tiếp";
+                Rect resumeRect = new(readout.xMax, bottom, rect.xMax - pad - readout.xMax, readout.height);
+                GUI.Label(resumeRect, resume, checkActiveStyle);
+                return PrototypeHud.IsTextClipped(area, journeyTitle, w) || PrototypeHud.IsTextClipped(surface, line, w)
+                    || PrototypeHud.IsTextClipped(distance, checkActiveStyle, readout.width)
+                    || PrototypeHud.IsTextClipped(resume, checkActiveStyle, resumeRect.width);
+            }
+
+            string duration = $"{TimeSpan.FromSeconds(elapsed):mm\\:ss}";
+            if (elapsed >= 3600) duration = $"{(int)(elapsed / 3600)}:" + duration;
             Vector2 clock = new(rect.x + rect.width * .63f, readout.center.y);
             PrototypeHud.DrawDisc(clock, 17f * s, PrototypeHud.CreamMuted);
             PrototypeHud.DrawDisc(clock, 14f * s, PrototypeHud.BackgroundDeep);
@@ -1311,6 +1356,7 @@ namespace TrekkingOnline.Prototype
         private void ResetRoute()
         {
             ProgressEpoch++;
+            ClearEarlyStationReturn();
             if (ReachedDestination)
             {
                 previousResult = $"Lượt đi trước   {FormatResult(ElapsedSeconds, HorizontalDistance)}";
