@@ -5,8 +5,6 @@ namespace TrekkingOnline.Prototype
 {
     public sealed class PrototypeSurvival : MonoBehaviour
     {
-        public const int MaxWaterSips = 3;
-
         private static readonly Color FatigueCapColor = new(0.32f, 0.19f, 0.18f, 0.92f);
         private static readonly Color StaminaColor = new(0.46f, 0.69f, 0.33f, 1f);
         private static readonly Color StaminaLowColor = new(0.94f, 0.62f, 0.20f, 1f);
@@ -14,6 +12,7 @@ namespace TrekkingOnline.Prototype
         private static readonly Color HydrationColor = new(0.30f, 0.69f, 0.88f, 1f);
         private static readonly Color HydrationLowColor = new(0.89f, 0.28f, 0.24f, 1f);
 
+        private readonly ExpeditionInventory inventory = new();
         private PrototypeWalker walker;
         private PrototypeOrbitCamera orbitCamera;
         private Func<Vector3, bool> restSpotCheck;
@@ -42,11 +41,12 @@ namespace TrekkingOnline.Prototype
         public float Stamina { get; private set; } = 100f;
         public float Fatigue { get; private set; }
         public float Hydration { get; private set; } = 100f;
-        public int WaterSips { get; private set; } = MaxWaterSips;
+        public WaterBottleState WaterBottle => inventory.WaterBottle;
         public bool IsResting { get; private set; }
         public bool IsConditionPanelOpen { get; private set; }
         public bool IsAtRestSpot { get; private set; }
         public bool CanRefillWater { get; private set; }
+        public bool WaterRefillAvailable => CanRefillWater && !WaterBottle.IsFull;
 
         public float EffectiveMaxStamina => Mathf.Clamp(100f - Fatigue * 0.65f, 25f, 100f);
         public bool IsExhausted => Stamina < 18f;
@@ -113,14 +113,16 @@ namespace TrekkingOnline.Prototype
 
         public bool DrinkOrRefill()
         {
-            if (CanRefillWater && WaterSips < MaxWaterSips)
+            // F is processed before this component's Update, so validate the current position, not the HUD's
+            // last sample. Prioritize refilling a partially empty bottle without changing body hydration.
+            if (!WaterBottle.IsFull && walker != null && waterRefillCheck != null
+                && waterRefillCheck(walker.transform.position) && inventory.TryRefillWaterBottle())
             {
-                WaterSips = MaxWaterSips;
-                ShowNotice("Đã lấy đầy nước (3/3 ngụm)");
+                ShowNotice($"Đã lấy đầy nước ({WaterBottle.RemainingSips}/{WaterBottleState.CapacitySips} ngụm)");
                 return true;
             }
 
-            if (WaterSips <= 0)
+            if (WaterBottle.IsEmpty)
             {
                 ShowNotice("Hết nước. Lấy thêm ở trạm hoặc suối.");
                 return false;
@@ -132,9 +134,13 @@ namespace TrekkingOnline.Prototype
                 return false;
             }
 
-            WaterSips--;
+            if (!inventory.TryConsumeWaterSip())
+            {
+                return false;
+            }
+
             Hydration = Mathf.Min(100f, Hydration + 32f);
-            ShowNotice($"Đã uống nước. Còn {WaterSips}/{MaxWaterSips} ngụm.");
+            ShowNotice($"Đã uống nước. Còn {WaterBottle.RemainingSips}/{WaterBottleState.CapacitySips} ngụm.");
             return true;
         }
 
@@ -143,7 +149,7 @@ namespace TrekkingOnline.Prototype
             Stamina = 100f;
             Fatigue = 0f;
             Hydration = 100f;
-            WaterSips = MaxWaterSips;
+            inventory.ResetForNewExpedition();
             IsResting = false;
             statusNotice = null;
             noticeTimer = 0f;
@@ -483,7 +489,7 @@ namespace TrekkingOnline.Prototype
             clipped |= DrawMeter(x, y, innerW, rowH, "Mệt mỏi", Fatigue, 100f, FatigueColor, $"{Fatigue:F0}%");
             y += rowH;
             clipped |= DrawMeter(x, y, innerW, rowH, "Nước", Hydration, 100f,
-                IsDehydrated ? HydrationLowColor : HydrationColor, $"{Hydration:F0}% ({WaterSips}/{MaxWaterSips})");
+                IsDehydrated ? HydrationLowColor : HydrationColor, $"{Hydration:F0}% ({WaterBottle.RemainingSips}/{WaterBottleState.CapacitySips})");
             y += rowH + Mathf.Round(4f * scale);
 
             string pace = walker.CurrentPace switch
@@ -603,7 +609,7 @@ namespace TrekkingOnline.Prototype
             {
                 return "Ngoài đường mòn, di chuyển chậm hơn";
             }
-            if (CanRefillWater && WaterSips < MaxWaterSips)
+            if (WaterRefillAvailable)
             {
                 return "Gần nguồn nước. Nhấn F để lấy thêm.";
             }

@@ -30,9 +30,11 @@ _Chờ bổ sung và phê duyệt._
 
 `Game/Assets/Editor/PrototypeSmokeChecks.cs` giữ lại các kiểm tra lỗi quan trọng để chạy lại sau mỗi lần sửa, không cần harness tạm. Chỉ dùng package Unity có sẵn, không phải Unity Test Framework và không có CI.
 
-**Kiểm tra gì (36 mục):**
+**Kiểm tra gì (43 mục):**
 - `WC-01`…`WC-12` — `WorldClock`: mặc định 12x lúc 07:00, 3.600 khung 1/60 s ra đúng 07:12, qua nửa đêm 23:59 → 00:00 ngày 1 và ngày 2, từ chối tràn số/NaN/vô cực/số âm/tốc độ sai mà không đổi trạng thái, mốc `MaxTotalWorldSeconds`, giá trị khởi tạo sai thì về mặc định.
 - `RT-01`…`RT-24` — gán lối của `PrototypeRoute` (gọi đúng hàm `TrailAt` và `DescribeTrail` bằng reflection, không sửa code game): nhãn Lối dốc/Lối thoải/Cả hai lối; hai hành lang chồng nhau thì tính cho tim đường gần hơn; cách đều hoặc chênh dưới 1 m thì không tính; ngã rẽ và đài ngắm cảnh không tính cho lối nào; cổng chênh cao 3,5 m (đúng 3,5 m vẫn tính, 3,6 m thì không, kể cả hai tầng đường chồng nhau); cách phân lối bằng hình hộp cũ.
+
+- `INV-01`…`INV-07` — `ExpeditionInventory`: bình đầy khi bắt đầu, uống trừ đúng một ngụm, dữ liệu đọc trước đó không đổi, hai chuyến độc lập, bình rỗng không uống quá số ngụm, lấy đầy không tràn, đặt lại chuyến. Không giả lập phím F hoặc vùng nước trong bộ smoke này.
 
 **Cách chạy:**
 - Trong Editor: menu **Tools › Trekking › Run Smoke Checks**, xem dòng `[TrekkingSmoke]` trong Console.
@@ -42,7 +44,7 @@ _Chờ bổ sung và phê duyệt._
 /Applications/Unity/Hub/Editor/6000.6.10f1/Unity.app/Contents/MacOS/Unity -batchmode -nographics -projectPath Game -executeMethod TrekkingOnline.Prototype.PrototypeSmokeChecks.RunBatch -logFile /tmp/trekking-smoke.log; echo "exit=$?"; grep TrekkingSmoke /tmp/trekking-smoke.log
 ```
 
-**Mã thoát:** `0` đạt hết; `1` có mục `FAIL` (log ghi mã mục, giá trị mong đợi/thực tế và gợi ý chỗ cần xem); `2` không tìm thấy hàm/trường private cần reflection (đã đổi tên — cập nhật file smoke); `3` lỗi ngoài dự kiến; `4` số mục chạy khác 36 (không bao giờ báo đạt khi thiếu mục). Dòng cuối luôn là `[TrekkingSmoke] RESULT PASS|FAIL ...`. Khi Unity không biên dịch được, `-executeMethod` không chạy và không có dòng `RESULT`: coi là thất bại.
+**Mã thoát:** `0` đạt hết; `1` có mục `FAIL` (log ghi mã mục, giá trị mong đợi/thực tế và gợi ý chỗ cần xem); `2` không tìm thấy hàm/trường private cần reflection (đã đổi tên — cập nhật file smoke); `3` lỗi ngoài dự kiến; `4` số mục chạy khác 43 (không bao giờ báo đạt khi thiếu mục). Dòng cuối luôn là `[TrekkingSmoke] RESULT PASS|FAIL ...`. Khi Unity không biên dịch được, `-executeMethod` không chạy và không có dòng `RESULT`: coi là thất bại.
 
 **Giới hạn:**
 - Chỉ kiểm tra logic trong bộ nhớ với dữ liệu tổng hợp; không đi bộ trong scene, không kiểm tra HUD, bản đồ, nhật ký hay cách scene ValleyTrail đặt hành lang thật.

@@ -752,11 +752,12 @@ namespace TrekkingOnline.Prototype
                 {
                     clipped |= DrawAction(3, survival.IsResting ? "Đứng" : "Nghỉ", "E", HudIcon.Rest, survival.IsResting);
                     clipped |= DrawRestCue(ButtonRect(3));
-                    bool refillReady = survival.CanRefillWater && survival.WaterSips < PrototypeSurvival.MaxWaterSips;
+                    WaterBottleState bottle = survival.WaterBottle;
+                    bool refillReady = survival.WaterRefillAvailable;
                     string drinkLabel = refillReady ? "Lấy" : "Uống";
                     clipped |= DrawAction(4, drinkLabel, "F", HudIcon.Water, refillReady,
-                        badgeCount: survival.WaterSips.ToString(),
-                        iconAccent: survival.WaterSips > 0 ? new Color(0.32f, 0.72f, 0.90f, 1f) : PrototypeHud.FlagRed);
+                        badgeCount: bottle.RemainingSips.ToString(),
+                        iconAccent: !bottle.IsEmpty ? new Color(0.32f, 0.72f, 0.90f, 1f) : PrototypeHud.FlagRed);
                     clipped |= DrawAction(5, survival.IsConditionPanelOpen ? "Đóng" : "Chỉ số", "C", HudIcon.Condition, survival.IsConditionPanelOpen);
                 }
             }

@@ -9,6 +9,13 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — ValleyTrail, bình nước là vật phẩm đầu tiên (GDD v0.3 ch07, 10, 12, 14)
+
+- `ExpeditionInventory` sở hữu bình `water_bottle` trong bộ đồ khởi hành, dung tích thử nghiệm hiện tại 3 ngụm. Hệ sinh tồn giữ mức mất nước của cơ thể riêng; nút F và bảng C đọc cùng số ngụm, không có bản sao thứ hai. Không thay đổi sáu nút thao tác hiện có thành ô đồ; phím 1/2 vẫn chọn lối.
+- **F** ưu tiên châm bình chưa đầy ở nguồn hợp lệ (trạm hoặc suối). Ngoài nguồn, chỉ uống khi bình còn nước và nhân vật đủ khát. Bình rỗng vẫn được mang theo. Kiểm tra vị trí thật lúc bấm F, không dùng lại trạng thái khung trước ở rìa nguồn. **R** đặt lại hành trình và mang bình đầy như trước.
+- **Kiểm thử:** Unity 6000.6.10f1 trên bản sao cách ly, không mở cửa sổ. Smoke **43/43** (7 mục hành trang); Play Mode **33/33** và không có lỗi hay cảnh báo game. Đi bộ kiểm cả hai phía mép nguồn ở trạm và suối; xác nhận uống/lấy nước/giữ F, bình rỗng, F khi đang xem GPS, 1/2, M/N, T/Esc và R. Tình huống khát được thiết lập trong kiểm thử để lặp lại nhanh, còn số ngụm chỉ đổi qua phím thật của luồng chơi. Chưa kiểm pixel Game View.
+- **Chưa có:** lưu/tiếp tục chuyến đi, đồ ăn và các vật phẩm khác, ô nhanh 1–6, tải trọng, chất lượng/xử lý nước. Không đổi định dạng lưu hay build lại `.app`.
+
 ### 2026-12-16 — ValleyTrail, bản đồ nhỏ tròn ở góc trên phải (GDD v0.3 ch10–12)
 
 Đối chiếu tài liệu Trekking Online GDD v0.3, chương 10–12. Không build lại `.app`.

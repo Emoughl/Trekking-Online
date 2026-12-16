@@ -6,8 +6,8 @@ using UnityEngine;
 
 namespace TrekkingOnline.Prototype
 {
-    // Editor-only smoke checks for two bug classes fixed in the prototype: WorldClock time maths and the
-    // PrototypeRoute trail-label attribution. Pure in-memory: synthetic WorldClock instances and one hidden,
+    // Editor-only smoke checks for WorldClock, trail-label attribution and expedition inventory.
+    // Pure in-memory: synthetic WorldClock/inventory instances and one hidden,
     // never-saved GameObject per route scenario. No scene is opened or saved, no PlayerPrefs, no journal or save files.
     //
     // Batch: Unity -batchmode -nographics -projectPath <Game> -executeMethod
@@ -19,7 +19,7 @@ namespace TrekkingOnline.Prototype
     {
         private const string Tag = "[TrekkingSmoke]";
         // Update when adding or removing a check: a run that executes a different number of checks is not a pass.
-        private const int ExpectedCheckCount = 36;
+        private const int ExpectedCheckCount = 43;
 
         public const int ExitPass = 0;
         public const int ExitCheckFailed = 1;
@@ -50,12 +50,13 @@ namespace TrekkingOnline.Prototype
         {
             passed = 0;
             failures.Clear();
-            Debug.Log($"{Tag} START WorldClock + PrototypeRoute trail attribution (expected {ExpectedCheckCount} checks)");
+            Debug.Log($"{Tag} START WorldClock + PrototypeRoute trail attribution + ExpeditionInventory (expected {ExpectedCheckCount} checks)");
             int code;
             try
             {
                 WorldClockChecks();
                 RouteChecks();
+                InventoryChecks();
                 int ran = passed + failures.Count;
                 if (failures.Count > 0)
                 {
@@ -103,6 +104,33 @@ namespace TrekkingOnline.Prototype
             }
             failures.Add(id);
             Debug.LogError($"{Tag} FAIL {id} {what}: {detail}. Hint: {hint}");
+        }
+
+        private static void InventoryChecks()
+        {
+            const string hint = "see ExpeditionInventory.cs (bottle capacity, consumption, refill, expedition reset)";
+            var inventory = new ExpeditionInventory();
+            var startingState = inventory.WaterBottle;
+            Check("INV-01", WaterBottleState.ItemId == "water_bottle" && WaterBottleState.CapacitySips == 3
+                && startingState.IsFull && startingState.RemainingSips == 3,
+                "new expedition has one full three-sip bottle", $"sips={startingState.RemainingSips}", hint);
+            Check("INV-02", inventory.TryConsumeWaterSip() && inventory.WaterBottle.RemainingSips == 2
+                && startingState.RemainingSips == 3,
+                "one sip consumed; prior readout stays unchanged", $"sips={inventory.WaterBottle.RemainingSips}", hint);
+            var other = new ExpeditionInventory();
+            Check("INV-03", other.WaterBottle.IsFull && inventory.WaterBottle.RemainingSips == 2,
+                "two expeditions have isolated starting loadouts", $"new={other.WaterBottle.RemainingSips}", hint);
+            Check("INV-04", inventory.TryConsumeWaterSip() && inventory.TryConsumeWaterSip()
+                && inventory.WaterBottle.IsEmpty && !inventory.TryConsumeWaterSip() && inventory.WaterBottle.RemainingSips == 0,
+                "bottle stays usable only until empty; no underflow", $"sips={inventory.WaterBottle.RemainingSips}", hint);
+            Check("INV-05", inventory.TryRefillWaterBottle() && inventory.WaterBottle.IsFull,
+                "empty bottle refills to capacity", $"sips={inventory.WaterBottle.RemainingSips}", hint);
+            Check("INV-06", !inventory.TryRefillWaterBottle() && inventory.WaterBottle.IsFull,
+                "full bottle refill is a no-op", $"sips={inventory.WaterBottle.RemainingSips}", hint);
+            inventory.TryConsumeWaterSip();
+            inventory.ResetForNewExpedition();
+            Check("INV-07", inventory.WaterBottle.IsFull,
+                "new expedition resets bottle independently of body condition", $"sips={inventory.WaterBottle.RemainingSips}", hint);
         }
 
         // ---- WorldClock -------------------------------------------------------------------------------------------
