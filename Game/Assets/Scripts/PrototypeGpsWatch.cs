@@ -325,6 +325,11 @@ namespace TrekkingOnline.Prototype
             toggleKey = candidate;
         }
 
+        // Paint-time users can read current feet after F9 moves the walker later than GPS LateUpdate.
+        internal float SampleRelativeElevationMeters() => walker != null
+            ? PrototypeHud.FootHeight(walker, controller) - trailheadGroundY
+            : float.NaN;
+
         private void RefreshTelemetry()
         {
             if (walker == null)
@@ -344,8 +349,7 @@ namespace TrekkingOnline.Prototype
             CardinalShort = CardinalShortNames[sector];
             CardinalFull = CardinalFullNames[sector];
 
-            float feetY = PrototypeHud.FootHeight(walker, controller);
-            RelativeElevationMeters = feetY - trailheadGroundY;
+            RelativeElevationMeters = SampleRelativeElevationMeters();
 
             if (route != null && route.ReturnedToTrailhead)
             {

@@ -72,6 +72,11 @@ namespace TrekkingOnline.Prototype
         private PrototypeValleyWeather weather;
         private string cachedWeatherSuffix;
         private string cachedClockRowText;
+        // Optional (ValleyTrail only, with weather): elevation source for the ambient air °C estimate on the clock row.
+        // Display only (ValleyAirTemperature); nothing reads it back. int.MinValue = no temperature shown.
+        private PrototypeGpsWatch gpsWatch;
+        private int cachedAirCelsius = int.MinValue;
+        private int cachedClockTextWidthKey = -1;
         private static readonly Color WetnessFill = new(.50f, .74f, .94f, 1f);
         private int cachedClockMinute = -1;
         private string cachedClockText;
@@ -279,6 +284,7 @@ namespace TrekkingOnline.Prototype
         {
             worldClock = GetComponent<PrototypeWorldClock>();
             weather = GetComponent<PrototypeValleyWeather>();
+            gpsWatch = weather != null ? GetComponent<PrototypeGpsWatch>() : null;
         }
 
         public void Toggle()
@@ -385,7 +391,8 @@ namespace TrekkingOnline.Prototype
         }
 
         // Clock row under the round minimap; it moves up into the corner when N hides the minimap, so the time stays
-        // visible. Shows only the real world clock: no weather, temperature or altitude (the prototype has none to show).
+        // visible. Shows the real world clock; ValleyTrail appends its weather label and, when it fits, an ambient air °C
+        // estimate (no altitude text).
         internal bool TryGetClockRow(out Rect row)
         {
             row = Rect.zero;
@@ -396,6 +403,9 @@ namespace TrekkingOnline.Prototype
             float scale = PrototypeHud.Scale;
             float edge = MinimapEdgeInset;
             float width = Mathf.Max(96f, MinimapDiameter);
+            // Preserve the clock/sky/temperature line at PC sizes without resizing the minimap or the right rail.
+            if (weather != null && gpsWatch != null)
+                width = Mathf.Max(width, Mathf.Min(Mathf.Round(238f * scale), PrototypeHud.ScreenWidth - edge * 2f));
             float height = Mathf.Round(26f * scale);
             float top = TryGetMinimapLayout(out MinimapLayout layout) ? layout.Canvas.yMax + Mathf.Round(8f * scale) : edge;
             row = new Rect(PrototypeHud.ScreenWidth - edge - width, top, width, height);
@@ -746,7 +756,7 @@ namespace TrekkingOnline.Prototype
         }
 
         // Real world-clock time under the minimap, with a small drawn clock face whose hands follow the same time.
-        // The text is rebuilt once per world minute.
+        // The text is rebuilt only when the world minute, weather phase, rounded air °C or text fit (width, font size) changes.
         private void DrawClockRow()
         {
             MinimapClockRowRect = Rect.zero;
@@ -755,24 +765,46 @@ namespace TrekkingOnline.Prototype
                 return;
             }
             EnsureMinimapStyles();
+            float scale = PrototypeHud.Scale;
+            float face = Mathf.Round(15f * scale);
+            float padX = Mathf.Round(10f * scale);
+            float textLeft = row.x + padX + face + Mathf.Round(7f * scale);
+            float textWidth = row.xMax - padX - textLeft;
             int minute = worldClock.Clock.MinuteOfDay;
             string suffix = weather != null ? weather.RowSuffix : null;
-            if (minute != cachedClockMinute || cachedClockText == null || !ReferenceEquals(suffix, cachedWeatherSuffix))
+            int airCelsius = int.MinValue;
+            if (suffix != null && gpsWatch != null
+                && ValleyAirTemperature.TryGetDisplayCelsius(minute, gpsWatch.SampleRelativeElevationMeters(), out int whole))
+            {
+                airCelsius = whole;
+            }
+            // Width and font size together: a HUD size or resolution change re-checks which °C form fits.
+            int widthKey = Mathf.RoundToInt(textWidth) * 256 + miniFooterStyle.fontSize;
+            if (minute != cachedClockMinute || cachedClockText == null || !ReferenceEquals(suffix, cachedWeatherSuffix)
+                || airCelsius != cachedAirCelsius || widthKey != cachedClockTextWidthKey)
             {
                 cachedClockMinute = minute;
                 cachedClockText = WorldClock.FormatHhMm(minute);
                 cachedWeatherSuffix = suffix;
+                cachedAirCelsius = airCelsius;
+                cachedClockTextWidthKey = widthKey;
                 cachedClockRowText = suffix == null ? cachedClockText : cachedClockText + suffix;
+                if (airCelsius != int.MinValue)
+                {
+                    // Weather text always stays; the °C is added only in a form that fits the existing row width.
+                    string temperature = airCelsius.ToString(System.Globalization.CultureInfo.InvariantCulture) + "°C";
+                    string full = cachedClockRowText + " · " + temperature;
+                    string compact = cachedClockRowText + " " + temperature;
+                    if (!PrototypeHud.IsTextClipped(full, miniFooterStyle, textWidth)) cachedClockRowText = full;
+                    else if (!PrototypeHud.IsTextClipped(compact, miniFooterStyle, textWidth)) cachedClockRowText = compact;
+                }
             }
             MinimapClockRowRect = row;
 
             int previousDepth = GUI.depth;
             GUI.depth = -5;
-            float scale = PrototypeHud.Scale;
             PrototypeHud.DrawRoundedPanel(row, PrototypeHud.BackgroundDeep, PrototypeHud.WarmBorderStrong, row.height * .5f, 1.2f);
 
-            float face = Mathf.Round(15f * scale);
-            float padX = Mathf.Round(10f * scale);
             Rect faceRect = new(row.x + padX, Mathf.Round(row.center.y - face * .5f), face, face);
             Vector2 c = faceRect.center;
             PrototypeHud.DrawRoundedBorder(faceRect, PrototypeHud.Cream, face * .5f, 1.4f);
@@ -781,8 +813,7 @@ namespace TrekkingOnline.Prototype
             PrototypeHud.DrawLine(c, c + new Vector2(Mathf.Sin(hourAngle), -Mathf.Cos(hourAngle)) * face * .24f, 1.6f, PrototypeHud.Cream);
             PrototypeHud.DrawLine(c, c + new Vector2(Mathf.Sin(minuteAngle), -Mathf.Cos(minuteAngle)) * face * .36f, 1.3f, PrototypeHud.Accent);
 
-            float textLeft = faceRect.xMax + Mathf.Round(7f * scale);
-            Rect textRect = new(textLeft, row.y, row.xMax - padX - textLeft, row.height);
+            Rect textRect = new(textLeft, row.y, textWidth, row.height);
             PrototypeHud.DrawShadowLabel(textRect, cachedClockRowText, miniFooterStyle);
             // Outer-layer wetness (ValleyTrail weather): a thin fill along the bottom of the pill, only while wet.
             float wet = weather != null ? weather.OuterWetnessForDisplay : 0f;

@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Nhiệt độ ngoài trời trên HUD ValleyTrail
+
+- Hàng đồng hồ góc trên bên phải thêm ước tính nhiệt độ không khí theo giờ trong game và độ cao tương đối so với trạm. Giữ nguyên nhãn thời tiết và vạch độ ướt, kể cả khi tắt bản đồ nhỏ bằng N; bản đồ lớn và đồng hồ đeo tay vẫn dùng cách hiển thị cũ.
+- Các con số dùng để thử nghiệm, chưa mô phỏng thân nhiệt, gió hay tác động sinh tồn. Không đổi dữ liệu lưu, bản đồ nhỏ hoặc cách tính độ ướt.
+- **Kiểm thử:** 15/15 kiểm tra công thức và 41/41 trong Unity Game View trên Mac Intel ở 720p/1080p, gồm nhãn dài, vạch độ ướt và các lớp giao diện.
+
 ### 2026-12-16 — Áo mưa mặc ngoài trên ValleyTrail
 
 - Khi đứng yên trên nền hợp lệ, bấm L để mặc hoặc cất áo mưa. Áo có cổ, hai tay và đường may riêng, hiện trên nhân vật ở góc nhìn thứ ba. Không thể đổi áo trong lúc di chuyển, nghỉ hay khi giao diện khác đang giữ phím.
