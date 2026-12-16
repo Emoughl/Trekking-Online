@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Áo ướt làm chậm hồi thể lực ngoài trời
+
+- Áo ngoài ướt đẫm làm chậm hồi thể lực tối đa 20% khi nghỉ, đứng yên hoặc đi chậm ở địa hình phù hợp. Hết mưa vẫn hồi chậm nếu áo còn ướt. Dưới mái trú, tốc độ hồi trở lại mức bình thường, nhưng áo khô dần.
+- Bảng C giải thích nguyên nhân. Lời nhắc F lấy nước giữ ưu tiên; không đổi nước uống, tốc độ di chuyển hoặc định dạng bản lưu.
+- **Kiểm thử:** Unity xác nhận mức hồi ngoài trời, trong chỗ trú và sau mưa thật. Lượt kiểm tra tập trung trên nền sửa F9 mới đạt 36/36, gồm phục hồi áo ướt từ bản lưu thật trong tiến trình mới, kiểm mức hồi ngay lần đầu và F lấy đủ nước.
+
 ### 2026-12-16 — Không khôi phục chuyến xuống lòng suối
 
 - F9 không chọn nền chìm dưới dải nước. Nếu không còn mặt cầu ở vị trí đã lưu, chỉ chuyển sang nền thật sự nằm trên mực nước trong vùng tìm kiếm hiện có. Không tìm được chỗ an toàn thì giữ nhân vật ở trạm và không sửa bản lưu.

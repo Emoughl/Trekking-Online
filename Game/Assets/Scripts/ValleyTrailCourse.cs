@@ -238,9 +238,12 @@ namespace TrekkingOnline.Prototype
             string shelterHint = trailheadShelter != null ? "Có thể đứng trú dưới mái lán ở trạm."
                 : camp ? "Lều ở khu trại che được nếu ngồi nghỉ (E) bên trong." : null;
             PrototypeValleyWeather weather = gameObject.AddComponent<PrototypeValleyWeather>();
+            Func<Vector3, bool, bool> rainCover = trailheadShelter != null || camp ? IsCoveredFromRain : null;
             weather.Initialize(player, route, survival, worldClock, junction,
-                trailheadShelter != null || camp ? IsCoveredFromRain : null, shelterHint, orbitCamera.transform, rainParticlesEnabled);
+                rainCover, shelterHint, orbitCamera.transform, rainParticlesEnabled);
             activeTrip.SetWeather(weather);
+            // Same coat state and the same roof/tent cover the weather uses, so recovery and wetting never disagree.
+            survival.SetWetCoatRecovery(() => weather.Model.OuterWetness01, rainCover);
             if (valleyTerrain != null && meadowMaterial != null)
             {
                 // Grass only where it is seen up close: within reach of the trails and clearings, below the grass line.

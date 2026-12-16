@@ -67,6 +67,47 @@ namespace TrekkingOnline.Prototype
         public float MovementSpeedMultiplier => IsExhausted ? 0.65f : (Stamina < 32f ? 0.85f : 1f);
         public float HydrationRecoveryMultiplier => IsDehydrated ? 0.55f : 1f;
 
+        // GDD §06 / §28 QA-02: an exposed soaked outer coat slows stamina recovery (E rest, standing, Ctrl slow walk) only.
+        // Neutral through .35 wetness, smoothstep down to x.80 at .75 and beyond. Neutral in real shelter (same roof/tent
+        // check the weather uses, from the current pose and seated state), with no weather in the scene, or invalid
+        // wetness. Shelter restores the rate at once; the coat itself dries only by the weather model. Depends on wetness,
+        // not on whether it is still raining, so the slowdown stays after the shower while the coat is wet and exposed.
+        public const float WetCoatNeutralThrough = .35f;
+        public const float WetCoatFullAt = .75f;
+        public const float WetCoatMinMultiplier = .80f;
+        public const string WetCoatAdviceText = "Áo ướt, hồi sức chậm hơn · Vào chỗ trú";
+        public const string WetCoatNoShelterText = "Áo ướt, hồi sức chậm hơn";
+        public const string WaterRefillPromptText = "Gần nguồn nước. Nhấn F để lấy thêm.";
+        private Func<double> coatWetness;
+        private Func<Vector3, bool, bool> rainCover;
+
+        // Wired by the course that also wires the weather. Not called: this scene has no coat weather (always x1).
+        internal void SetWetCoatRecovery(Func<double> outerWetness01, Func<Vector3, bool, bool> isCovered)
+        {
+            coatWetness = outerWetness01;
+            rainCover = isCovered;
+        }
+
+        internal static float WetCoatRecoveryFactor(double wetness01, bool sheltered)
+        {
+            if (sheltered || double.IsNaN(wetness01) || wetness01 < 0d || wetness01 > 1d) return 1f;
+            if (wetness01 <= WetCoatNeutralThrough) return 1f;
+            double t = Math.Min(1d, (wetness01 - WetCoatNeutralThrough) / (WetCoatFullAt - WetCoatNeutralThrough));
+            t = t * t * (3d - 2d * t);
+            return (float)(1d - (1d - WetCoatMinMultiplier) * t);
+        }
+
+        public bool IsUnderRainCover =>
+            rainCover != null && walker != null && rainCover(walker.transform.position, IsResting);
+
+        // Read live (no cache): right after an F9 restore or a shelter step, the very next recovery tick and the C panel
+        // see the restored coat and the current cover.
+        public float WetCoatRecoveryMultiplier =>
+            coatWetness == null ? 1f : WetCoatRecoveryFactor(coatWetness(), IsUnderRainCover);
+
+        public bool WetCoatSlowsRecovery => WetCoatRecoveryMultiplier < .9995f;
+        public float StaminaRecoveryMultiplier => HydrationRecoveryMultiplier * WetCoatRecoveryMultiplier;
+
         public void Initialize(
             PrototypeWalker player,
             PrototypeOrbitCamera camera,
@@ -200,9 +241,10 @@ namespace TrekkingOnline.Prototype
                 ? Mathf.Asin(Mathf.Clamp01(walker.SignedTravelGrade)) * Mathf.Rad2Deg
                 : 0f;
 
+            // The recovery multiplier (and its shelter check) is read only on the gain branches below, never on drain frames.
             if (IsResting)
             {
-                float staminaRecover = (IsAtRestSpot ? 26f : 19f) * HydrationRecoveryMultiplier;
+                float staminaRecover = (IsAtRestSpot ? 26f : 19f) * StaminaRecoveryMultiplier;
                 float fatigueRecover = IsAtRestSpot ? 11f : 5.5f;
                 Fatigue = Mathf.Max(0f, Fatigue - fatigueRecover * dt);
                 Stamina = Mathf.Min(EffectiveMaxStamina, Stamina + staminaRecover * dt);
@@ -213,7 +255,7 @@ namespace TrekkingOnline.Prototype
             bool moving = walker.CurrentSpeed > 0.15f;
             if (!moving)
             {
-                float idleRecover = (IsAtRestSpot ? 14f : 10f) * HydrationRecoveryMultiplier;
+                float idleRecover = (IsAtRestSpot ? 14f : 10f) * StaminaRecoveryMultiplier;
                 Stamina = Mathf.Min(EffectiveMaxStamina, Stamina + idleRecover * dt);
                 Hydration = Mathf.Max(0f, Hydration - 0.025f * dt);
                 return;
@@ -222,7 +264,7 @@ namespace TrekkingOnline.Prototype
             // Slow walking on flat or gentle terrain allows light stamina recovery.
             if (walker.CurrentPace == PrototypeWalker.MovementPace.SlowWalk && uphillDeg < 8f && !walker.IsOffTrail)
             {
-                Stamina = Mathf.Min(EffectiveMaxStamina, Stamina + 2.5f * HydrationRecoveryMultiplier * dt);
+                Stamina = Mathf.Min(EffectiveMaxStamina, Stamina + 2.5f * StaminaRecoveryMultiplier * dt);
                 Hydration = Mathf.Max(0f, Hydration - 0.12f * dt);
                 return;
             }
@@ -531,7 +573,7 @@ namespace TrekkingOnline.Prototype
 
             clipped |= Detail("Tốc độ", $"{walker.CurrentSpeed:F1} m/s");
             clipped |= Detail("Tốc độ theo dốc", $"{walker.CurrentSlopeSpeedFactor * 100f:F0}%");
-            clipped |= Detail("Hồi thể lực", $"{HydrationRecoveryMultiplier * 100f:F0}%");
+            clipped |= Detail(WetCoatSlowsRecovery ? "Hồi thể lực · áo ướt" : "Hồi thể lực", $"{StaminaRecoveryMultiplier * 100f:F0}%");
             clipped |= Detail("Nơi nghỉ", IsAtRestSpot ? "Hồi sức nhanh" : "Ven đường");
             clipped |= Detail("Nguồn nước", CanRefillWater ? "Nhấn F lấy nước" : "Trạm hoặc suối");
             string keys = activeTrip != null ? PrototypeActiveTrip.ShortcutHint : "Shift Chạy · Ctrl Chậm · E Nghỉ · F Uống";
@@ -613,6 +655,11 @@ namespace TrekkingOnline.Prototype
                 || PrototypeHud.IsTextClipped(readout, valueLabel, readRect.width);
         }
 
+        // Same branches as Update's stamina gains: E rest, standing still, or Ctrl slow walk on easy on-trail ground.
+        private bool IsRecoveringStamina => IsResting || walker.CurrentSpeed <= 0.15f
+            || (walker.CurrentPace == PrototypeWalker.MovementPace.SlowWalk && !walker.IsOffTrail
+                && (walker.SignedTravelGrade <= 0.02f || Mathf.Asin(Mathf.Clamp01(walker.SignedTravelGrade)) * Mathf.Rad2Deg < 8f));
+
         // While a higher-priority cue or the full map occupies the HUD, the hiker won't start a hidden skid.
         internal bool CanShowWetRockCue => (fieldMap == null || !fieldMap.IsOpen) && ActionOrBodyAlert() == null;
 
@@ -640,7 +687,14 @@ namespace TrekkingOnline.Prototype
             }
             if (WaterRefillAvailable)
             {
-                return "Gần nguồn nước. Nhấn F để lấy thêm.";
+                return WaterRefillPromptText;
+            }
+            // Advice only while stamina is actually recovering and the coat slows it; below every existing cue (action,
+            // body, survey, wet-rock, off-trail, water refill) and above only the survey progress hint. Gone once stamina
+            // reaches its cap, under cover, or when the coat is dry enough. The C detail row explains it at any time.
+            if (IsRecoveringStamina && Stamina < EffectiveMaxStamina - .5f && WetCoatSlowsRecovery)
+            {
+                return rainCover != null ? WetCoatAdviceText : WetCoatNoShelterText;
             }
             return survey != null ? survey.ProgressHint : null;
         }
