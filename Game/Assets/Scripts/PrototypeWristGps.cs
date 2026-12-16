@@ -125,7 +125,7 @@ namespace TrekkingOnline.Prototype
 
         public bool TryOpen()
         {
-            if (IsOpen || walker == null || orbitCamera == null)
+            if (IsOpen || walker == null || orbitCamera == null || PrototypeHud.LookoutPhotoOwnsInput)
             {
                 return false;
             }

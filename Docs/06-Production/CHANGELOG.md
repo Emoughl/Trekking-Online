@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Chụp và xem thử ảnh ở điểm ngắm cảnh
+
+- Đứng yên tại điểm ngắm cảnh ValleyTrail, bấm P để ngắm không có HUD. Dùng chuột phải để chỉnh góc máy, bấm P lần nữa để xem ảnh. Esc hoặc di chuyển để thoát về chuyến đi.
+- Ảnh chỉ được xem trong game, chưa lưu thành tệp hay gắn vào nhật ký. Không cần nhận nhiệm vụ khảo sát; chụp ảnh không đổi thời gian, mốc đường, lựa chọn đường về hay tiền thưởng.
+- **Kiểm thử:** 63/63 Play Mode với camera thật trên Metal, gồm kiểm điểm ảnh trong bộ nhớ, thoát bằng Esc/di chuyển, mô phỏng sự kiện mất focus và kiểm điều khiển sau khi thoát. Đã kiểm riêng đường đi bộ thực tế lên đỉnh; lượt kiểm camera dùng điểm đứng thử gần đỉnh, không dùng cửa sổ foreground.
+
 ### 2026-12-16 — Tiếng đế giày khi trượt trên đá ướt
 
 - Phát một tiếng sượt ngắn tại đúng chỗ chân trượt trên đá ướt ở lối dốc. Không lặp theo từng khung hình và không phát khi chạy trên đá khô, đi bộ bình thường trong mưa hoặc chạy trên cầu gỗ.

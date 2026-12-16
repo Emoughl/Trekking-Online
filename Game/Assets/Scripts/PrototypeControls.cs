@@ -22,6 +22,7 @@ namespace TrekkingOnline.Prototype
         private PrototypeWristGps wrist;
         private PrototypeActiveTrip activeTrip;
         private PrototypeTrailSurvey trailSurvey;
+        private PrototypeLookoutPhoto lookoutPhoto;
         private Rect guideHeader;
         // The player's own fold choice (H or a header click), remembered on disk. The forced collapse of a short window
         // (GuideGeometry) and the hiding behind M/C/J/G never change it.
@@ -92,6 +93,7 @@ namespace TrekkingOnline.Prototype
             wrist = GetComponent<PrototypeWristGps>();
             activeTrip = GetComponent<PrototypeActiveTrip>();
             trailSurvey = GetComponent<PrototypeTrailSurvey>();
+            lookoutPhoto = GetComponent<PrototypeLookoutPhoto>();
         }
 
         private void Flash(int index)
@@ -168,8 +170,16 @@ namespace TrekkingOnline.Prototype
             Vector2 pointer = clicked ? mouse.position.ReadValue() : Vector2.zero;
             pointer.y = PrototypeHud.ScreenHeight - pointer.y;
 
-            // Raised wrist GPS (T): the normal HUD is hidden, so its keys and clicks wait until the wrist is lowered.
-            // Walking (WASD/arrows, Shift, Ctrl) and R/Backspace keep working; R also lowers the wrist (Respawned).
+            if (lookoutPhoto != null && lookoutPhoto.isActiveAndEnabled)
+            {
+                bool moving = keyboard != null && (AxisPressed(forwardKey, keyboard.upArrowKey)
+                    || AxisPressed(backwardKey, keyboard.downArrowKey) || AxisPressed(leftKey, keyboard.leftArrowKey)
+                    || AxisPressed(rightKey, keyboard.rightArrowKey));
+                lookoutPhoto.HandleInput(keyboard, moving, stationWaterOverlayAtFrameStart, clicked);
+            }
+
+            // Wrist or lookout photo: hidden normal HUD keys/clicks wait until its owner closes.
+            // Walking cancels photography; normal movement and R/Backspace are still read. R notifies the owners.
             if (PrototypeHud.NormalHudSuppressed)
             {
                 IsHudPanelOpen = false;
@@ -814,6 +824,9 @@ namespace TrekkingOnline.Prototype
                 if (orbitCamera != null)
                 {
                     clipped |= DrawAction(2, orbitCamera.IsFirstPerson ? "Góc 1" : "Góc 3", "V", HudIcon.Camera, orbitCamera.IsFirstPerson);
+                    if (lookoutPhoto != null && lookoutPhoto.isActiveAndEnabled && lookoutPhoto.OfferShortcut
+                        && !OtherOverlayOpen && !IsHudPanelOpen)
+                        clipped |= DrawPlaceCue(ButtonRect(2), "P · Ảnh", strong: false, selected: false, out _);
                 }
                 if (survival != null)
                 {

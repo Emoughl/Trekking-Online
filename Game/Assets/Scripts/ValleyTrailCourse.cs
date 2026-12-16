@@ -174,6 +174,8 @@ namespace TrekkingOnline.Prototype
             PrototypeWristGps wristGps = gameObject.AddComponent<PrototypeWristGps>();
             wristGps.Initialize(player, orbitCamera, gpsWatch, fieldMap, survival);
             gameObject.AddComponent<PrototypeWristGpsView>();
+            if (lookoutPoint != null && valleyTerrain != null)
+                gameObject.AddComponent<PrototypeLookoutPhoto>().Initialize(player, orbitCamera, survival, resolvedLookout);
 
             PrototypeActiveTrip activeTrip = gameObject.AddComponent<PrototypeActiveTrip>();
             activeTrip.Initialize(player, route, survival, worldClock, orbitCamera, fieldMap, journal, valleyTerrain);

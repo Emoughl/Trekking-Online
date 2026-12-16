@@ -117,13 +117,39 @@ namespace TrekkingOnline.Prototype
         public static int ScreenWidth => ScreenSizeOverride?.x ?? Screen.width;
         public static int ScreenHeight => ScreenSizeOverride?.y ?? Screen.height;
 
-        // True while the raised-wrist GPS view owns the screen (PrototypeWristGps). Every normal HUD module skips drawing and
-        // its own keys; only the wrist view (with its close hint) and urgent condition warnings are drawn. Drawing only:
-        // no module state, saved choice (N, compass, H fold, G) or timer changes because of it.
-        public static bool NormalHudSuppressed { get; internal set; }
+        // Wrist owns the existing setter. A separate, exclusive photo owner hides the same normal HUD while stationary.
+        // Photo dismissal consumes that rendered frame so the same Esc/chord cannot also operate a hidden HUD control.
+        private static bool wristHudSuppressed;
+        private static PrototypeLookoutPhoto lookoutPhotoOwner;
+        private static int lookoutPhotoReleasedFrame = -1;
+        internal static bool LookoutPhotoOwnsInput => lookoutPhotoOwner != null || lookoutPhotoReleasedFrame == Time.frameCount;
+        public static bool NormalHudSuppressed
+        {
+            get => wristHudSuppressed || LookoutPhotoOwnsInput;
+            internal set => wristHudSuppressed = value;
+        }
+
+        internal static bool TryAcquireLookoutPhoto(PrototypeLookoutPhoto owner)
+        {
+            if (owner == null || NormalHudSuppressed) return false;
+            lookoutPhotoOwner = owner;
+            return true;
+        }
+
+        internal static void ReleaseLookoutPhoto(PrototypeLookoutPhoto owner)
+        {
+            if (!ReferenceEquals(lookoutPhotoOwner, owner)) return;
+            lookoutPhotoOwner = null;
+            lookoutPhotoReleasedFrame = Time.frameCount;
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetSessionState() => NormalHudSuppressed = false;
+        private static void ResetSessionState()
+        {
+            wristHudSuppressed = false;
+            lookoutPhotoOwner = null;
+            lookoutPhotoReleasedFrame = -1;
+        }
 
         // Constrain both axes so a laptop Game View can fit the cards and the six actions.
         // Two-argument Mathf.Min on purpose: the three-argument form is the params float[] overload and allocated on every read.
