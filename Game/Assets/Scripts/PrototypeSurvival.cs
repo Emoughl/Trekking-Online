@@ -617,13 +617,26 @@ namespace TrekkingOnline.Prototype
             if (tentInterval.Active)
                 return ("Nghỉ trong lều", $"{Math.Ceiling(tentInterval.TargetWorldSeconds - tentInterval.ElapsedWorldSeconds):0}s game");
             if (LastTentRest is TentRestResult last && (CurrentPlaceCue == PlaceCue.Tent || !IsResting))
-                return (!last.Completed ? "Nghỉ lều · dừng sớm"
+                return (!last.Completed ? EarlyTentRestLabel(last)
                     : last.TargetWorldSeconds == TentRestInterval.LongDuration ? "Nghỉ lều · đủ 3 phút" : "Nghỉ lều · đủ 1 phút",
                     $"+{last.StaminaGained} lực · {(last.CoatWet ? "Áo ướt" : "Áo khô")}");
             if (IsResting && coldExposureWarning?.Invoke() == true && !IsUnderRainCover)
                 return ("Nghỉ · lạnh ướt", "Hồi mệt chậm");
             return ("Nơi nghỉ", CurrentPlaceCue == PlaceCue.Tent && IsResting ? "Trú trong lều"
                 : IsAtRestSpot ? "Hồi sức nhanh" : "Ven đường");
+        }
+
+        internal const string EarlyTentRestFallbackLabel = "Nghỉ lều · dừng sớm";
+
+        // GDD §21 p23: an interrupted fixed-tent rest reads its whole elapsed game seconds against its own 60/180 target,
+        // e.g. "Nghỉ lều · 8/180s". Floored, so it never rounds up into a false full interval; a non-finite, negative or
+        // not-actually-short elapsed keeps the old short label. Presentation only.
+        internal static string EarlyTentRestLabel(in TentRestResult last)
+        {
+            double elapsed = last.ElapsedWorldSeconds;
+            double target = last.TargetWorldSeconds;
+            if (!double.IsFinite(elapsed) || elapsed < 0d || elapsed >= target) return EarlyTentRestFallbackLabel;
+            return $"Nghỉ lều · {(long)Math.Floor(elapsed)}/{(long)target}s";
         }
 
         public void ToggleConditionPanel()
