@@ -8,6 +8,10 @@ namespace TrekkingOnline.Prototype
     {
         private const float DefaultPitch = 30f;
         private const float FirstPersonEyeHeight = 1.62f;
+        private const float CrouchedEyeHeight = 1.27f;
+        private const float EyeShiftSpeed = 3f; // ~0.12 s for the .35 m change; zero while paused
+        private float eyeHeight = FirstPersonEyeHeight;
+        private float eyeTarget = FirstPersonEyeHeight;
         private float orbitDistance = 9f;
         private float homePitch = DefaultPitch;
         private const float LookSensitivity = 0.2f;
@@ -77,6 +81,9 @@ namespace TrekkingOnline.Prototype
             ApplyVisualVisibility();
             FollowTarget(snap: true);
         }
+
+        // The walker owns the stance. Third person keeps its stock pivot; any snap (V, Recenter, RestoreView) lands at once.
+        internal void SetCrouchEye(bool crouched) => eyeTarget = crouched ? CrouchedEyeHeight : FirstPersonEyeHeight;
 
         public void TogglePerspective()
         {
@@ -150,7 +157,9 @@ namespace TrekkingOnline.Prototype
             Quaternion rotation = Quaternion.Euler(pitch, yaw, 0f);
             if (IsFirstPerson)
             {
-                Vector3 eyePosition = target.position + Vector3.up * FirstPersonEyeHeight;
+                if (eyeHeight != eyeTarget)
+                    eyeHeight = snap ? eyeTarget : Mathf.MoveTowards(eyeHeight, eyeTarget, EyeShiftSpeed * Time.deltaTime);
+                Vector3 eyePosition = target.position + Vector3.up * eyeHeight;
                 transform.SetPositionAndRotation(eyePosition, rotation);
                 return;
             }

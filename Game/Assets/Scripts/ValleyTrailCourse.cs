@@ -131,6 +131,7 @@ namespace TrekkingOnline.Prototype
 
             PrototypeWalker player = PrototypeRig.SpawnPlayer(resolvedTrailhead, hikerMaterial, customHikerModelPrefab);
             player.ConfigureTrekkingMode(true, SampleSurface);
+            player.ConfigureCrouch(IsInCreekOrTarn); // ValleyTrail-only crouch; its water gate
             route.SetJunctionCheckpoint(junction, Mathf.Max(arrivalHalfExtent, 3.2f), Mathf.Max(arrivalHeight, 2.0f));
             route.Initialize(player, resolvedTrailhead, resolvedLookout, arrivalHalfExtent, arrivalHeight);
 

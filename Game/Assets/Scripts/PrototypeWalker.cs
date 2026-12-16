@@ -62,6 +62,18 @@ namespace TrekkingOnline.Prototype
         private float verticalVelocity;
         private int resetFrame = -1;
 
+        // Session-only ValleyTrail stance: never saved. F5/F9 refuse while crouched, so every snapshot and restore
+        // preflight still sees the standing capsule. Bottom and radius stay fixed; only the top comes down.
+        internal const float CrouchHeight = 1.45f;
+        private const float CrouchSpeed = 1.65f;
+        internal const string HeadBlockedNotice = "Vướng phía trên, chưa đứng lên được.";
+        private float standHeight;
+        private Vector3 standCenter;
+        private Func<float, float, bool> crouchWaterAt;
+        private bool runHeldSinceStand;
+        private readonly Collider[] headroomHits = new Collider[8];
+        public bool IsCrouched { get; private set; }
+
         public event Action Respawned;
 
         public float CurrentSlopeDegrees { get; private set; }
@@ -77,8 +89,8 @@ namespace TrekkingOnline.Prototype
         public float CurrentSurfaceExertion { get; private set; } = 1f;
         public MovementPace CurrentPace { get; private set; } = MovementPace.Idle;
         public bool SprintRearmRequired => sprintRearm.NeedsFreshCommand;
-        internal bool PoleSupportsMovingEffort => trekkingPole != null && trekkingPole.SupportsMovingEffort;
-        internal bool SprintRearmHintRequested => SprintRearmRequired && controls != null && controls.RunHeld
+        internal bool PoleSupportsMovingEffort => !IsCrouched && trekkingPole != null && trekkingPole.SupportsMovingEffort;
+        internal bool SprintRearmHintRequested => SprintRearmRequired && !IsCrouched && controls != null && controls.RunHeld
             && controls.Movement.sqrMagnitude > .001f;
         public bool IsGrounded { get; private set; }
         internal bool IsWetRockSkidding => wetRockFooting.IsSkidding;
@@ -120,6 +132,9 @@ namespace TrekkingOnline.Prototype
         }
 
         internal void SetTrekkingPole(ValleyTrekkingPole pole) => trekkingPole = pole;
+
+        // ValleyTrail opt-in. Without a water predicate (every other course) crouch is never offered.
+        internal void ConfigureCrouch(Func<float, float, bool> waterAt) => crouchWaterAt = waterAt;
 
         internal void SetFootfalls(ValleyTrailFootfalls voice) => footfalls = voice;
 
@@ -185,6 +200,93 @@ namespace TrekkingOnline.Prototype
         {
             controller = GetComponent<CharacterController>();
             spawnPosition = transform.position;
+            standHeight = controller.height;
+            standCenter = controller.center;
+        }
+
+        // Input owner calls this only for a fresh, unmodified, unclaimed Z with no movement keys held.
+        // Each call is one edge: nothing is queued or retried on a later frame.
+        internal void TryToggleCrouch()
+        {
+            if (!IsCrouched)
+            {
+                if (CanStartCrouch()) SetCrouchShape(true);
+                return;
+            }
+            if (!controller.enabled || resetFrame == Time.frameCount || !IsGrounded || AirborneSeconds > 0f
+                || CurrentSpeed > .15f) return;
+            if (!HasStandingHeadroom())
+            {
+                survival?.ShowHudNotice(HeadBlockedNotice);
+                return;
+            }
+            SetCrouchShape(false);
+            // A Shift still held from before (or during) the crouch never turns into a sprint on exit.
+            runHeldSinceStand = controls != null && controls.PhysicalRunHeld;
+        }
+
+        private bool CrouchShapeSupported =>
+            controller != null && Mathf.Abs(standHeight - 2f) < .01f && Mathf.Abs(controller.radius - .5f) < .01f
+            && Mathf.Abs(standCenter.x) < .001f && Mathf.Abs(standCenter.y - 1f) < .01f && Mathf.Abs(standCenter.z) < .001f
+            && controller.stepOffset < CrouchHeight - 2f * controller.radius
+            && (transform.lossyScale - Vector3.one).sqrMagnitude < 1e-6f;
+
+        private bool CanStartCrouch()
+        {
+            if (!trekkingPhysicsEnabled || crouchWaterAt == null || visual == null || !visual.SupportsCrouchPose
+                || survival == null || survival.IsResting || survival.IsFilteringCreekWater || !CrouchShapeSupported
+                || !controller.enabled || resetFrame == Time.frameCount || !controller.isGrounded || !IsGrounded
+                || AirborneSeconds > 0f || CurrentSpeed > .15f || wetRockFooting.IsSkidding) return false;
+            Vector3 p = transform.position;
+            if (crouchWaterAt(p.x, p.z)) return false;
+            Vector3 sole = p + Vector3.up * (controller.center.y - controller.height * .5f);
+            return tarnWading == null || !tarnWading.TrySampleDepth(sole, out _);
+        }
+
+        private Vector3 CrouchCenter => standCenter - Vector3.up * ((standHeight - CrouchHeight) * .5f);
+
+        private void SetCrouchShape(bool crouch)
+        {
+            IsCrouched = crouch;
+            controller.height = crouch ? CrouchHeight : standHeight;
+            controller.center = crouch ? CrouchCenter : standCenter;
+            visual.SetCrouchPose(crouch);
+            if (orbitCamera != null) orbitCamera.SetCrouchEye(crouch);
+        }
+
+        // Only while the controller is disabled at a known stand point (R spawn, F9 restore). No query, no notice.
+        private void ClearCrouchWhileDisabled()
+        {
+            runHeldSinceStand = false;
+            if (!IsCrouched) return;
+            IsCrouched = false;
+            controller.height = standHeight;
+            controller.center = standCenter;
+            if (visual != null) visual.SetCrouchPose(false);
+            if (orbitCamera != null) orbitCamera.SetCrouchEye(false);
+        }
+
+        // The upper extension the standing capsule would add: a sphere of the full radius swept from the crouched top
+        // sphere to the standing top sphere plus skin. Every layer this controller collides with counts; the hiker's
+        // own colliders and triggers do not. A full buffer is treated as blocked.
+        private bool HasStandingHeadroom()
+        {
+            float r = controller.radius;
+            Vector3 p = transform.position;
+            Vector3 low = p + CrouchCenter + Vector3.up * (CrouchHeight * .5f - r);
+            Vector3 high = p + standCenter + Vector3.up * (standHeight * .5f - r + controller.skinWidth);
+            int layer = gameObject.layer, mask = 0;
+            for (int i = 0; i < 32; i++)
+                if (!Physics.GetIgnoreLayerCollision(layer, i)) mask |= 1 << i;
+            int count = Physics.OverlapCapsuleNonAlloc(low, high, r, headroomHits, mask, QueryTriggerInteraction.Ignore);
+            if (count >= headroomHits.Length) return false;
+            for (int i = 0; i < count; i++)
+            {
+                Collider hit = headroomHits[i];
+                if (hit == null || hit.isTrigger || hit.transform == transform || hit.transform.IsChildOf(transform)) continue;
+                return false;
+            }
+            return true;
         }
 
         private void Update()
@@ -226,9 +328,11 @@ namespace TrekkingOnline.Prototype
                     out groundNormal, out double rockExposure);
                 CurrentSlopeSpeedFactor = slopeSpeedFactor;
 
+                if (runHeldSinceStand && (controls == null || !controls.PhysicalRunHeld)) runHeldSinceStand = false;
+                bool runCommand = controls != null && controls.RunHeld && !IsCrouched && !runHeldSinceStand;
                 if (survival != null)
                     sprintRearm.Observe(survival.Stamina, deltaTime,
-                        hasMoveInput && !survival.IsResting && controls != null && controls.RunHeld && controls.FreshRunPress);
+                        hasMoveInput && !survival.IsResting && runCommand && controls.FreshRunPress);
 
                 if (survival != null && survival.IsResting)
                 {
@@ -240,7 +344,13 @@ namespace TrekkingOnline.Prototype
                     CurrentPace = MovementPace.Idle;
                     targetSpeed = 0f;
                 }
-                else if (controls != null && controls.RunHeld && (survival == null || survival.CanRun))
+                else if (IsCrouched)
+                {
+                    // Existing slow pace label for effort/HUD; its own speed. No run, pole plant or Ctrl stacking.
+                    CurrentPace = MovementPace.SlowWalk;
+                    targetSpeed = CrouchSpeed;
+                }
+                else if (runCommand && (survival == null || survival.CanRun))
                 {
                     CurrentPace = MovementPace.Run;
                     targetSpeed = runSpeed;
@@ -349,7 +459,12 @@ namespace TrekkingOnline.Prototype
                     visual.SetExertion(survival.Fatigue / 100f, survival.Stamina / 100f, survival.IsResting,
                         survival.CurrentPlaceCue == PrototypeSurvival.PlaceCue.Tent);
                 }
-                bool poleReady = trekkingPole != null && trekkingPole.PrepareUse(flatDisplacement.magnitude, deltaTime);
+                bool poleReady = false;
+                if (trekkingPole != null)
+                {
+                    if (IsCrouched) trekkingPole.ClearUse(); // same as the stock not-live branch of PrepareUse
+                    else poleReady = trekkingPole.PrepareUse(flatDisplacement.magnitude, deltaTime);
+                }
                 visual.SetPoleGripPose(poleReady, deltaTime);
                 visual.ApplyMotion(actualDisplacement, grounded, deltaTime, SignedTravelGrade);
                 if (footfalls != null && visual.FootfallDue && grounded && hasMoveInput && !skiddingThisMove
@@ -494,6 +609,7 @@ namespace TrekkingOnline.Prototype
             ClearWetRockContact();
             resetFrame = Time.frameCount;
             controller.enabled = false;
+            ClearCrouchWhileDisabled(); // unreachable while F5/F9 refuse a crouched hiker; kept as a guard
             transform.position = position;
             verticalVelocity = 0f;
             CurrentSpeed = 0f;
@@ -523,6 +639,7 @@ namespace TrekkingOnline.Prototype
             ClearWetRockContact();
             resetFrame = Time.frameCount;
             controller.enabled = false;
+            ClearCrouchWhileDisabled();
             transform.position = spawnPosition;
             verticalVelocity = 0f;
             CurrentSpeed = 0f;

@@ -79,6 +79,12 @@ namespace TrekkingOnline.Prototype
             bool save = keyboard.f5Key.wasPressedThisFrame;
             bool load = keyboard.f9Key.wasPressedThisFrame;
             if (save && load) return;
+            // First slice: the snapshot has no stance, so never capture or apply one around a crouched capsule.
+            if ((save || load) && walker.IsCrouched)
+            {
+                Notice("Hãy đứng dậy trước.");
+                return;
+            }
             if (save) SaveTrip();
             else if (load) ContinueTrip();
         }

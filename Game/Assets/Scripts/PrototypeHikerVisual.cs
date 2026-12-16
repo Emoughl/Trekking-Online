@@ -69,6 +69,9 @@ namespace TrekkingOnline.Prototype
         private float walkBlend;
         private float exertionLevel;
         private float restBlend;
+        private bool crouchRigFits;
+        private bool wantsCrouch;
+        private float crouchBlend;
         private bool isResting;
         private bool wantsTentSit;
         private float tentSitBlend;
@@ -148,8 +151,23 @@ namespace TrekkingOnline.Prototype
             if (rigLeftLowerLeg != null) restLeftLowerLegRot = rigLeftLowerLeg.localRotation;
             restRightUpperLegRot = rigRightUpperLeg.localRotation;
             if (rigRightLowerLeg != null) restRightLowerLegRot = rigRightLowerLeg.localRotation;
+            // The stock two-foot crouch is authored to this 1.75 m rig. Unknown rigs/placeholder bodies
+            // retain their own gait instead of solver guesses or apparent crawling.
+            crouchRigFits = restHipsPos.y is >= .83f and <= .89f && ankleHeight is > .09f and < .14f
+                && (root.lossyScale - Vector3.one).sqrMagnitude < .0001f
+                && rigSpine != null && rigSpine.parent == rigHips && rigChest != null && rigChest.parent == rigSpine
+                && CrouchLegFits(rigLeftUpperLeg, rigLeftLowerLeg, leftFoot)
+                && CrouchLegFits(rigRightUpperLeg, rigRightLowerLeg, rightFoot);
             ApplyRigPose();
         }
+
+        private static bool CrouchLegFits(Transform thigh, Transform shin, Transform foot)
+            => shin != null && foot != null && shin.parent == thigh && foot.parent == shin
+                && shin.localPosition.magnitude is > .35f and < .42f && foot.localPosition.magnitude is > .34f and < .41f;
+
+        // Appearance only. Control, collider, clearance and camera remain with their existing owners.
+        internal bool SupportsCrouchPose => crouchRigFits && ground != null;
+        internal void SetCrouchPose(bool enabled) => wantsCrouch = enabled;
 
         internal bool HasPoleGrip => hasRigBones && rigRightUpperArm != null && rigRightLowerArm != null
             && poleHand != null && poleFingers != null && poleFingers.IsChildOf(poleHand);
@@ -207,7 +225,11 @@ namespace TrekkingOnline.Prototype
             float response = 1f - Mathf.Exp(-10f * deltaTime);
             paceBlend = Mathf.Lerp(paceBlend, Mathf.InverseLerp(2.2f, 5.8f, speed), response);
             grade = Mathf.Lerp(grade, walking ? Mathf.Clamp(signedGrade, -0.55f, 0.55f) : 0f, response);
+            UpdateCrouchPose(grounded, deltaTime);
             stride = Mathf.Lerp(1.48f, 3.05f, paceBlend) * (1f - Mathf.Abs(grade) * 0.27f);
+            // The shorter active crouch step uses this SAME stride for contact reach and phase advance:
+            // at a constant blend the support foot still moves back by exactly the walked displacement.
+            if (crouchBlend > 0f) stride *= Mathf.Lerp(1f, .75f, Mathf.SmoothStep(0f, 1f, crouchBlend));
             FootfallDue = false;
             if (walking)
             {
@@ -255,6 +277,8 @@ namespace TrekkingOnline.Prototype
             FootfallDue = false;
             exertionLevel = 0f;
             restBlend = 0f;
+            wantsCrouch = false;
+            crouchBlend = 0f;
             poleGripBlend = 0f;
             isResting = false;
             wantsTentSit = false;
@@ -292,8 +316,23 @@ namespace TrekkingOnline.Prototype
             }
         }
 
+        private void UpdateCrouchPose(bool grounded, float deltaTime)
+        {
+            if (!wantsCrouch && crouchBlend == 0f) return;
+            // Resting/tent owns its complete existing pose, never a mixed crouch/sit. Unsupported rigs fail closed.
+            if (isResting || tentSitBlend > 0f || !SupportsCrouchPose)
+            {
+                crouchBlend = 0f;
+                return;
+            }
+
+            if (deltaTime > 0f && float.IsFinite(deltaTime))
+                crouchBlend = Mathf.MoveTowards(crouchBlend, wantsCrouch && grounded ? 1f : 0f, deltaTime * 8f);
+        }
+
         private void ApplyRigPose()
         {
+            float crouch = Mathf.SmoothStep(0f, 1f, crouchBlend);
             float sit = Mathf.SmoothStep(0f, 1f, tentSitBlend);
             float angle = stridePhase * 2f * Mathf.PI;
             float swing = Mathf.Cos(angle) * walkBlend;
@@ -303,11 +342,15 @@ namespace TrekkingOnline.Prototype
                 - bob * Mathf.Lerp(0.021f, 0.046f, paceBlend);
             rigHips.localPosition = restHipsPos + new Vector3(
                 -0.028f * Mathf.Sin(angle) * walkBlend, -drop, -restBlend * 0.08f);
+            if (crouch > 0f)
+                rigHips.localPosition += new Vector3(0f, -.32f * crouch, -.083f * crouch);
             if (sit > 0f)
                 rigHips.localPosition = Vector3.Lerp(rigHips.localPosition, new Vector3(restHipsPos.x, .22f, .14f), sit);
             rigHips.localRotation = restHipsRot * Quaternion.Euler(0f, swing * 4f, swing * 2f);
 
             float lean = walkBlend * (5f + 8f * paceBlend + 7f * exertionLevel + 22f * grade);
+            if (crouch > 0f)
+                lean = Mathf.Lerp(lean, 26f + 6f * grade, crouch);
             if (rigSpine != null)
                 rigSpine.localRotation = restSpineRot * Quaternion.Euler(Mathf.Lerp(lean + 24f * restBlend, 61f, sit),
                     -swing * 6f, -swing * 2f);
@@ -331,8 +374,8 @@ namespace TrekkingOnline.Prototype
             if (ground != null && leftFoot != null && rightFoot != null
                 && rigLeftLowerLeg != null && rigRightLowerLeg != null)
             {
-                var left = FootTarget(leftStep, -1f, sit);
-                var right = FootTarget(rightStep, 1f, sit);
+                var left = FootTarget(leftStep, -1f, sit, crouch);
+                var right = FootTarget(rightStep, 1f, sit, crouch);
                 // Lower both hips together if the lower boot would exceed the leg's reach.
                 float extra = Mathf.Max(RequiredDrop(rigLeftUpperLeg, rigLeftLowerLeg, leftFoot, left.position),
                     RequiredDrop(rigRightUpperLeg, rigRightLowerLeg, rightFoot, right.position));
@@ -352,6 +395,12 @@ namespace TrekkingOnline.Prototype
             float arm = swing * (21f + paceBlend * 15f);
             float elbow = -16f - 44f * paceBlend - restBlend * 8f;
             float shoulder = 8f - 32f * restBlend - .65f * lean;
+            if (crouch > 0f)
+            {
+                arm *= Mathf.Lerp(1f, .42f, crouch);
+                elbow = Mathf.Lerp(elbow, -43f, crouch);
+                shoulder = Mathf.Lerp(shoulder, -10f, crouch);
+            }
             if (rigLeftUpperArm != null)
                 rigLeftUpperArm.localRotation = restLeftUpperArmRot * Quaternion.Euler(Mathf.Lerp(arm + shoulder, -67f, sit),
                     0f, Mathf.Lerp(16f, -Mathf.Sign(rigLeftUpperArm.localPosition.x) * 30f, sit));
@@ -363,7 +412,7 @@ namespace TrekkingOnline.Prototype
             if (rigRightLowerArm != null)
                 rigRightLowerArm.localRotation = restRightLowerArmRot * Quaternion.Euler(Mathf.Lerp(elbow - 8f * swing, -65f, sit), 0f, 0f);
             // A real bent right arm lets the fixed pole meet terrain without pulling the body, feet or left wrist.
-            if (poleGripBlend > 0f && sit == 0f && !isResting && HasPoleGrip)
+            if (poleGripBlend > 0f && sit == 0f && crouch == 0f && !isResting && HasPoleGrip)
             {
                 rigRightUpperArm.localRotation = Quaternion.Slerp(rigRightUpperArm.localRotation,
                     restRightUpperArmRot * Quaternion.Euler(-31f - 4f * swing, 0f, -10f), poleGripBlend);
@@ -383,12 +432,22 @@ namespace TrekkingOnline.Prototype
                 lift * (25f - 34f * swing));
         }
 
-        private Pose FootTarget((float forward, float lift, float toe) step, float side, float sit)
+        private Pose FootTarget((float forward, float lift, float toe) step, float side, float sit, float crouch)
         {
             // Reference the walker, independent of the pelvis sway. Bias the step uphill.
             float forward = Mathf.Lerp(step.forward - restBlend * .08f + .28f * grade * walkBlend, .34f, sit);
+            float sideWidth = Mathf.Lerp(Mathf.Lerp(.15f, .095f, walkBlend), .125f, sit);
+            if (crouch > 0f)
+            {
+                // Only settle a small split stance at idle and reduce swing lift/toe. Keep the moving
+                // fore/aft contact derivative and gait phase: shrinking them would slide planted boots.
+                forward -= side * .035f * crouch * (1f - walkBlend);
+                sideWidth = Mathf.Lerp(sideWidth, Mathf.Lerp(.15f, .13f, walkBlend), crouch);
+                step.lift *= Mathf.Lerp(1f, .60f, crouch);
+                step.toe *= Mathf.Lerp(1f, .65f, crouch);
+            }
             Vector3 point = transform.position + transform.forward * forward
-                + transform.right * (side * Mathf.Lerp(Mathf.Lerp(.15f, .095f, walkBlend), .125f, sit));
+                + transform.right * (side * sideWidth);
             SampleWalkableSurface(point, out float surfaceY, out Vector3 normal);
             point.y = surfaceY
                 + ankleHeight / Mathf.Max(.7f, normal.y)

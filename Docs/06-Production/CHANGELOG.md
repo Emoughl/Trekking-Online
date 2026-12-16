@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Tư thế cúi đi trên ValleyTrail
+
+- Đứng yên rồi bấm Z để cúi; bấm lại để đứng. Nhân vật đi chậm hơn ở tư thế thấp, hạ góc nhìn thứ nhất và gập gối ở góc nhìn thứ ba. Không chạy nhanh hoặc chống gậy trong lúc cúi.
+- Nếu phía trên còn vật cản, Z không dựng nhân vật lên. Đứng trước khi lưu hoặc tải; R vẫn đưa nhân vật về trạm với tư thế đứng. Không thêm trường lưu hay thay đổi bản đồ.
+- **Kiểm thử:** 96/96 Unity Play Mode trên Mac Intel, gồm đi thật dưới một mái thấp trong bản sao kiểm thử, không xuyên đầu, áo hay ba lô, cả hai góc nhìn, chặn đứng dưới mái, đứng lại ở khoảng trống, R và an toàn dữ liệu F5/F9.
+
 ### 2026-12-16 — Nhắc tìm chỗ trú khi ở ngoài trời lạnh và ướt lâu
 
 - ValleyTrail hiện nhắc «Lạnh và ướt lâu. Nên tìm chỗ trú.» nếu quần áo đủ ướt và người chơi tiếp tục ở ngoài trời lạnh. Đây là tín hiệu để cân nhắc tìm mái trú, chưa mô phỏng thân nhiệt hoặc thay đổi thể lực.

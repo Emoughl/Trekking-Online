@@ -139,6 +139,7 @@ namespace TrekkingOnline.Prototype
         private KeyControl shelterKey;
         private KeyControl rationKey;
         private KeyControl rainShellKey;
+        private KeyControl crouchKey;
         private int rainShellInterruptedFrame = -1;
         private bool stationWaterOverlayAtFrameStart;
         private float stationWaterConfirmUntil;
@@ -306,7 +307,9 @@ namespace TrekkingOnline.Prototype
                 if (survival != null && (restShortcut || (clicked && ButtonRect(3).Contains(pointer))))
                 {
                     Flash(3);
-                    survival.ToggleRest();
+                    // The rest/tent pose and the crouch pose do not coexist; ending an existing rest stays stock.
+                    if (!survival.IsResting && walker.IsCrouched) survival.ShowHudNotice("Hãy đứng dậy để nghỉ.");
+                    else survival.ToggleRest();
                 }
 
                 bool drinkShortcut = keyboard != null && drinkKey != null && drinkKey.wasPressedThisFrame;
@@ -323,6 +326,8 @@ namespace TrekkingOnline.Prototype
                     Flash(5);
                     survival.ToggleConditionPanel();
                 }
+
+                TryToggleCrouch(keyboard, clicked, alreadyFiltering);
             }
 
             if (keyboard == null)
@@ -469,9 +474,25 @@ namespace TrekkingOnline.Prototype
             portableShelter.TryToggle(orbitCamera.Heading * Vector3.forward);
         }
 
+        // One fresh Z edge in an unclaimed frame: no modifiers, no other key or click, no movement keys, no modal,
+        // no timed stationary use. Never repeated while held and never queued for a later frame.
+        private void TryToggleCrouch(Keyboard keyboard, bool clicked, bool wasFiltering)
+        {
+            if (crouchKey == null || keyboard == null || keyboard != activeKeyboard || !crouchKey.wasPressedThisFrame
+                || walker == null || survival == null || clicked || wasFiltering || survival.IsFilteringCreekWater
+                || survival.IsEatingTrailRation || survival.IsResting || !StationaryInputAvailable(keyboard)
+                || keyboard.shiftKey.isPressed || keyboard.ctrlKey.isPressed || keyboard.altKey.isPressed
+                || keyboard.leftMetaKey.isPressed || keyboard.rightMetaKey.isPressed
+                || (Mouse.current?.leftButton.wasPressedThisFrame ?? false)
+                || (Mouse.current?.rightButton.isPressed ?? false)) return;
+            foreach (KeyControl other in keyboard.allKeys)
+                if (other != crouchKey && other.wasPressedThisFrame) return;
+            walker.TryToggleCrouch();
+        }
+
         private void TryTogglePole(Keyboard keyboard)
         {
-            if (trekkingPole == null || keyboard == null || keyboard != activeKeyboard || !PoleInputAvailable
+            if (trekkingPole == null || keyboard == null || walker.IsCrouched || keyboard != activeKeyboard || !PoleInputAvailable
                 || poleKey == null || !poleKey.wasPressedThisFrame || Movement.sqrMagnitude > .001f
                 || keyboard.shiftKey.isPressed || keyboard.ctrlKey.isPressed || keyboard.altKey.isPressed
                 || keyboard.leftMetaKey.isPressed || keyboard.rightMetaKey.isPressed
@@ -853,6 +874,7 @@ namespace TrekkingOnline.Prototype
             shelterKey = ResolveShelterKey(keyboard);
             rationKey = ResolveTrailRationKey(keyboard);
             rainShellKey = rainShellWeather != null ? ResolveRainShellKey(keyboard) : null;
+            crouchKey = ResolveCrouchKey(keyboard);
             if (keyboard == null)
             {
                 return;
@@ -945,6 +967,22 @@ namespace TrekkingOnline.Prototype
             if (candidate == null || candidate.keyCode < Key.A || candidate.keyCode > Key.Z) return null;
             // Optional ration never owns a stock layout/fallback or the portable tarp, camera or pole key.
             const string reserved = "wasdmrvefcgjhnoutbpkx";
+            foreach (char letter in reserved)
+            {
+                KeyControl physical = keyboard[(Key)((int)Key.A + letter - 'a')];
+                if (candidate == physical || candidate == keyboard.FindKeyOnCurrentKeyboardLayout(letter.ToString())) return null;
+            }
+            return candidate;
+        }
+
+        // Z yields to the physical and displayed alias of every stock or optional letter action. AZERTY (Z on W) and
+        // QWERTZ (Z on Y, the ration key) therefore get no crouch key rather than a shared one.
+        private static KeyControl ResolveCrouchKey(Keyboard keyboard)
+        {
+            if (keyboard == null) return null;
+            KeyControl candidate = keyboard.FindKeyOnCurrentKeyboardLayout("z") ?? keyboard.zKey;
+            if (candidate == null || candidate.keyCode < Key.A || candidate.keyCode > Key.Z) return null;
+            const string reserved = "wasdmrvefcgjhnoutbpkxyl";
             foreach (char letter in reserved)
             {
                 KeyControl physical = keyboard[(Key)((int)Key.A + letter - 'a')];
