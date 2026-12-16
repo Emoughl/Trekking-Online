@@ -37,6 +37,15 @@ namespace TrekkingOnline.Prototype
 
         internal void RestoreTrailRation(bool carried) => hasTrailRation = carried;
 
+        // Camp meal at the ValleyTrail bench: the one ration and one already-treated sip leave together or not at all.
+        internal bool TryConsumeCampMealSupplies()
+        {
+            if (!hasTrailRation || remainingWaterSips < 1) return false;
+            hasTrailRation = false;
+            remainingWaterSips--;
+            return true;
+        }
+
         public WaterBottleState WaterBottle => new(remainingWaterSips);
 
         public bool TryConsumeWaterSip()

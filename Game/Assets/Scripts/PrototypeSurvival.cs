@@ -116,7 +116,7 @@ namespace TrekkingOnline.Prototype
 
         internal void TryStartTrailRation()
         {
-            if (TrailRationsRemaining != 1 || rationEating.Active) return;
+            if (TrailRationsRemaining != 1 || rationEating.Active || campMeal.Active) return;
             if (!CanEatOnCurrentGround()) { ShowRationCue("Đứng yên", 1.3d); return; }
             if (!TrailRationNeeded)
             { ShowRationCue("Chưa cần", 1.3d); return; }
@@ -147,6 +147,107 @@ namespace TrekkingOnline.Prototype
             ? $"Ăn {Mathf.FloorToInt(TrailRationProgress01 * 100f)}%"
             : rationCue != null && Time.unscaledTimeAsDouble < rationCueUntil ? rationCue
             : TrailRationsRemaining == 1 ? key + " · Ăn 1" : null;
+
+        // ValleyTrail camp meal: an optional, slower use of the same single ration at the real VT-CAMP bench dry pad.
+        // Costs that ration plus one sip of drinking water already in the bottle (station water, or any F fill), and
+        // gives only the existing reserve and the same +18 stamina clamp. No hydration, item, field or save of its own.
+        // Offered only where it beats Y by at least 10 reserve: min(100, r+70) - min(100, r+50) >= 10  <=>  r <= 40.
+        public const float CampMealEnergy = 70f;
+        public const float CampMealMinimumAdvantage = 10f;
+        public const float CampMealMaxReserve = TrailEnergyMax - TrailRationEnergy - CampMealMinimumAdvantage;
+        private Func<Vector3, bool> campMealPad;
+        private CampMealAction campMeal;
+        private string campMealCue;
+        private double campMealCueUntil;
+
+        public bool IsPreparingCampMeal => campMeal.Active;
+        public float CampMealProgress01 => (float)campMeal.Progress;
+        public int CampMealCompletedCount { get; private set; }
+
+        // Wired by ValleyTrail only, together with the camp scenery; null everywhere else (no B meal there).
+        internal void SetCampMealPad(Func<Vector3, bool> benchDryPad) => campMealPad = benchDryPad;
+        private const string CampMealStartedText = "Soạn bữa · 1 lương khô + 1 ngụm nước uống · 3,5s";
+
+        // Abort without spending; the start line leaves the alert slot with it (another action's own notice stays).
+        internal void CancelCampMeal()
+        {
+            if (!campMeal.Active) return;
+            if (ReferenceEquals(statusNotice, CampMealStartedText)) { statusNotice = null; noticeTimer = 0f; }
+            campMeal = default;
+            ShowCampMealCue("Đã dừng", 1.5d);
+        }
+
+        private void ClearCampMealAction()
+        {
+            campMeal = default;
+            campMealCue = null;
+            campMealCueUntil = 0d;
+        }
+
+        // The bench pad itself: never the tent, a water source, or any place without the ValleyTrail reserve.
+        internal bool IsAtCampMealPad =>
+            TrailEnergyEnabled && campMealPad != null && walker != null && CurrentPlaceCue != PlaceCue.Tent
+            && !CanRefillWater && campMealPad(walker.transform.position);
+
+        // Same still, grounded, dry footing as Y (which already excludes E rest), standing upright on the bench pad.
+        private bool CanPrepareCampMealHere() =>
+            IsAtCampMealPad && CanEatOnCurrentGround() && !walker.IsCrouched && !rationEating.Active;
+
+        private bool CampMealWorthwhile => TrailEnergy <= CampMealMaxReserve;
+
+        private void ShowCampMealCue(string cue, double seconds)
+        {
+            campMealCue = cue;
+            campMealCueUntil = Time.unscaledTimeAsDouble + seconds;
+        }
+
+        // Hint for the quick Y ration only where Y itself would actually be accepted now.
+        private string QuickRationHint(string rationKey) =>
+            rationKey != null && TrailRationsRemaining == 1 && TrailRationNeeded ? $" · {rationKey} ăn nhanh" : "";
+
+        // One fresh B at the pad. Refusals only explain; nothing is spent, started or written.
+        internal void TryStartCampMeal(string rationKey)
+        {
+            if (campMeal.Active || rationEating.Active || creekFilter.Active || !IsAtCampMealPad) return;
+            if (IsResting) { ShowCampMealCue("Đứng dậy (E)", 1.3d); return; }
+            if (walker.IsCrouched) { ShowCampMealCue("Đứng dậy", 1.3d); return; }
+            if (!CanPrepareCampMealHere()) { ShowCampMealCue("Đứng yên", 1.3d); return; }
+            if (TrailRationsRemaining != 1) { ShowNotice("Bữa trại cần 1 lương khô"); return; }
+            if (!CampMealWorthwhile) { ShowNotice("Chưa cần bữa trại" + QuickRationHint(rationKey)); return; }
+            if (WaterBottle.IsEmpty) { ShowNotice("Bữa trại cần 1 ngụm nước uống (F)" + QuickRationHint(rationKey)); return; }
+            campMealCue = null;
+            campMeal.Start(Time.frameCount);
+            ShowNotice(CampMealStartedText);
+        }
+
+        internal void AdvanceCampMeal(bool inputAvailable, float realDeltaTime)
+        {
+            if (!campMeal.Active) return;
+            bool eligible = inputAvailable && CanPrepareCampMealHere();
+            if (!eligible) { CancelCampMeal(); return; }
+            if (!campMeal.Advance(Time.frameCount, realDeltaTime, true)) return;
+            // Re-check on the completing frame; if anything changed, keep every item and the reserve untouched.
+            if (!CampMealWorthwhile) { ShowNotice("Chưa cần bữa trại"); return; }
+            if (!inventory.TryConsumeCampMealSupplies()) { ShowCampMealCue("Thiếu đồ", 1.3d); return; }
+            // One commit, same order as Y: reserve first, then the original +18 up to the cap that reserve now allows.
+            float reserveBefore = TrailEnergy;
+            TrailEnergy = Mathf.Min(TrailEnergyMax, TrailEnergy + CampMealEnergy);
+            if (TrailEnergy >= TrailEnergyCapThreshold) trailEnergyNoticeArmed = true;
+            Stamina = Mathf.Min(EffectiveMaxStamina, Stamina + TrailRationBoost);
+            TrailRationConsumedCount++;
+            CampMealCompletedCount++;
+            ShowCampMealCue("Đã ăn", 2d);
+            // Report the rounded amount the clamp actually added (under +70 once the reserve is above 30), not the nominal +70.
+            ShowNotice($"Đã ăn bữa trại · +{CampMealAddedReserve(reserveBefore, TrailEnergy)} năng lượng");
+        }
+
+        internal static int CampMealAddedReserve(float before, float after) => Mathf.RoundToInt(Mathf.Max(0f, after - before));
+
+        // Situational cue on the F slot, only at the pad while the meal is still possible (or just resolved).
+        internal string CampMealCueText(string key) => campMeal.Active
+            ? $"Soạn bữa {Mathf.FloorToInt(CampMealProgress01 * 100f)}%"
+            : campMealCue != null && Time.unscaledTimeAsDouble < campMealCueUntil ? campMealCue
+            : IsAtCampMealPad && !IsResting && TrailRationsRemaining == 1 ? key + " · Bữa trại" : null;
 
         private Func<Vector3, bool> creekRefillSource;
         private Func<bool> dryCreekBankSupport;
@@ -472,6 +573,7 @@ namespace TrekkingOnline.Prototype
             Hydration = trip.hydration;
             inventory.ApplyValidatedWaterBottle(new WaterBottleState(trip.remainingWaterSips));
             ClearTrailRationAction();
+            ClearCampMealAction();
             inventory.RestoreTrailRation(dryRationSupport != null && trip.hasTrailRation);
             // The snapshot already passed the original invariants (stamina 0..100); only then clamp to the reduced cap.
             ResetTrailEnergy(TrailEnergyEnabled ? trip.trailEnergyCenti / 100f : TrailEnergyMax);
@@ -492,6 +594,7 @@ namespace TrekkingOnline.Prototype
             Hydration = 100f;
             ResetTrailEnergy(TrailEnergyMax);
             ClearTrailRationAction();
+            ClearCampMealAction();
             inventory.ResetForNewExpedition(suppliesTrailRation: dryRationSupport != null);
             IsResting = false;
             statusNotice = null;
@@ -1094,6 +1197,40 @@ namespace TrekkingOnline.Prototype
             if (frame == lastFrame) return false;
             lastFrame = frame;
             elapsed += Math.Min(realDelta, .1f);
+            if (elapsed + .000001d < Duration) return false;
+            this = default;
+            return true;
+        }
+    }
+
+    // The camp meal's ~3.5 s of real, unpaused, eligible time. Session-only; nothing is held or written while pending.
+    internal struct CampMealAction
+    {
+        internal const double Duration = 3.5d;
+        private int lastFrame;
+        private double elapsed;
+        internal bool Active { get; private set; }
+        internal double Progress => Active ? elapsed / Duration : 0d;
+
+        internal void Start(int frame)
+        {
+            if (Active) return;
+            Active = true;
+            elapsed = 0d;
+            lastFrame = frame;
+        }
+
+        internal bool Advance(int frame, float realDelta, bool eligible)
+        {
+            if (!Active) return false;
+            if (!eligible || !float.IsFinite(realDelta) || realDelta <= 0f)
+            {
+                this = default;
+                return false;
+            }
+            if (frame == lastFrame) return false; // the B frame itself never counts
+            lastFrame = frame;
+            elapsed += Math.Min(realDelta, .1f); // no free preparation time from an app hitch
             if (elapsed + .000001d < Duration) return false;
             this = default;
             return true;

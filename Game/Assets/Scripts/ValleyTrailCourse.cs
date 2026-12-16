@@ -259,6 +259,11 @@ namespace TrekkingOnline.Prototype
                 survival.SetPlaceHints(CampCue, p => campRestEnabled && ValleyCampsite.IsInRestArea(p) ? "ghế khu trại" : null);
                 survival.SetTentRest(worldClock.Clock, p => ValleyCampsite.IsInsideTent(p)
                     && Mathf.Abs(p.y - SampleGroundHeight(p.x, p.z)) <= .35f);
+                // B camp meal: the same bench rest pad (already outside the tent), standing on its own ground.
+                // Dry footing, stillness and the reserve itself come from the existing ration support.
+                if (survival.TrailEnergyEnabled)
+                    survival.SetCampMealPad(p => campRestEnabled && ValleyCampsite.IsInRestArea(p)
+                        && !ValleyCampsite.IsInsideTent(p) && Mathf.Abs(p.y - SampleGroundHeight(p.x, p.z)) <= .35f);
             }
             // Optional timber footbridge over the creek, off the original bank trail. Only where the terrain still matches its site.
             if (creekBridgeEnabled && timberMaterial != null && scenery != null && ValleyCreekBridge.SiteIsClear(valleyTerrain))

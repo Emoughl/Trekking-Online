@@ -9,6 +9,12 @@
 
 ## Thay đổi chưa phát hành
 
+### 2026-12-16 — Soạn bữa tại ghế trại ValleyTrail
+
+- Khi năng lượng đường dài còn 40% trở xuống, dừng trên nền khô cạnh ghế ở khu trại và bấm B. Soạn khoảng 3,5 giây, dùng đúng một phần lương khô và một ngụm nước để hồi tối đa 70 điểm dự trữ; nếu hủy thì giữ cả hai. Ăn nhanh bằng Y và chọn lượng nước bằng B tại trạm vẫn như trước.
+- Dùng trạng thái và dữ liệu lưu hiện có. Không đổi độ khát, không thêm bếp, món đồ hay thao tác tự lưu.
+- **Kiểm thử:** 113/113 trong Unity Play Mode trên Mac Intel. Đi thật từ trạm, lấy nước, qua hai cầu đến khu trại, thử hủy sát lúc xong, chi đồ đúng một lần, F5/R/F9 và Y. Dự trữ thấp được thiết lập trong bản lưu thử; đây không phải lượt chơi đủ 3/3.
+
 ### 2026-12-16 — Mẫu đèn đội đầu trên nhân vật hiện tại
 
 - Thêm quai, vỏ đèn và mắt kính lên nhân vật gốc ở góc nhìn thứ ba. Mẫu đèn đi cùng đầu khi cúi và ẩn khi vào góc nhìn thứ nhất hoặc xem đồng hồ. Không thay mẫu nhân vật, vị trí chùm chiếu hay thao tác Q.

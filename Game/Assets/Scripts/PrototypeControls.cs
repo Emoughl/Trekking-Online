@@ -144,6 +144,10 @@ namespace TrekkingOnline.Prototype
         private KeyControl headlampKey;
         private int rainShellInterruptedFrame = -1;
         private bool stationWaterOverlayAtFrameStart;
+        // B camp meal in progress when this frame's input began. Any other gesture this frame aborts it (in Update, before
+        // stock E/F/M/C/V/R/F5/F9/Esc and overlays act) and the optional toggles (Y/B/K/L/Q/X/Z) stay inert on that frame.
+        private bool campMealAtFrameStart;
+        private int campMealKeyFrame = -1;
         private float stationWaterConfirmUntil;
 
         // "Tùy chỉnh HUD": small mouse panel for the size, background, minimap and compass-strip choices, plus "Về mặc định". Closed by default;
@@ -207,6 +211,8 @@ namespace TrekkingOnline.Prototype
             stationWaterOverlayAtFrameStart = fieldMap == null || OtherOverlayOpen || IsHudPanelOpen;
             bool alreadyFiltering = survival != null && survival.IsFilteringCreekWater;
             if (alreadyFiltering && !StationaryInputAvailable(keyboard)) survival.CancelCreekFilter();
+            campMealAtFrameStart = survival != null && survival.IsPreparingCampMeal;
+            if (campMealAtFrameStart && !CampMealInputClear(keyboard)) survival.CancelCampMeal();
 
             Mouse mouse = Mouse.current;
             bool clicked = mouse != null && mouse.leftButton.wasPressedThisFrame;
@@ -366,13 +372,16 @@ namespace TrekkingOnline.Prototype
             Keyboard keyboard = Keyboard.current;
             bool wasFiltering = survival != null && survival.IsFilteringCreekWater;
             bool wasEating = survival != null && survival.IsEatingTrailRation;
-            TryToggleRainShell(keyboard);
+            bool preparing = campMealAtFrameStart || (survival != null && survival.IsPreparingCampMeal);
+            if (!preparing) TryToggleRainShell(keyboard);
             if (wasFiltering) survival.AdvanceCreekFilter(StationaryInputAvailable(keyboard), Time.unscaledDeltaTime);
-            else TryToggleShelter(keyboard);
-            UpdateTrailRation(keyboard, wasFiltering);
-            TryTogglePole(keyboard);
-            TryToggleHeadlamp(keyboard, wasFiltering || wasEating);
-            if (stationWaterKey == null || !stationWaterKey.wasPressedThisFrame || !CanChooseStationWater(keyboard)
+            else if (!preparing) TryToggleShelter(keyboard);
+            if (!preparing) UpdateTrailRation(keyboard, wasFiltering);
+            UpdateCampMeal(keyboard, wasFiltering, wasEating);
+            if (!preparing) TryTogglePole(keyboard);
+            TryToggleHeadlamp(keyboard, wasFiltering || wasEating || preparing);
+            if (stationWaterKey == null || !stationWaterKey.wasPressedThisFrame || campMealKeyFrame == Time.frameCount
+                || !CanChooseStationWater(keyboard)
                 || keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed
                 || keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed
                 || keyboard.leftMetaKey.isPressed || keyboard.rightMetaKey.isPressed
@@ -407,7 +416,7 @@ namespace TrekkingOnline.Prototype
             extendedControls && rainShellWeather != null && rainShellWeather.RainShellAvailable
             && keyboard != null && keyboard == activeKeyboard && rainShellKey != null
             && survival != null && !survival.IsResting && !survival.IsFilteringCreekWater && !survival.IsEatingTrailRation
-            && walker != null && walker.IsGrounded && walker.AirborneSeconds == 0f && !walker.IsWetRockSkidding
+            && !survival.IsPreparingCampMeal && walker != null && walker.IsGrounded && walker.AirborneSeconds == 0f && !walker.IsWetRockSkidding
             && walker.CurrentSpeed >= 0f && walker.CurrentSpeed <= .15f && StationaryInputAvailable(keyboard);
 
         private void TryToggleRainShell(Keyboard keyboard)
@@ -448,11 +457,44 @@ namespace TrekkingOnline.Prototype
             else if (clear && started) survival.TryStartTrailRation();
         }
 
+        // Same unclaimed-frame rule as Y, keyed to B: no movement, modal, pause, modifier, click or other key edge.
+        // B itself (held, or pressed again) neither restarts nor aborts the pending meal.
+        private bool CampMealInputClear(Keyboard keyboard)
+        {
+            if (keyboard == null || keyboard != activeKeyboard || stationWaterKey == null || !StationaryInputAvailable(keyboard)
+                || keyboard.shiftKey.isPressed || keyboard.ctrlKey.isPressed || keyboard.altKey.isPressed
+                || keyboard.leftMetaKey.isPressed || keyboard.rightMetaKey.isPressed
+                || (Mouse.current?.leftButton.wasPressedThisFrame ?? false)
+                || (Mouse.current?.rightButton.isPressed ?? false)) return false;
+            foreach (KeyControl other in keyboard.allKeys)
+                if (other != stationWaterKey && other.wasPressedThisFrame) return false;
+            return true;
+        }
+
+        // B at the real VT-CAMP bench pad only. The trailhead B water choice needs the station bounds, so the two places
+        // never overlap; a B used here is still marked so the station branch below cannot also read it this frame.
+        private void UpdateCampMeal(Keyboard keyboard, bool wasFiltering, bool wasEating)
+        {
+            if (survival == null) return;
+            if (survival.IsPreparingCampMeal)
+            {
+                survival.AdvanceCampMeal(CampMealInputClear(keyboard), Time.unscaledDeltaTime);
+                return;
+            }
+            if (campMealAtFrameStart || stationWaterKey == null || !stationWaterKey.wasPressedThisFrame
+                || !survival.IsAtCampMealPad) return;
+            campMealKeyFrame = Time.frameCount;
+            if (wasFiltering || wasEating || survival.IsFilteringCreekWater || survival.IsEatingTrailRation
+                || !CampMealInputClear(keyboard)) return;
+            survival.TryStartCampMeal(rationKey != null ? rationKey.displayName.ToUpperInvariant() : null);
+        }
+
         private void CancelStationaryUse()
         {
             if (survival == null) return;
             survival.CancelCreekFilter();
             survival.CancelTrailRation();
+            survival.CancelCampMeal();
         }
 
         private void OnApplicationFocus(bool focused)
@@ -493,7 +535,8 @@ namespace TrekkingOnline.Prototype
         {
             if (crouchKey == null || keyboard == null || keyboard != activeKeyboard || !crouchKey.wasPressedThisFrame
                 || walker == null || survival == null || clicked || wasFiltering || survival.IsFilteringCreekWater
-                || survival.IsEatingTrailRation || survival.IsResting || !StationaryInputAvailable(keyboard)
+                || survival.IsEatingTrailRation || campMealAtFrameStart || survival.IsPreparingCampMeal
+                || survival.IsResting || !StationaryInputAvailable(keyboard)
                 || keyboard.shiftKey.isPressed || keyboard.ctrlKey.isPressed || keyboard.altKey.isPressed
                 || keyboard.leftMetaKey.isPressed || keyboard.rightMetaKey.isPressed
                 || (Mouse.current?.leftButton.wasPressedThisFrame ?? false)
@@ -1182,6 +1225,10 @@ namespace TrekkingOnline.Prototype
                     if (stationCue != null)
                         clipped |= DrawPlaceCue(ButtonRect(4), stationCue, strong: true,
                             selected: Time.unscaledTime < stationWaterConfirmUntil, out _);
+                    else if (stationWaterKey != null && !OtherOverlayOpen && !IsHudPanelOpen
+                        && survival.CampMealCueText(stationWaterKey.displayName.ToUpperInvariant()) is string mealCue)
+                        clipped |= DrawPlaceCue(ButtonRect(4), mealCue, strong: true,
+                            selected: survival.IsPreparingCampMeal, out _);
                     else if (!OtherOverlayOpen && !IsHudPanelOpen)
                     {
                         string creekCue = survival.CreekFilterCueText;
@@ -1190,7 +1237,8 @@ namespace TrekkingOnline.Prototype
                                 selected: survival.IsFilteringCreekWater, out _);
                     }
                     clipped |= DrawAction(5, survival.IsConditionPanelOpen ? "Đóng" : "Chỉ số", "C", HudIcon.Condition, survival.IsConditionPanelOpen);
-                    if (rationKey != null && !OtherOverlayOpen && !IsHudPanelOpen && !survival.IsFilteringCreekWater)
+                    if (rationKey != null && !OtherOverlayOpen && !IsHudPanelOpen && !survival.IsFilteringCreekWater
+                        && !survival.IsPreparingCampMeal)
                     {
                         string rationCue = survival.TrailRationCueText(rationKey.displayName.ToUpperInvariant());
                         if (rationCue != null) clipped |= DrawPlaceCue(ButtonRect(5), rationCue, strong: false,
