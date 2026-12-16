@@ -37,6 +37,9 @@ namespace TrekkingOnline.Prototype
             survey = quest;
             survey.SetStore(store);
         }
+        private PrototypeControls controls;
+        private bool startupChecked;
+        private string offeredTripId;
         private string savedTripId;
         private double nextCompletionAttempt;
         private static readonly Vector2[] SearchDirs =
@@ -56,6 +59,7 @@ namespace TrekkingOnline.Prototype
             PrototypeWorldClock worldClock, PrototypeOrbitCamera camera, PrototypeFieldMap fieldMap,
             PrototypeJournal expeditionJournal, Terrain ground)
         {
+            controls = GetComponent<PrototypeControls>();
             walker = player;
             controller = player.GetComponent<CharacterController>();
             route = journey;
@@ -71,13 +75,29 @@ namespace TrekkingOnline.Prototype
             route.ConfigureCompletionGate(TryPublishCompletion);
         }
 
+        private bool StationReady => walker.IsGrounded && walker.AirborneSeconds == 0f
+            && walker.CurrentSpeed >= 0f && walker.CurrentSpeed <= .15f && !walker.IsCrouched
+            && !walker.IsWetRockSkidding && !walker.SurfaceSwimBlocksGroundActions && !survival.IsResting;
+
+        internal bool HasStationOffer => offeredTripId != null && route.CanContinueFromStation
+            && survey?.IsActive != true && StationReady;
+
+        private void DismissStationOffer()
+        {
+            startupChecked = true;
+            offeredTripId = null;
+        }
+
         private void LateUpdate()
         {
-            if (store == null || PrototypeHud.NormalHudSuppressed) return;
+            if (store == null) return;
+            // Departure ends the opportunity even behind an overlay or without a keyboard.
+            if ((!startupChecked || offeredTripId != null) && (!route.CanContinueFromStation || survey?.IsActive == true))
+                DismissStationOffer();
+            if (PrototypeHud.NormalHudSuppressed) return;
             Keyboard keyboard = Keyboard.current;
-            if (keyboard == null) return;
-            bool save = keyboard.f5Key.wasPressedThisFrame;
-            bool load = keyboard.f9Key.wasPressedThisFrame;
+            bool save = keyboard != null && keyboard.f5Key.wasPressedThisFrame;
+            bool load = keyboard != null && keyboard.f9Key.wasPressedThisFrame;
             if (save && load) return;
             // First slice: the snapshot has no stance, so never capture or apply one around a crouched capsule.
             if ((save || load) && walker.IsCrouched)
@@ -91,7 +111,25 @@ namespace TrekkingOnline.Prototype
                 return;
             }
             if (save) SaveTrip();
-            else if (load) ContinueTrip();
+            else if (load)
+            {
+                DismissStationOffer();
+                ContinueTrip();
+            }
+            else if (!startupChecked && controls != null && survey != null && weather != null && StationReady)
+            {
+                // One silent probe after ValleyTrail has wired the scene and the player has settled.
+                // Retain only an identity to reject a swapped slot, never a plan to apply later.
+                startupChecked = true;
+                if (PrepareContinue(out var plan) == null && plan.CanOffer)
+                    offeredTripId = plan.Read.Snapshot.tripId;
+            }
+            else if (offeredTripId != null && controls != null && controls.TryGetStationChoice(out bool resume))
+            {
+                string id = offeredTripId;
+                DismissStationOffer();
+                if (resume) ContinueTrip(id);
+            }
         }
 
         private void Notice(string text)
@@ -164,54 +202,101 @@ namespace TrekkingOnline.Prototype
             }
         }
 
-        private void ContinueTrip()
+        private struct ContinuePlan
         {
+            public ActiveTripStore.ReadResult Read;
+            public PrototypeTrailSurvey.RestorePlan Mission;
+            public bool Finished;
+            public Vector3 Stand;
+            public bool Relocated;
+
+            // Only explicit F9 may recover a backup, a legacy file or a retired mission.
+            public bool CanOffer => !Finished && Read.State == ActiveTripStore.ReadState.Loaded
+                && Read.DetectedVersion == ActiveTripStore.SchemaVersion;
+        }
+
+        // Null means a complete plan. No notices, gameplay setters or writes during the startup probe.
+        private string PrepareContinue(out ContinuePlan plan)
+        {
+            plan = default;
             if (survey != null && survey.IsActive)
             {
-                Notice(PrototypeTrailSurvey.ContinueBlockedMessage);
-                return;
+                return PrototypeTrailSurvey.ContinueBlockedMessage;
             }
             if (!route.CanContinueFromStation || !walker.IsGrounded || walker.CurrentSpeed > .15f)
             {
-                Notice("Chỉ tiếp tục chuyến đã lưu khi còn ở trạm.");
-                return;
+                return "Chỉ tiếp tục chuyến đã lưu khi còn ở trạm.";
             }
             var read = store.Load();
             if (read.State != ActiveTripStore.ReadState.Loaded && read.State != ActiveTripStore.ReadState.RecoveredFromBackup)
             {
-                Notice(read.State switch
+                return read.State switch
                 {
                     ActiveTripStore.ReadState.Missing => "Chưa có chuyến đã lưu.",
                     ActiveTripStore.ReadState.UnsupportedVersion => $"Bản lưu v{read.DetectedVersion} không tương thích.",
                     ActiveTripStore.ReadState.Corrupt => "Bản lưu hỏng; đã giữ nguyên tệp.",
                     _ => "Không đọc được bản lưu."
-                });
-                return;
+                };
             }
 
             ActiveTripSnapshot trip = read.Snapshot;
             if (!ActiveTripSnapshot.IsTripId(trip.tripId) || journal.StoreState == ExpeditionJournalStore.LoadState.Unreadable
                 || !store.TryReadRetirement(trip.tripId, out bool retired))
             {
-                Notice("Không xác minh được chuyến đã lưu.");
-                return;
+                return "Không xác minh được chuyến đã lưu.";
             }
             var mission = default(PrototypeTrailSurvey.RestorePlan);
             if ((survey == null && trip.surveyStage != TripSurveyStage.None)
                 || (survey != null && !survey.TryPrepareRestore(trip, out mission)))
             {
-                Notice("Không xác minh được tiến độ VT-01.");
-                return;
+                return "Không xác minh được tiến độ VT-01.";
             }
             // The store already refused malformed or newer weather; re-checked here before anything is applied.
             ActiveTripWeather.Kind weatherKind = trip.WeatherKind;
             if (weatherKind != ActiveTripWeather.Kind.Absent
                 && (weatherKind != ActiveTripWeather.Kind.Valid || !ValleyRainModel.IsValid(trip.WeatherSnapshot)))
             {
-                Notice("Không xác minh được thời tiết đã lưu.");
+                return "Không xác minh được thời tiết đã lưu.";
+            }
+            plan.Read = read;
+            plan.Mission = mission;
+            plan.Finished = retired || journal.Entry?.tripId == trip.tripId;
+            if (plan.Finished) return null;
+            // Recorded weather with nowhere to apply it: refuse the live restore, still before any mutation. The finished
+            // trip branch above stays available (it never reads or writes weather).
+            if (weatherKind == ActiveTripWeather.Kind.Valid && weather == null)
+            {
+                return "Không xác minh được thời tiết đã lưu.";
+            }
+            if (walker.UnsafeSurfaceSwimSnapshot(trip.WorldPosition))
+            {
+                return "Bản lưu ở nước sâu; giữ nguyên tệp.";
+            }
+            if (!TryResolveStandingPoint(trip, out plan.Stand, out plan.Relocated))
+            {
+                return "Không tìm được chỗ đứng an toàn gần điểm lưu.";
+            }
+
+            return null;
+        }
+
+        private void ContinueTrip(string offeredId = null)
+        {
+            string problem = PrepareContinue(out var plan);
+            if (problem != null)
+            {
+                Notice(problem);
                 return;
             }
-            if (retired || journal.Entry?.tripId == trip.tripId)
+            var read = plan.Read;
+            var trip = read.Snapshot;
+            if (offeredId != null && (!plan.CanOffer || trip.tripId != offeredId))
+            {
+                Notice("Bản lưu đã thay đổi. Nhấn F9 để kiểm tra lại.");
+                return;
+            }
+            var mission = plan.Mission;
+            if (plan.Finished)
             {
                 // Weather belongs to the retired hike: never applied from this branch.
                 // A hike can finish at the station before F6 reports VT-01. Recover just that still-pending
@@ -234,24 +319,8 @@ namespace TrekkingOnline.Prototype
                 }
                 return;
             }
-            // Recorded weather with nowhere to apply it: refuse the live restore, still before any mutation. The finished
-            // trip branch above stays available (it never reads or writes weather).
-            if (weatherKind == ActiveTripWeather.Kind.Valid && weather == null)
-            {
-                Notice("Không xác minh được thời tiết đã lưu.");
-                return;
-            }
-            if (walker.UnsafeSurfaceSwimSnapshot(trip.WorldPosition))
-            {
-                Notice("Bản lưu ở nước sâu; giữ nguyên tệp.");
-                return;
-            }
-            if (!TryResolveStandingPoint(trip, out Vector3 stand, out bool relocated))
-            {
-                Notice("Không tìm được chỗ đứng an toàn gần điểm lưu.");
-                return;
-            }
 
+            Vector3 stand = plan.Stand;
             // Preflight above is read-only. All setters below apply an already-validated plan synchronously. Do not call
             // R, emit Journal events, restore an overlay, or run the normal checkpoint/teleport accounting.
             walker.ApplyRestoredPose(stand, trip.playerYaw);
@@ -261,7 +330,7 @@ namespace TrekkingOnline.Prototype
             // After the clock: the weather re-anchors to the restored time, so the jump is not counted as rain or drying.
             if (weather != null)
             {
-                if (weatherKind == ActiveTripWeather.Kind.Valid) weather.TryRestore(trip.WeatherSnapshot);
+                if (trip.WeatherKind == ActiveTripWeather.Kind.Valid) weather.TryRestore(trip.WeatherSnapshot);
                 else weather.RestoreUnknownHistory();
             }
             map.ResetTrace(); // no drawn line from the station to the saved point; trail history itself isn't serialized.
@@ -270,7 +339,7 @@ namespace TrekkingOnline.Prototype
             savedTripId = trip.tripId;
             ContinueCount++;
             string text = read.State == ActiveTripStore.ReadState.RecoveredFromBackup ? "Đã mở bản sao lưu." : "Đã tiếp tục chuyến.";
-            if (relocated) text = "Đã chuyển tới chỗ đứng an toàn gần điểm lưu.";
+            if (plan.Relocated) text = "Đã chuyển tới chỗ đứng an toàn gần điểm lưu.";
             Notice(text);
         }
 
@@ -369,6 +438,7 @@ namespace TrekkingOnline.Prototype
 
         private void ClearSavedTripBinding()
         {
+            DismissStationOffer();
             savedTripId = null;
             nextCompletionAttempt = 0d;
         }

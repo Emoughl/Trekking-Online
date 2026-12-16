@@ -282,6 +282,8 @@ namespace TrekkingOnline.Prototype
                 clicked = false;
             }
 
+            if (clicked && CaptureStationChoice(pointer)) clicked = false;
+
             // H folds the guide whenever the guide is meant to be shown (same rule as GuideGeometry), even before its first
             // repaint; a click needs the header actually drawn and still unclaimed by the HUD panel or minimap above.
             // Each fold or unfold the player makes is saved once, with the other HUD choices unchanged.
@@ -511,6 +513,7 @@ namespace TrekkingOnline.Prototype
             if (!focused)
             {
                 rainShellInterruptedFrame = Time.frameCount;
+                ClearStationCard();
                 CancelStationaryUse();
             }
         }
@@ -520,11 +523,16 @@ namespace TrekkingOnline.Prototype
             if (paused)
             {
                 rainShellInterruptedFrame = Time.frameCount;
+                ClearStationCard();
                 CancelStationaryUse();
             }
         }
 
-        private void OnDisable() => CancelStationaryUse();
+        private void OnDisable()
+        {
+            ClearStationCard();
+            CancelStationaryUse();
+        }
 
         private void TryToggleShelter(Keyboard keyboard)
         {
@@ -733,6 +741,111 @@ namespace TrekkingOnline.Prototype
 
         private bool OtherOverlayOpen => PrototypeHud.NormalHudSuppressed || fieldMap.IsOpen || (survival != null && survival.IsConditionPanelOpen)
             || (watch != null && watch.IsVisible) || (journal != null && journal.IsOpen);
+
+        // Only the two buttons painted on the last frame are targets. The rest of the HUD stays live.
+        internal Rect StationContinueRect { get; private set; }
+        internal Rect StationLaterRect { get; private set; }
+        private int stationPaintFrame = -1;
+        private int stationChoiceFrame = -1;
+        private bool stationResume;
+        private Vector2Int stationScreen;
+        private Mouse stationMouse;
+
+        private void ClearStationCard()
+        {
+            stationPaintFrame = stationChoiceFrame = -1;
+            stationMouse = null;
+            StationContinueRect = StationLaterRect = Rect.zero;
+        }
+
+        private bool CanShowStationCard => activeTrip != null && activeTrip.isActiveAndEnabled && activeTrip.HasStationOffer
+            && extendedControls && fieldMap != null && !OtherOverlayOpen && !IsHudPanelOpen
+            && !survival.IsPreparingCampMeal && !survival.IsEatingTrailRation && !survival.IsFilteringCreekWater
+            && Time.timeScale > 0f && Time.deltaTime > 0f;
+
+        private Rect StationCardRect()
+        {
+            // Follow the actual left column. Wait for the route to repaint after an overlay or a layout change.
+            float margin = PrototypeHud.Margin;
+            Rect journey = route.JourneyRect;
+            Rect elevation = route.ElevationPanelRect;
+            if (journey.width <= 0f || journey.x != margin) return Rect.zero;
+            bool left = fieldMap.RightRailTop > margin;
+            if (left && (elevation.width <= 0f || elevation.x != margin)) return Rect.zero;
+            float top = (left ? elevation.yMax : journey.yMax) + PrototypeHud.PanelGap;
+            var card = new Rect(margin, top, journey.width, Mathf.Round(56f * PrototypeHud.Scale));
+            return card.yMax + PrototypeHud.PanelGap <= PrototypeHud.DockTop
+                && card.xMax + PrototypeHud.PanelGap <= PrototypeHud.ScreenWidth - margin - PrototypeHud.RightRailWidth
+                ? card : Rect.zero;
+        }
+
+        private bool StationPressAllowed()
+        {
+            Mouse mouse = Mouse.current;
+            if (!isActiveAndEnabled || !Application.isFocused || stationWaterOverlayAtFrameStart || !CanShowStationCard
+                || stationPaintFrame < 0 || stationPaintFrame != Time.frameCount - 1
+                || stationScreen.x != PrototypeHud.ScreenWidth || stationScreen.y != PrototypeHud.ScreenHeight
+                || mouse == null || mouse != stationMouse || !mouse.leftButton.wasPressedThisFrame
+                || mouse.rightButton.isPressed || mouse.rightButton.wasPressedThisFrame
+                || mouse.middleButton.isPressed || mouse.middleButton.wasPressedThisFrame) return false;
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard != null)
+                foreach (KeyControl key in keyboard.allKeys)
+                    if (key.isPressed || key.wasPressedThisFrame) return false;
+            StationButtons(StationCardRect(), out Rect resume, out Rect later);
+            return resume == StationContinueRect && later == StationLaterRect;
+        }
+
+        private bool CaptureStationChoice(Vector2 pointer)
+        {
+            bool resume = StationContinueRect.Contains(pointer);
+            if ((!resume && !StationLaterRect.Contains(pointer)) || !StationPressAllowed()) return false;
+            stationResume = resume;
+            stationChoiceFrame = Time.frameCount;
+            return true;
+        }
+
+        // Recheck after movement and overlay updates. Never carry a press into another frame.
+        internal bool TryGetStationChoice(out bool resume)
+        {
+            resume = stationResume;
+            return stationChoiceFrame == Time.frameCount && StationPressAllowed();
+        }
+
+        private static void StationButtons(Rect card, out Rect resume, out Rect later)
+        {
+            float pad = Mathf.Round(8f * PrototypeHud.Scale);
+            resume = new Rect(card.x + pad, card.y + pad, Mathf.Round(card.width * .58f), card.height - 2f * pad);
+            later = new Rect(resume.xMax + pad, resume.y, card.xMax - resume.xMax - 2f * pad, resume.height);
+        }
+
+        private bool DrawStationCard()
+        {
+            // Unfocused frames draw nothing clickable: the click that focuses the Game View must never pick a choice.
+            if (!Application.isFocused || !CanShowStationCard) return false;
+            Rect card = StationCardRect();
+            if (card.width <= 0f) return false;
+            StationButtons(card, out Rect resume, out Rect later);
+            PrototypeHud.DrawRoundedPanel(card, PrototypeHud.Background, PrototypeHud.WarmBorder);
+            bool clipped = DrawChoice(resume, "Tiếp tục chuyến", true);
+            clipped |= DrawChoice(later, "Để sau", false);
+            StationContinueRect = resume;
+            StationLaterRect = later;
+            stationMouse = Mouse.current;
+            stationScreen = new Vector2Int(PrototypeHud.ScreenWidth, PrototypeHud.ScreenHeight);
+            stationPaintFrame = Time.frameCount;
+            return clipped;
+
+            bool DrawChoice(Rect button, string text, bool primary)
+            {
+                var visual = PrototypeHud.ResolveActionButtonVisual(true, button.Contains(Event.current.mousePosition));
+                PrototypeHud.DrawRoundedPanel(button, visual.Fill, primary ? PrototypeHud.Accent : visual.Border,
+                    Mathf.Round(6f * PrototypeHud.Scale), visual.BorderWidth);
+                actionLabel.normal.textColor = primary ? PrototypeHud.Accent : visual.Content;
+                GUI.Label(button, text, actionLabel);
+                return PrototypeHud.IsTextClipped(text, actionLabel, button.width - 4f);
+            }
+        }
 
         // Returns true when the click was used by the panel or its entry.
         private bool HandleHudPanel(Keyboard keyboard, bool clicked, Vector2 pointer)
@@ -1163,6 +1276,7 @@ namespace TrekkingOnline.Prototype
             {
                 return;
             }
+            ClearStationCard();
             if (PrototypeHud.NormalHudSuppressed)
             {
                 DockRect = GuideRect = guideHeader = RestCueRect = Rect.zero;
@@ -1258,6 +1372,7 @@ namespace TrekkingOnline.Prototype
             }
 
             clipped |= DrawGuide();
+            clipped |= DrawStationCard();
             LastHotbarTextClipped = clipped;
             DrawHudPanel();
             GUI.depth = previousDepth;
