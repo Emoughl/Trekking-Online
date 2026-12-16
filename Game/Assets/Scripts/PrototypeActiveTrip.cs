@@ -193,6 +193,12 @@ namespace TrekkingOnline.Prototype
                     SurveyRecoveryCount++;
                     Notice("Chuyến đã xong. Chỉ tiếp tục VT-01 ở trạm.");
                 }
+                else if (survey != null && mission.Receipt.HasValue)
+                {
+                    // A retired hike can expose a verified old report without restoring any hike state.
+                    survey.ApplyRestore(mission);
+                    Notice("Chuyến đã xong. Xem biên nhận VT-01 ở J.");
+                }
                 else
                 {
                     Notice("Chuyến này đã hoàn tất; không tiếp tục lại.");

@@ -4,7 +4,7 @@ using UnityEngine.InputSystem;
 
 namespace TrekkingOnline.Prototype
 {
-    // First optional local mission. Shares the hike save; a local report receipt is never a payment or item grant.
+    // First optional local mission. Shares the hike save; its own receipt is the only authority for the local wage.
     [DefaultExecutionOrder(80)]
     public sealed class PrototypeTrailSurvey : MonoBehaviour
     {
@@ -26,6 +26,7 @@ namespace TrekkingOnline.Prototype
         }
 
         public const string MissionId = "VT-01";
+        public const int ExpectedWage = 30; // Fictional units; a prototype tuning value, not real money.
         public const string JunctionSignId = "valley-junction-sign";
         public const string ContinueBlockedMessage = "Đang làm VT-01. Hãy báo việc hoặc hủy trước.";
 
@@ -54,6 +55,7 @@ namespace TrekkingOnline.Prototype
         private Transform junctionSign;
         private ActiveTripStore store;
         private string instanceId;
+        private ActiveTripStore.SurveyReceipt? result;
         private bool briefOpen;
         private float surveyTime;
 
@@ -71,16 +73,35 @@ namespace TrekkingOnline.Prototype
             public readonly SurveyStage Stage;
             public readonly string InstanceId;
             public readonly SurveyRecord? Evidence;
+            public readonly ActiveTripStore.SurveyReceipt? Receipt;
             public bool IsPending => Stage == SurveyStage.Accepted || Stage == SurveyStage.Recorded;
-            public RestorePlan(SurveyStage stage, string id = null, SurveyRecord? evidence = null)
+            public RestorePlan(SurveyStage stage, string id = null, SurveyRecord? evidence = null,
+                ActiveTripStore.SurveyReceipt? receipt = null)
             {
                 Stage = stage;
                 InstanceId = id;
                 Evidence = evidence;
+                Receipt = receipt;
             }
         }
 
-        internal void SetStore(ActiveTripStore tripStore) => store = tripStore;
+        internal void SetStore(ActiveTripStore tripStore)
+        {
+            store = tripStore;
+            if (RefreshProfileReceipt(out var paid) && paid.HasValue)
+                ApplyRestore(ReportedPlan(paid.Value));
+        }
+
+        private bool RefreshProfileReceipt(out ActiveTripStore.SurveyReceipt? paid)
+        {
+            paid = null;
+            bool readable = store != null && store.TryReadSurveyWage(out paid);
+            journal.SetSurveyReceipt(readable, paid);
+            return readable;
+        }
+
+        private static RestorePlan ReportedPlan(ActiveTripStore.SurveyReceipt receipt) => new(
+            SurveyStage.Reported, receipt.InstanceId, new SurveyRecord(receipt.ObservedSeconds), receipt);
 
         internal void CaptureInto(ActiveTripSnapshot trip)
         {
@@ -106,19 +127,24 @@ namespace TrekkingOnline.Prototype
         internal bool TryPrepareRestore(ActiveTripSnapshot trip, out RestorePlan plan)
         {
             plan = default;
+            ActiveTripStore.SurveyReceipt? paid = null;
+            bool readable = store != null && store.TryReadSurveyWage(out paid);
             if (trip.surveyStage == TripSurveyStage.None)
             {
-                plan = new RestorePlan(SurveyStage.Available);
+                // A broken optional job ledger must not prevent a free explorer from continuing the hike.
+                plan = paid.HasValue ? ReportedPlan(paid.Value) : new RestorePlan(SurveyStage.Available);
                 return true;
             }
-            if (store == null || !store.TryReadSurveyReport(trip.surveyInstanceId, out double? receiptTime))
-                return false;
-            if (receiptTime.HasValue)
+            if (!readable || !store.TryReadLegacySurveyReport(trip.surveyInstanceId, out var historical)) return false;
+            if ((historical ?? paid) is ActiveTripStore.SurveyReceipt receipt)
             {
-                // An older Accepted/Recorded snapshot must not re-enable F6 reporting.
-                if (trip.surveyStage != TripSurveyStage.Accepted && trip.surveyObservedSeconds != receiptTime.Value)
+                // Never resurrect a stale pending snapshot. For a reported snapshot the receipt must match;
+                // for an older pending snapshot another already-settled job is a valid read-only outcome.
+                bool same = receipt.InstanceId == trip.surveyInstanceId;
+                if ((!same && trip.surveyStage == TripSurveyStage.Reported)
+                    || (same && trip.surveyStage != TripSurveyStage.Accepted && trip.surveyObservedSeconds != receipt.ObservedSeconds))
                     return false;
-                plan = new RestorePlan(SurveyStage.Reported, trip.surveyInstanceId, new SurveyRecord(receiptTime.Value));
+                plan = ReportedPlan(receipt);
                 return true;
             }
             if (trip.surveyStage == TripSurveyStage.Reported || junctionSign == null) return false;
@@ -134,6 +160,8 @@ namespace TrekkingOnline.Prototype
             Stage = plan.Stage;
             instanceId = plan.InstanceId;
             Record = plan.Evidence;
+            result = plan.Receipt;
+            if (result.HasValue) journal.SetSurveyReceipt(true, result);
             briefOpen = false;
             surveyTime = 0f;
             ContextHint = null;
@@ -224,11 +252,12 @@ namespace TrekkingOnline.Prototype
                 }
             }
 
-            if (atStation && junctionSign != null)
+            if (atStation && (junctionSign != null || Stage == SurveyStage.Reported))
             {
                 ContextHint = Stage switch
                 {
-                    SurveyStage.Available => briefOpen ? "VT-01: đọc biển ngã rẽ rồi báo về. F6 nhận." : "F6 · Xem việc VT-01 (tùy chọn)",
+                    SurveyStage.Available => briefOpen ? $"VT-01: Đọc biển ngã rẽ, báo về trạm · Công {ExpectedWage} · F6 nhận"
+                        : "F6 · Xem việc VT-01 (tùy chọn)",
                     SurveyStage.Accepted => "VT-01 còn thiếu biển · Shift+F6 hủy",
                     SurveyStage.Recorded => "F6 · Báo kết quả VT-01 tại trạm",
                     SurveyStage.Reported => "F6 · Xem kết quả đã báo",
@@ -250,6 +279,11 @@ namespace TrekkingOnline.Prototype
 
         private void InteractAtStation(bool cancel)
         {
+            if (Stage == SurveyStage.Reported)
+            {
+                if (!cancel && result.HasValue) ShowResult(result.Value, newlyPaid: false);
+                return;
+            }
             if (junctionSign == null) return; // Never start a quest with no working objective in the scene.
             if (cancel)
             {
@@ -264,6 +298,18 @@ namespace TrekkingOnline.Prototype
             switch (Stage)
             {
                 case SurveyStage.Available:
+                    if (!RefreshProfileReceipt(out var paid))
+                    {
+                        briefOpen = false;
+                        Notice("Chưa đọc được biên nhận VT-01; chưa nhận việc.");
+                        break;
+                    }
+                    if (paid.HasValue)
+                    {
+                        ApplyRestore(ReportedPlan(paid.Value));
+                        ShowResult(paid.Value, newlyPaid: false);
+                        break;
+                    }
                     if (!briefOpen)
                     {
                         briefOpen = true;
@@ -280,20 +326,24 @@ namespace TrekkingOnline.Prototype
                     break;
                 case SurveyStage.Recorded:
                     if (store == null || !Record.HasValue
-                        || !store.TryPublishSurveyReport(instanceId, Record.Value, out bool published))
+                        || !store.TryPublishSurveyWage(instanceId, Record.Value, out var receipt, out bool published))
                     {
-                        Notice("Chưa ghi được kết quả VT-01; hãy thử lại.");
+                        RefreshProfileReceipt(out _);
+                        Notice("Chưa ghi được tiền công VT-01; hãy thử lại.");
                         break;
                     }
-                    Stage = SurveyStage.Reported;
+                    ApplyRestore(ReportedPlan(receipt));
                     if (published) ReportCount++;
-                    RefreshMapTarget();
-                    Notice(published ? "Đã báo VT-01: biển vẫn đọc được." : "VT-01 đã báo: biển vẫn đọc được.");
-                    break;
-                case SurveyStage.Reported:
-                    Notice("VT-01 đã báo: biển vẫn đọc được.");
+                    ShowResult(receipt, published);
                     break;
             }
+        }
+
+        private void ShowResult(ActiveTripStore.SurveyReceipt receipt, bool newlyPaid)
+        {
+            if (receipt.Wage == 0) Notice("VT-01 đã báo: biển đọc được. Bản cũ, không tiền công.");
+            else if (newlyPaid) Notice($"VT-01: biển đọc được · +{receipt.Wage} tiền công · J");
+            else Notice($"VT-01 đã báo: biển đọc được · Công {receipt.Wage} · J");
         }
 
         private Sign FindReadableSign()

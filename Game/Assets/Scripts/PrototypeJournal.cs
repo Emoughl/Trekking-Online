@@ -5,7 +5,7 @@ using UnityEngine.InputSystem.Controls;
 
 namespace TrekkingOnline.Prototype
 {
-    // Expedition journal v0: keeps only the most recent legitimate ValleyTrail round trip, shown with J.
+    // J shows the latest legitimate ValleyTrail round trip and the separate VT-01 completion receipt.
     public sealed class PrototypeJournal : MonoBehaviour
     {
         // Test harnesses point this at a sandbox folder before the scene loads. Null means Application.persistentDataPath.
@@ -17,6 +17,8 @@ namespace TrekkingOnline.Prototype
         private ExpeditionJournalStore store;
         private int recordedCompletion;
         private int committedBeforeEvent = -1;
+        private ActiveTripStore.SurveyReceipt? surveyReceipt;
+        private bool surveyReceiptReadable = true;
 
         private Keyboard activeKeyboard;
         private string keyboardLayout;
@@ -42,6 +44,19 @@ namespace TrekkingOnline.Prototype
         public int SaveCount { get; private set; }
         public int RejectedCompletionCount { get; private set; }
         public string LastSaveError { get; private set; }
+        public bool SurveyReceiptReadable => surveyReceiptReadable;
+        public bool SurveyCompleted => surveyReceiptReadable && surveyReceipt.HasValue;
+        // Null means unreadable, not a zero balance. Only a validated immutable receipt yields credit.
+        public int? SurveyCreditBalance => surveyReceiptReadable ? (surveyReceipt?.Wage ?? 0) : null;
+        internal string SurveyReceiptCode => surveyReceiptReadable ? surveyReceipt?.ShortCode : null;
+
+        internal void SetSurveyReceipt(bool readable, ActiveTripStore.SurveyReceipt? receipt)
+        {
+            surveyReceiptReadable = readable;
+            // A historical report recovered through F9 doesn't erase a verified paid receipt for the profile.
+            if (!receipt.HasValue || receipt.Value.Wage > 0 || (surveyReceipt?.Wage ?? 0) == 0)
+                surveyReceipt = receipt;
+        }
 
         public void Initialize(PrototypeRoute journey, PrototypeFieldMap map, PrototypeSurvival survivalSystem)
         {
@@ -234,12 +249,15 @@ namespace TrekkingOnline.Prototype
             float divGap = Mathf.Round(10f * s);
             float noteH = Mathf.Round(24f * s);
             bool hasEntry = store.State == ExpeditionJournalStore.LoadState.Loaded && store.Entry != null;
-            int rows = hasEntry ? 5 : 2;
+            bool showSurvey = !SurveyReceiptReadable || SurveyCompleted;
+            int surveyRows = !SurveyReceiptReadable ? 1 : SurveyCompleted ? 2 : 0;
+            int rows = (hasEntry ? 5 : 2) + surveyRows;
 
             // Sits in the right rail under the route card, where the guide, GPS watch and C panel take turns.
             float top = route.PanelRect.height > 0f ? route.PanelRect.yMax + PrototypeHud.PanelGap : margin;
             float bottom = Screen.height - margin;
-            float fixedH = pad * 2f + headerH + divGap + subH + divGap + (hasEntry ? divGap + noteH : 0f);
+            float fixedH = pad * 2f + headerH + divGap + subH + divGap + (hasEntry ? divGap + noteH : 0f)
+                + (showSurvey ? divGap : 0f);
             float rowH = Mathf.Clamp(Mathf.Floor((bottom - top - fixedH) / rows), Mathf.Round(22f * s), Mathf.Round(34f * s));
             Rect panel = new(Screen.width - margin - width, top, width, fixedH + rowH * rows);
             PanelRect = panel;
@@ -286,6 +304,7 @@ namespace TrekkingOnline.Prototype
                 Rect noteRect = new(x, y, innerW, noteH);
                 GUI.Label(noteRect, note, noteStyle);
                 clipped |= PrototypeHud.IsTextClipped(note, noteStyle, noteRect.width);
+                y += noteH;
             }
             else
             {
@@ -299,10 +318,34 @@ namespace TrekkingOnline.Prototype
                 GUI.Label(secondRect, second, noteStyle);
                 clipped |= PrototypeHud.IsTextClipped(first, emptyStyle, firstRect.width)
                     || PrototypeHud.IsTextClipped(second, noteStyle, secondRect.width);
+                y += rowH * 2f;
+            }
+            if (showSurvey)
+            {
+                y += divGap;
+                PrototypeHud.Fill(new Rect(x, y - Mathf.Round(5f * s), innerW, 1f), PrototypeHud.Divider);
+                if (!SurveyReceiptReadable)
+                {
+                    clipped |= Summary("VT-01 · Chưa đọc được biên nhận", noteStyle);
+                }
+                else
+                {
+                    int wage = SurveyCreditBalance.GetValueOrDefault();
+                    clipped |= Summary(wage > 0 ? $"VT-01 · Hoàn tất · Tiền công: {wage}" : "VT-01 · Hoàn tất · Bản cũ không tiền công", emptyStyle);
+                    clipped |= Summary($"Mã biên nhận: {SurveyReceiptCode}", noteStyle);
+                }
             }
 
             LastTextClipped = clipped;
             GUI.depth = previousDepth;
+
+            bool Summary(string text, GUIStyle style)
+            {
+                Rect rect = new(x, y, innerW, rowH);
+                GUI.Label(rect, text, style);
+                y += rowH;
+                return PrototypeHud.IsTextClipped(text, style, rect.width);
+            }
 
             bool Row(string label, string value, GUIStyle style)
             {

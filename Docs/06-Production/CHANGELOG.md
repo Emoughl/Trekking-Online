@@ -9,6 +9,15 @@
 
 ## Thay đổi chưa phát hành
 
+
+### 2026-12-16 — VT-01 trả công một lần bằng biên nhận cục bộ (GDD v0.3 §23)
+
+- Ở trạm, **F6** xem yêu cầu đọc biển ngã rẽ và tiền công dự kiến **30 đơn vị trong game**. Chỉ khi đã đọc đúng biển và quay về trạm báo việc mới nhận công; vẫn có thể bỏ qua hoặc báo trước khi lên đỉnh.
+- Một hồ sơ chỉ có một lần trả công VT-01. Biên nhận v2 bất biến là nguồn dữ liệu chung cho mã nhận thưởng, trạng thái hoàn tất và số tiền công, công bố bằng một lần đổi tên sau khi kiểm tra bản ghi tạm. Không có file ví hoặc phép cộng riêng. **J** đọc kết quả và mã rút gọn. Quay lại hoặc mở hồ sơ sau khi đã nhận chỉ xem kết quả, kể cả khi F9 đọc một bản chuyến cũ hay `.bak`.
+- Biên nhận báo cáo v1 vẫn đọc được theo bản lưu tương ứng, không sửa file hay trả bổ sung. Hồ sơ có dữ liệu biên nhận lỗi hoặc phiên bản chưa hỗ trợ không tự nhận lại hoặc ghi đè. Nếu chưa ghi được, nhiệm vụ đã ghi nhận vẫn chờ báo lại; chuyến đi không nhận việc vẫn tiếp tục được. Nhật ký khứ hồi và tùy chọn HUD giữ tệp riêng.
+- **Kiểm thử:** Unity 6000.6.10f1 không đồ họa trên hồ sơ thử nghiệm cô lập: **61/61** lượt kiểm Play Mode trong 7 tiến trình nối tiếp, **53/53** smoke. Lượt chốt thử lại **12/12** cho F6 ở trạm, giữ kết quả biển trong thông báo, chặn có tệp phiên bản mới, chặn lỗi ghi và thử lại thành công; không có lỗi hoặc cảnh báo game. Hai lần mở lại độc lập qua bản chính cũ và bản sao lưu không trả thêm; kiểm biên nhận v1 thật, biên nhận lỗi và hồ sơ bỏ qua đi đủ 3/3. Tệp chuyến, nhật ký khứ hồi và tùy chọn không bị thay đổi do trả công.
+- Không thêm hệ thống kinh tế, mua/bán, thời tiết hay giao dịch trực tuyến; chưa kiểm mất điện, Windows hoặc Game View. Không build lại `.app`.
+
 ### 2026-12-16 — Lưu và mở lại tiến độ VT-01 trong chuyến đi
 
 - **F5** lưu VT-01 trong cùng ảnh chụp chuyến đi. Đã nhận thì giữ đúng lượt nhận. Đang khảo sát thì lưu là Đã nhận, khi mở lại đọc biển từ đầu. Đã ghi nhận thì giữ mã biển, người đọc, giờ và tình trạng. **F9** đồng bộ mốc VT-01 mà không phát sự kiện hoàn thành, thay đổi tùy chọn HUD hoặc tự báo việc. F9 vẫn từ chối thay thế nhiệm vụ đang làm trong phiên hiện tại.

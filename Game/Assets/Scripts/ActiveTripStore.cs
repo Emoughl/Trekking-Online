@@ -194,9 +194,29 @@ namespace TrekkingOnline.Prototype
             }
         }
 
-        // Separate authoritative report, never a payout. Old primary/backup saves consult this immutable fact.
+        // VT-01 is a single paid job per local profile. The immutable v2 record IS the completion,
+        // the receipt and the entire credit balance in this prototype; there is no second wallet write.
+        // Existing per-acceptance v1 reports remain read-only and never acquire a wage.
+        private const int SurveyWageVersion = 2;
+        private const int MaxSurveyWage = 9999;
+        private const string SurveyWageFileName = "vt01-wage.json";
+
+        internal readonly struct SurveyReceipt
+        {
+            public readonly string InstanceId;
+            public readonly double ObservedSeconds;
+            public readonly int Wage;
+            public SurveyReceipt(string instanceId, double observedSeconds, int wage)
+            {
+                InstanceId = instanceId;
+                ObservedSeconds = observedSeconds;
+                Wage = wage;
+            }
+            public string ShortCode => InstanceId.Substring(0, 8);
+        }
+
         [Serializable]
-        private sealed class SurveyReport
+        private class SurveyReport
         {
             public int version;
             public string instanceId;
@@ -207,27 +227,56 @@ namespace TrekkingOnline.Prototype
             public double seconds = double.NaN;
         }
 
-        private string SurveyReportPath(string id) => Path.Combine(directory, $"vt01-reported-{id}.json");
-
-        internal bool TryReadSurveyReport(string id, out double? observedSeconds)
+        [Serializable]
+        private sealed class PaidSurveyReport : SurveyReport
         {
-            observedSeconds = null;
-            if (!ActiveTripSnapshot.IsTripId(id)) return false;
+            public string receiptId;
+            public int wage;
+        }
+
+        private static string WageReceiptId(string id) => PrototypeTrailSurvey.MissionId + "-" + id;
+        private string SurveyWagePath => Path.Combine(directory, SurveyWageFileName);
+
+        internal bool TryReadSurveyWage(out SurveyReceipt? result) =>
+            TryReadSurveyReceipt(SurveyWagePath, expectedId: null, out result);
+
+        internal bool TryReadLegacySurveyReport(string id, out SurveyReceipt? result)
+        {
+            result = null;
+            return ActiveTripSnapshot.IsTripId(id)
+                && TryReadSurveyReceipt(Path.Combine(directory, $"vt01-reported-{id}.json"), id, out result);
+        }
+
+        // Only equal-to-our-writer canonical bytes are accepted. Unknown schema, damaged or inaccessible files
+        // are not treated as absent. In particular, no fallback can silently recreate an ambiguous wage.
+        private static bool TryReadSurveyReceipt(string path, string expectedId, out SurveyReceipt? result)
+        {
+            result = null;
             try
             {
-                using var input = new FileStream(SurveyReportPath(id), FileMode.Open, FileAccess.Read, FileShare.Read);
+                using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
                 long count = input.Length;
                 if (count <= 0 || count > 2048) return false;
                 using var reader = new StreamReader(input, Utf8, detectEncodingFromByteOrderMarks: false);
                 string json = reader.ReadToEnd();
                 if (!IsJsonObject(json)) return false;
-                var report = new SurveyReport();
+
+                bool paid = expectedId == null;
+                SurveyReport report = paid ? new PaidSurveyReport() : new SurveyReport();
                 JsonUtility.FromJsonOverwrite(json, report);
-                if (report.version != ReceiptVersion || report.instanceId != id
+                if (report.version != (paid ? SurveyWageVersion : ReceiptVersion)
+                    || !ActiveTripSnapshot.IsTripId(report.instanceId) || (!paid && report.instanceId != expectedId)
                     || report.mission != PrototypeTrailSurvey.MissionId || json != JsonUtility.ToJson(report)
                     || !ActiveTripSnapshot.HasValidSurveyEvidence(report.sign, report.condition, report.observer, report.seconds))
                     return false;
-                observedSeconds = report.seconds;
+                int wage = 0;
+                if (report is PaidSurveyReport payment)
+                {
+                    if (payment.receiptId != WageReceiptId(payment.instanceId) || payment.wage < 1
+                        || payment.wage > MaxSurveyWage) return false;
+                    wage = payment.wage;
+                }
+                result = new SurveyReceipt(report.instanceId, report.seconds, wage);
                 return true;
             }
             catch (Exception ex) when (ex is FileNotFoundException || ex is DirectoryNotFoundException)
@@ -240,23 +289,39 @@ namespace TrekkingOnline.Prototype
             }
         }
 
-        internal bool TryPublishSurveyReport(string id, PrototypeTrailSurvey.SurveyRecord record, out bool published)
+        internal bool TryPublishSurveyWage(string id, PrototypeTrailSurvey.SurveyRecord record,
+            out SurveyReceipt result, out bool published)
         {
+            result = default;
             published = false;
-            if (!ActiveTripSnapshot.HasValidSurveyEvidence(record.SignId, record.Condition, record.ObserverId, record.WorldSeconds)
-                || !TryReadSurveyReport(id, out double? existing)) return false;
-            if (existing.HasValue) return existing.Value == record.WorldSeconds;
+            int wage = PrototypeTrailSurvey.ExpectedWage;
+            if (!ActiveTripSnapshot.IsTripId(id) || wage < 1 || wage > MaxSurveyWage
+                || !ActiveTripSnapshot.HasValidSurveyEvidence(record.SignId, record.Condition, record.ObserverId, record.WorldSeconds))
+                return false;
 
             string temp = null;
             try
             {
                 Directory.CreateDirectory(directory);
-                var report = new SurveyReport
+                // An exclusive sibling is used by cooperating writers; the receipt itself never changes.
+                using var writer = new FileStream(SurveyWagePath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                if (!TryReadSurveyWage(out SurveyReceipt? priorWage)
+                    || !TryReadLegacySurveyReport(id, out SurveyReceipt? historical)) return false;
+                if ((historical ?? priorWage) is SurveyReceipt existing)
                 {
-                    version = ReceiptVersion, instanceId = id, mission = PrototypeTrailSurvey.MissionId,
-                    sign = record.SignId, condition = record.Condition, observer = record.ObserverId, seconds = record.WorldSeconds
+                    // A paid receipt from another acceptance represents an already-settled one-time job.
+                    if (existing.InstanceId == id && existing.ObservedSeconds != record.WorldSeconds) return false;
+                    result = existing;
+                    return true;
+                }
+
+                var report = new PaidSurveyReport
+                {
+                    version = SurveyWageVersion, instanceId = id, mission = PrototypeTrailSurvey.MissionId,
+                    sign = record.SignId, condition = record.Condition, observer = record.ObserverId, seconds = record.WorldSeconds,
+                    receiptId = WageReceiptId(id), wage = wage
                 };
-                string candidate = Path.Combine(directory, $".vt01-report-{Guid.NewGuid():N}.tmp");
+                string candidate = Path.Combine(directory, $".vt01-wage-{Guid.NewGuid():N}.tmp");
                 using (var output = new FileStream(candidate, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
                     temp = candidate;
@@ -264,15 +329,19 @@ namespace TrekkingOnline.Prototype
                     output.Write(bytes, 0, bytes.Length);
                     output.Flush(flushToDisk: true);
                 }
-                // Do not replace a different receipt. One report can survive both a restart and stale active backups.
-                File.Move(temp, SurveyReportPath(id));
+                if (!TryReadSurveyReceipt(temp, expectedId: null, out SurveyReceipt? verified) || !verified.HasValue)
+                    return false;
+
+                // First publication only, atomically under the lock. No separate save or balance update.
+                File.Move(temp, SurveyWagePath);
                 temp = null;
+                result = verified.Value;
                 published = true;
                 return true;
             }
             catch (Exception ex) when (IsFileError(ex))
             {
-                return TryReadSurveyReport(id, out existing) && existing == record.WorldSeconds;
+                return false; // F6 is retryable. An already-published receipt is read instead of incremented.
             }
             finally
             {
