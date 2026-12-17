@@ -29,6 +29,8 @@ namespace TrekkingOnline.Prototype
         // "Đảo trục Y" (GDD §26 p28): optional within v6. 1 = off, 2 = on; 0 (absent), any other value or a pre-v6 file means off.
         // Builds that predate it ignore the field and keep loading the rest.
         public int lookInvertYState;
+        // Optional within v6: vertical camera angle in degrees. Older files retain the 54° ValleyTrail view.
+        public int fieldOfViewDegrees;
     }
 
     // Small settings file for the HUD size and background-opacity presets, the N minimap choice, the compass strip choice
@@ -85,6 +87,11 @@ namespace TrekkingOnline.Prototype
         // The vertical mouse-look inversion last loaded or saved by this instance; the older TrySave overloads write it back.
         public bool LookInvertY { get; private set; }
 
+        public const int DefaultFieldOfView = 54;
+        public static readonly int[] FieldOfViewPresets = { DefaultFieldOfView, 62, 70 };
+        public int FieldOfViewDegrees { get; private set; } = DefaultFieldOfView;
+        private static bool IsFieldOfView(int degrees) => Array.IndexOf(FieldOfViewPresets, degrees) >= 0;
+
         public static bool IsLookSensitivityPercent(int percent) => Array.IndexOf(LookSensitivityPercents, percent) >= 0;
         // Returns preset indices; each is -1 when that value is absent or invalid (caller keeps its default).
         // minimapEnabled and compassEnabled are false only for a saved "hidden" choice; absent or invalid means shown.
@@ -118,6 +125,7 @@ namespace TrekkingOnline.Prototype
             out bool compassEnabled, out bool guideFolded, out bool reducedMotion, out int lookSensitivityPercent, out bool lookInvertY)
         {
             lookInvertY = LookInvertY = false;
+            FieldOfViewDegrees = DefaultFieldOfView;
             lookSensitivityPercent = LookSensitivityPercent = LookSensitivityDefaultPercent;
             reducedMotion = false;
             ReducedMotion = false;
@@ -171,6 +179,9 @@ namespace TrekkingOnline.Prototype
             // Like lookSensitivityPercent, only a v6+ file can carry it; an older file's stray value is ignored, not an error.
             int invertState = data.schemaVersion >= 6 ? data.lookInvertYState : 0;
             bool invertValid = invertState == 0 || invertState == LookInvertYOff || invertState == LookInvertYOn;
+            int fov = data.schemaVersion >= 6 ? data.fieldOfViewDegrees : 0;
+            bool fovValid = fov == 0 || IsFieldOfView(fov);
+            if (fov != 0 && fovValid) FieldOfViewDegrees = fov;
             minimapEnabled = data.minimapState != MinimapHidden;
             compassEnabled = data.compassState != CompassHidden;
             guideFolded = data.guideState == GuideFolded;
@@ -178,11 +189,11 @@ namespace TrekkingOnline.Prototype
             lookSensitivityPercent = LookSensitivityPercent = lookKnown && lookValid ? data.lookSensitivityPercent : LookSensitivityDefaultPercent;
             lookInvertY = LookInvertY = invertState == LookInvertYOn;
             LastLoadStatus = sizeIndex >= 0 && opacityIndex >= 0 && minimapValid && compassValid && guideValid && motionValid && lookValid
-                && invertValid ? "loaded"
+                && invertValid && fovValid ? "loaded"
                 : sizeIndex >= 0 || opacityIndex >= 0 || data.minimapState != 0 && minimapValid
                     || data.compassState != 0 && compassValid || data.guideState != 0 && guideValid
                     || data.motionState != 0 && motionValid || lookKnown && lookValid
-                    || invertState != 0 && invertValid ? "partial" : "invalid";
+                    || invertState != 0 && invertValid || fov != 0 && fovValid ? "partial" : "invalid";
         }
 
         // Writes the current presets, minimap, compass and guide fold choices via a temporary file. Returns false (with a short
@@ -213,6 +224,15 @@ namespace TrekkingOnline.Prototype
         public bool TrySave(int hudSizePercent, int panelOpacityPercent, bool minimapEnabled, bool compassEnabled, bool guideFolded,
             bool reducedMotion, int lookSensitivityPercent, bool lookInvertY, out string error)
         {
+            return TrySave(hudSizePercent, panelOpacityPercent, minimapEnabled, compassEnabled, guideFolded, reducedMotion,
+                lookSensitivityPercent, lookInvertY, FieldOfViewDegrees, out error);
+        }
+
+        // Keep the older overloads round-tripping the angle; a bad FOV never invalidates an unrelated choice.
+        public bool TrySave(int hudSizePercent, int panelOpacityPercent, bool minimapEnabled, bool compassEnabled, bool guideFolded,
+            bool reducedMotion, int lookSensitivityPercent, bool lookInvertY, int fieldOfViewDegrees, out string error)
+        {
+            if (!IsFieldOfView(fieldOfViewDegrees)) fieldOfViewDegrees = DefaultFieldOfView;
             error = null;
             if (!IsLookSensitivityPercent(lookSensitivityPercent)) lookSensitivityPercent = LookSensitivityDefaultPercent;
             var data = new HudPreferencesData
@@ -225,7 +245,8 @@ namespace TrekkingOnline.Prototype
                 guideState = guideFolded ? GuideFolded : GuideExpanded,
                 motionState = reducedMotion ? MotionReduced : MotionRegular,
                 lookSensitivityPercent = lookSensitivityPercent,
-                lookInvertYState = lookInvertY ? LookInvertYOn : LookInvertYOff
+                lookInvertYState = lookInvertY ? LookInvertYOn : LookInvertYOff,
+                fieldOfViewDegrees = fieldOfViewDegrees
             };
 
             string temp = FilePath + ".tmp";
@@ -244,6 +265,7 @@ namespace TrekkingOnline.Prototype
                 ReducedMotion = reducedMotion;
                 LookSensitivityPercent = lookSensitivityPercent;
                 LookInvertY = lookInvertY;
+                FieldOfViewDegrees = fieldOfViewDegrees;
                 return true;
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException

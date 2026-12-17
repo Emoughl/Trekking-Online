@@ -32,6 +32,24 @@ namespace TrekkingOnline.Prototype
         private bool invertLookY;
         public bool InvertLookY => invertLookY;
         internal void SetInvertLookY(bool invert) => invertLookY = invert;
+
+        // ValleyTrail alone configures this camera. Both perspectives (and a photo's exact framing)
+        // use the chosen vertical angle; the wrist model has a fixed, calibrated face size at 54°.
+        private Camera valleyCamera;
+        private int traversalFov = HudPreferencesStore.DefaultFieldOfView;
+        internal void SetTraversalFov(int degrees)
+        {
+            traversalFov = degrees;
+            if (valleyCamera != null && !LookLocked) valleyCamera.fieldOfView = degrees;
+        }
+
+        internal void SetWristView(bool raised)
+        {
+            LookLocked = raised;
+            if (valleyCamera != null)
+                valleyCamera.fieldOfView = raised ? HudPreferencesStore.DefaultFieldOfView : traversalFov;
+        }
+
         private const float ObstructionRadius = 0.2f;
         private const float ObstructionPadding = 0.05f;
 
@@ -79,10 +97,10 @@ namespace TrekkingOnline.Prototype
             terrain = ground;
             orbitDistance = 4.36f;
             homePitch = pitch = 1.5f;
-            Camera camera = GetComponent<Camera>();
-            camera.fieldOfView = 54f;
-            camera.nearClipPlane = 0.07f;
-            camera.clearFlags = CameraClearFlags.Skybox;
+            valleyCamera = GetComponent<Camera>();
+            valleyCamera.fieldOfView = traversalFov;
+            valleyCamera.nearClipPlane = 0.07f;
+            valleyCamera.clearFlags = CameraClearFlags.Skybox;
             smoothTerrainFollow = enableSmoothing;
             SnapFollowState();
             ApplyVisualVisibility();

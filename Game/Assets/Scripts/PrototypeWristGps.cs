@@ -149,7 +149,7 @@ namespace TrekkingOnline.Prototype
             LastCloseReason = CloseReason.None;
             PrototypeHud.NormalHudSuppressed = true;
             if (watch != null) watch.ExternalReadoutActive = true;
-            orbitCamera.LookLocked = true;
+            orbitCamera.SetWristView(true);
             // Perspective only: SetFirstPerson keeps yaw, so the heading does not change.
             orbitCamera.SetFirstPerson(true);
             OpenChanged?.Invoke(true);
@@ -168,7 +168,7 @@ namespace TrekkingOnline.Prototype
             if (watch != null) watch.ExternalReadoutActive = false;
             if (orbitCamera != null)
             {
-                orbitCamera.LookLocked = false;
+                orbitCamera.SetWristView(false);
                 if (restoreView)
                 {
                     orbitCamera.RestoreView(savedFirstPerson, savedYaw, savedPitch);
