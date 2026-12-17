@@ -69,7 +69,7 @@ namespace TrekkingOnline.Prototype
         private GUIStyle planNoteStyle;
         private GUIStyle planValueStyle;
 
-        // Pre-departure comparison, measured once from the cached trail points and the profile's height sampler.
+        // Station and fork comparisons share the cached trail points and the profile's height sampler.
         public const float GradeWindowMeters = 10f;
         public struct TrailComparison
         {
@@ -588,6 +588,13 @@ namespace TrekkingOnline.Prototype
             HasTrailComparison = true;
         }
 
+        // Branch distances start at the last shared waypoint, not at the hiker or signpost.
+        // Keep the original simple prompt for courses where that point is not the actual junction.
+        private bool CanCompareFromFork => HasTrailComparison && SharedTrailPointCount > 1
+            && DirectComparison.BranchMeters > 0f && GentleComparison.BranchMeters > 0f
+            && fieldMap != null && fieldMap.DirectTrail is { } trail && trail.Length >= SharedTrailPointCount
+            && Vector3.Distance(trail[SharedTrailPointCount - 1], junctionAnchor) < .05f;
+
         private float TrailHeight(Vector3[] trail, float x, float z)
         {
             float ground = fieldMap.SampleTerrainHeight(x, z);
@@ -817,11 +824,13 @@ namespace TrekkingOnline.Prototype
             bool showStats = JourneyRect.width == 0f;
             bool showJunctionChoice = walker != null && !JunctionOverlayOpen && CanReplanAtJunction(walker.transform.position);
             bool showWetRockNote = WetRockForkNoteVisible(showJunctionChoice);
-            float contentH = headerH + divGap + subH;
-            if (showWetRockNote) contentH += rowH;
+            bool showForkComparison = showJunctionChoice && CanCompareFromFork;
             bool showComparison = planning && HasTrailComparison;
             float planRowH = Mathf.Round(28f * scale);
             float planNoteH = Mathf.Round(22f * scale);
+            float contentH = headerH + divGap;
+            if (showForkComparison) contentH += planRowH * 2f;
+            else contentH += subH + (showWetRockNote ? rowH : 0f);
             if (showComparison) contentH += planRowH * 2f + planNoteH;
             else if (planning) contentH += rowH * 2f;
             else if (showStats) contentH += rowH;
@@ -846,7 +855,7 @@ namespace TrekkingOnline.Prototype
             float iconOffset = Mathf.Round(28f * scale);
             PrototypeHud.DrawIcon(HudIcon.Flag, new Rect(x, y + 4f * scale, 23f * scale, 23f * scale),
                 PrototypeHud.Cream, PrototypeHud.Accent);
-            const string titleText = "Nhiệm vụ hành trình";
+            string titleText = showForkComparison ? "Từ ngã rẽ đến đài" : "Nhiệm vụ hành trình";
             string countText = hasJunctionCheckpoint ? $"{CompletedCheckpoints}/{TotalCheckpoints}" : (ReturnedToTrailhead ? "2/2" : ReachedDestination ? "1/2" : "0/2");
             float badgeW = Mathf.Round(48f * scale);
             Rect titleRect = new(x + iconOffset, y, innerW - iconOffset - badgeW - 4f, headerH);
@@ -872,10 +881,13 @@ namespace TrekkingOnline.Prototype
                 : showJunctionChoice ? (CreekGuide != null ? "Ngã rẽ · 1 Dốc / 2 Qua cầu" : "Ngã rẽ · 1 Dốc / 2 Ven suối")
                 : $"Lượt đi · {trailLabel}";
             Rect stageRect = new(x, y, innerW, subH);
-            PrototypeHud.DrawShadowLabel(stageRect, stageText, caption);
-            clipped |= PrototypeHud.IsTextClipped(stageText, caption, stageRect.width);
-            y += subH;
-            if (showWetRockNote)
+            if (!showForkComparison)
+            {
+                PrototypeHud.DrawShadowLabel(stageRect, stageText, caption);
+                clipped |= PrototypeHud.IsTextClipped(stageText, caption, stageRect.width);
+                y += subH;
+            }
+            if (!showForkComparison && showWetRockNote)
             {
                 Rect noteRect = new(x, y, innerW, rowH);
                 GUI.Label(noteRect, WetRockForkNote, line);
@@ -885,10 +897,9 @@ namespace TrekkingOnline.Prototype
 
             DirectPlanRowRect = GentlePlanRowRect = Rect.zero;
             HighlightedPlanTrail = Trail.None;
-            if (showComparison)
+            if (showComparison || showForkComparison)
             {
-                // The key guide below already lists WASD and mouse look, so the comparison replaces that hint line.
-                clipped |= DrawTrailComparison(x, stageRect, innerW, planRowH, planNoteH, ref y);
+                clipped |= DrawTrailComparison(x, stageRect, innerW, planRowH, planNoteH, ref y, showForkComparison, showWetRockNote);
             }
             else if (planning)
             {
@@ -979,16 +990,29 @@ namespace TrekkingOnline.Prototype
             GUI.depth = previousDepth;
         }
 
-        // Two compact rows at the trailhead; the planned trail is highlighted, selection stays on keys 1 and 2.
-        private bool DrawTrailComparison(float x, Rect stageRect, float innerW, float rowH, float noteH, ref float top)
+        // Same 1/2 keys and planned-trail highlight at the station and at the fork.
+        private bool DrawTrailComparison(float x, Rect stageRect, float innerW, float rowH, float noteH, ref float top,
+            bool fromFork, bool wetRock)
         {
             float y = top;
             float s = PrototypeHud.Scale;
             float colW = Mathf.Round(62f * s);
             float maxX = x + innerW - colW;
             float avgX = maxX - colW;
-            float lenX = avgX - colW;
+            float lenX = fromFork ? maxX : avgX - colW;
             bool clipped = false;
+
+            if (fromFork)
+            {
+                // Trade the grade columns for the current hazard and real rest option, even with N off.
+                string gentle = CreekGuide != null ? "Thoải · Qua hai cầu" : "Thoải · Ven suối";
+                if (fieldMap.RestSpot.HasValue)
+                    gentle = CreekGuide != null ? "Thoải · Cầu và trại nghỉ" : "Thoải · Gần trại nghỉ";
+                clipped |= Row(Trail.Direct, "1", wetRock ? "Dốc · Đá ướt, đi chậm" : "Lối dốc", DirectComparison);
+                clipped |= Row(Trail.Gentle, "2", gentle, GentleComparison);
+                top = y;
+                return clipped;
+            }
 
             clipped |= Header(lenX, "Dài");
             clipped |= Header(avgX, "TB");
@@ -1035,18 +1059,20 @@ namespace TrekkingOnline.Prototype
                 GUIStyle nameStyle = checkActiveStyle;
                 nameStyle.normal.textColor = selected ? PrototypeHud.Accent : PrototypeHud.Cream;
                 GUI.Label(nameRect, name, nameStyle);
-                string length = $"{metrics.OneWayMeters:F0} m";
-                string average = $"{metrics.BranchAverageGradePercent:F0}%";
-                string steepest = $"{metrics.BranchMaxGradePercent:F0}%";
-                GUI.Label(new Rect(lenX, y, colW, rowH), length, planValueStyle);
-                GUI.Label(new Rect(avgX, y, colW, rowH), average, planValueStyle);
-                GUI.Label(new Rect(maxX, y, colW, rowH), steepest, planValueStyle);
                 nameStyle.normal.textColor = PrototypeHud.Cream;
+                string length = $"{(fromFork ? metrics.BranchMeters : metrics.OneWayMeters):F0} m";
+                GUI.Label(new Rect(lenX, y, colW, rowH), length, planValueStyle);
+                bool overflow = Overflows(name, nameStyle, nameRect.width) || Overflows(length, planValueStyle, colW);
+                if (!fromFork)
+                {
+                    string average = $"{metrics.BranchAverageGradePercent:F0}%";
+                    string steepest = $"{metrics.BranchMaxGradePercent:F0}%";
+                    GUI.Label(new Rect(avgX, y, colW, rowH), average, planValueStyle);
+                    GUI.Label(new Rect(maxX, y, colW, rowH), steepest, planValueStyle);
+                    overflow |= Overflows(average, planValueStyle, colW) || Overflows(steepest, planValueStyle, colW);
+                }
                 y += rowH;
-                return Overflows(name, nameStyle, nameRect.width)
-                    || Overflows(length, planValueStyle, colW)
-                    || Overflows(average, planValueStyle, colW)
-                    || Overflows(steepest, planValueStyle, colW);
+                return overflow;
             }
 
             // Stricter than the shared check: these narrow columns must fit without wrapping.
