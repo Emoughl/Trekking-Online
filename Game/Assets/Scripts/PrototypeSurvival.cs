@@ -646,8 +646,18 @@ namespace TrekkingOnline.Prototype
 
         public bool DrinkOrRefill() => DrinkOrRefill(allowCreekFilter: true);
 
-        internal bool DrinkOrRefill(bool allowCreekFilter)
+        internal bool DrinkOrRefill(bool allowCreekFilter) => DrinkOrRefill(allowCreekFilter, false, out _);
+
+        // The ordinary (non-source) outcomes of F, decided from the bottle and hydration at input time.
+        internal enum OrdinaryDrink { None, Sip, Empty, NotThirsty }
+
+        // GDD §17 p19 / §19 p21: with deferOrdinary, station refill, creek treatment and its own safety cue are decided and
+        // shown here exactly as before. The ordinary outcome (sip, empty, not thirsty; same thresholds, read now) is only
+        // classified: the caller completes it with CompleteQueuedDrink this same frame once the footing is known, so neither
+        // a sip nor its notice happens on an unstable frame (the notice would otherwise suppress the wet-rock cue).
+        internal bool DrinkOrRefill(bool allowCreekFilter, bool deferOrdinary, out OrdinaryDrink queued)
         {
+            queued = OrdinaryDrink.None;
             if (creekFilter.Active) return false; // a second F or click cannot restart the action or sip from it
             // F is processed before this component's Update, so validate current position, not the HUD's last sample.
             if (!WaterBottle.IsFull && walker != null && waterRefillCheck != null
@@ -673,18 +683,40 @@ namespace TrekkingOnline.Prototype
                 }
             }
 
-            if (WaterBottle.IsEmpty)
+            OrdinaryDrink outcome = WaterBottle.IsEmpty ? OrdinaryDrink.Empty
+                : Hydration >= 99f ? OrdinaryDrink.NotThirsty : OrdinaryDrink.Sip;
+            if (deferOrdinary)
             {
-                ShowNotice("Hết nước. Lấy thêm ở trạm hoặc suối.");
-                return false;
+                queued = outcome;
+                return outcome == OrdinaryDrink.Sip;
             }
+            return CompleteOrdinaryDrink(outcome);
+        }
 
-            if (Hydration >= 99f)
+        // Completes an outcome queued by DrinkOrRefill(…, true, …) without re-reading thirst: the one atomic bottle deduction
+        // and +32 with its notice, or the stock refusal notice. A sip does nothing if a treatment started meanwhile.
+        internal bool CompleteQueuedDrink(OrdinaryDrink queued) =>
+            (queued != OrdinaryDrink.Sip || !creekFilter.Active) && CompleteOrdinaryDrink(queued);
+
+        private bool CompleteOrdinaryDrink(OrdinaryDrink outcome)
+        {
+            switch (outcome)
             {
-                ShowNotice("Bạn chưa khát");
-                return false;
+                case OrdinaryDrink.Empty:
+                    ShowNotice("Hết nước. Lấy thêm ở trạm hoặc suối.");
+                    return false;
+                case OrdinaryDrink.NotThirsty:
+                    ShowNotice("Bạn chưa khát");
+                    return false;
+                case OrdinaryDrink.Sip:
+                    return TakeOrdinarySip();
+                default:
+                    return false;
             }
+        }
 
+        private bool TakeOrdinarySip()
+        {
             if (!inventory.TryConsumeWaterSip())
             {
                 return false;

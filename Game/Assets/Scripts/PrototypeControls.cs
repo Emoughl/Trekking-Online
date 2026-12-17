@@ -151,6 +151,9 @@ namespace TrekkingOnline.Prototype
         private KeyControl viewKey;
         private KeyControl restKey;
         private KeyControl drinkKey;
+        // Frame whose F/hotbar press queued an ordinary outcome (GDD §17 p19): completed or dropped in this frame's LateUpdate.
+        private int queuedDrinkFrame = -1;
+        private PrototypeSurvival.OrdinaryDrink queuedDrink;
         private KeyControl conditionKey;
         private KeyControl guideKey;
         private KeyControl opacityKey;
@@ -370,7 +373,17 @@ namespace TrekkingOnline.Prototype
                 {
                     Flash(4);
                     // Repeat F/click is inert even on a frame that also cancels an existing treatment.
-                    if (!alreadyFiltering) survival.DrinkOrRefill(StationaryInputAvailable(keyboard));
+                    // Refill and treatment happen here as before; the ordinary sip / empty / not-thirsty outcome waits for
+                    // this frame's Move.
+                    if (!alreadyFiltering)
+                    {
+                        survival.DrinkOrRefill(StationaryInputAvailable(keyboard), true, out PrototypeSurvival.OrdinaryDrink drink);
+                        if (drink != PrototypeSurvival.OrdinaryDrink.None)
+                        {
+                            queuedDrinkFrame = Time.frameCount;
+                            queuedDrink = drink;
+                        }
+                    }
                 }
 
                 bool conditionShortcut = keyboard != null && conditionKey != null && conditionKey.wasPressedThisFrame;
@@ -441,6 +454,16 @@ namespace TrekkingOnline.Prototype
 
         private void LateUpdate()
         {
+            // The queued outcome belongs to this frame only: cleared whatever happens, completed first (before any other
+            // item action and before ActiveTrip's F5/F9) and only if this frame's actual Move kept stable footing.
+            // Otherwise it is dropped silently (no sip, no notice); the footing warning stays the visible message.
+            PrototypeSurvival.OrdinaryDrink drink = queuedDrinkFrame == Time.frameCount
+                ? queuedDrink : PrototypeSurvival.OrdinaryDrink.None;
+            queuedDrinkFrame = -1;
+            queuedDrink = PrototypeSurvival.OrdinaryDrink.None;
+            if (drink != PrototypeSurvival.OrdinaryDrink.None && survival != null && walker != null
+                && walker.StableGroundMoveThisFrame && !walker.SurfaceSwimBlocksGroundActions)
+                survival.CompleteQueuedDrink(drink);
             // Keep the ordinary map/view/reset/input path in Update, but never queue a land action in water.
             if (walker != null && walker.SurfaceSwimBlocksGroundActions)
             {

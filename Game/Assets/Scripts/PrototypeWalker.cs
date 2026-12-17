@@ -124,6 +124,12 @@ namespace TrekkingOnline.Prototype
             && controls.Movement.sqrMagnitude > .001f;
         public bool IsGrounded { get; private set; }
         internal bool IsWetRockSkidding => wetRockFooting.IsSkidding;
+        // This frame's own ground Move started supported (grounded, not airborne, as the previous frame left it), ended with
+        // ground below, and had no wet-rock skid in it, including a skid's last frame (skid time spent this frame although
+        // the footing state has already dropped). Standing still or walking normally both count. Reset, restore, swim and
+        // paused frames have no such Move.
+        private int stableGroundMoveFrame = -1;
+        internal bool StableGroundMoveThisFrame => stableGroundMoveFrame == Time.frameCount;
         internal bool WetRockWarning => wetRockFooting.ShowWarning;
         internal bool RecentWetRockSkid => wetRockFooting.ShowFeedback;
         internal bool WetRockSlipCharged => slipFatigue == SlipFatigue.Charged;
@@ -559,6 +565,7 @@ namespace TrekkingOnline.Prototype
             bool grounded = (collisions & CollisionFlags.Below) != 0;
             supportedByWetRockTerrain = grounded && terrainContactThisMove;
             bool skiddingThisMove = skidSeconds > 0f || wetRockFooting.IsSkidding;
+            if (groundedBeforeMove && grounded && !skiddingThisMove && deltaTime > 0f) stableGroundMoveFrame = Time.frameCount;
             if (skiddingThisMove) footfalls?.Stop(); // cancel the preceding regular step before the skid voice plays
             ConfirmScrapeAfterMove(skidSeconds);
             if (!supportedByWetRockTerrain)
